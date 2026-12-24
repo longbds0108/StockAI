@@ -1,0 +1,257 @@
+import { AppError } from "@stockai/shared";
+import { isUniqueViolation } from "@stockai/db";
+import { getDb } from "../db";
+import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
+import { recordAudit } from "./audit";
+import { withStoreLock, type Tx } from "./procurement-common";
+import { loadOrder, transition } from "./orders";
+import { hashLinkToken, LINK_DEFAULT_HOURS, newLinkToken, supplierLinkUrl } from "../procurement/links";
+import { nextStatus, type OrderStatus } from "../procurement/state";
+import { qtyFromInput } from "../procurement/money";
+
+/**
+ * Supplier confirmation without an account (spec 6.1, B4). A link is a bearer token: it proves possession of the
+ * link, not identity. It is scoped to one order and one revision, expires, can be revoked, and can be used once.
+ * The supplier's answer is stored with its source. The owner's phone or Zalo answer is stored separately.
+ */
+
+const fmtVnd = (v: bigint) => `${v.toLocaleString("vi-VN")} đ`;
+
+export function buildZaloText(input: {
+  storeName: string;
+  supplierName: string;
+  number: string;
+  lines: { productName: string; baseUnit: string; qtyOrdered: number; unitPriceVnd: bigint; lineTotalVnd: bigint }[];
+  shippingFeeVnd: bigint;
+  totalVnd: bigint;
+  expectedDeliveryDate: string;
+  url?: string | null;
+  expiresAt?: Date | null;
+}): string {
+  const rows = input.lines.map((l) => `- ${l.productName}: ${l.qtyOrdered} ${l.baseUnit} × ${fmtVnd(l.unitPriceVnd)} = ${fmtVnd(l.lineTotalVnd)}`);
+  const parts = [
+    `Chào ${input.supplierName}, ${input.storeName} gửi đơn đặt hàng ${input.number}:`,
+    ...rows,
+    input.shippingFeeVnd > 0n ? `Phí vận chuyển: ${fmtVnd(input.shippingFeeVnd)}` : null,
+    `Tổng: ${fmtVnd(input.totalVnd)}`,
+    `Giao hàng trước ngày: ${input.expectedDeliveryDate}`,
+    input.url
+      ? `Xác nhận đơn tại: ${input.url}${input.expiresAt ? ` (hết hạn ${input.expiresAt.toLocaleString("vi-VN")})` : ""}`
+      : `Vui lòng trả lời "XÁC NHẬN" hoặc "TỪ CHỐI" qua Zalo.`,
+  ];
+  return parts.filter((p): p is string => p !== null).join("\n");
+}
+
+export async function orderZaloText(access: StoreAccess, orderId: string, url?: string | null, expiresAt?: Date | null) {
+  if (!hasPermission(access, "order.read")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
+  const db = getDb();
+  const o = await loadOrder(db as unknown as Tx, access.storeId, orderId);
+  const [store, supplier] = await Promise.all([
+    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { name: true } }),
+    db.supplier.findUniqueOrThrow({ where: { id: o.supplierId }, select: { name: true } }),
+  ]);
+  const products = await db.product.findMany({ where: { id: { in: o.lines.map((l) => l.productId) } }, select: { id: true, name: true, baseUnit: true } });
+  const byId = new Map(products.map((p) => [p.id, p]));
+  return buildZaloText({
+    storeName: store.name,
+    supplierName: supplier.name,
+    number: o.number,
+    lines: o.lines.map((l) => ({
+      productName: byId.get(l.productId)?.name ?? "",
+      baseUnit: byId.get(l.productId)?.baseUnit ?? "",
+      qtyOrdered: l.qtyOrdered,
+      unitPriceVnd: l.unitPriceVnd,
+      lineTotalVnd: l.lineTotalVnd,
+    })),
+    shippingFeeVnd: o.shippingFeeVnd,
+    totalVnd: o.totalVnd,
+    expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
+    url,
+    expiresAt,
+  });
+}
+
+export async function createSupplierLink(access: StoreAccess, orderId: string, input: { hours?: unknown }, requestId?: string) {
+  if (!hasPermission(access, "order.supplierLink")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
+  const hours = input.hours === undefined ? LINK_DEFAULT_HOURS : qtyFromInput(input.hours, "hours");
+  if (hours < 1 || hours > 168) throw new AppError("VALIDATION_FAILED", "Link lifetime is 1 to 168 hours", [{ path: "hours", message: "1 to 168" }]);
+  return withStoreLock(access.storeId, async (tx) => {
+    const o = await loadOrder(tx, access.storeId, orderId);
+    if (o.status !== "APPROVED") throw new AppError("INVALID_TRANSITION", "A confirmation link can be created only for an approved order", { status: o.status });
+    // one live link per order: creating a new one revokes the old ones
+    await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
+    const token = newLinkToken();
+    const expiresAt = new Date(Date.now() + hours * 3_600_000);
+    const link = await tx.supplierLink.create({
+      data: { storeId: access.storeId, orderId: o.id, revision: o.revision, tokenHash: hashLinkToken(token), expiresAt, createdBy: access.userId },
+    });
+    await recordAudit(tx, {
+      storeId: access.storeId,
+      actorId: access.userId,
+      action: "supplier_link.create",
+      resource: "supplier_link",
+      resourceId: link.id,
+      after: { orderId: o.id, revision: o.revision, expiresAt: expiresAt.toISOString() },
+      requestId,
+    });
+    const url = supplierLinkUrl(token);
+    const text = await orderZaloText(access, o.id, url, expiresAt);
+    return { id: link.id, url, expiresAt: expiresAt.toISOString(), zaloText: text, revision: o.revision };
+  });
+}
+
+export async function revokeSupplierLinks(access: StoreAccess, orderId: string, requestId?: string) {
+  if (!hasPermission(access, "order.supplierLink")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
+  if (!isUuid(orderId)) throw new AppError("NOT_FOUND", "Order not found");
+  return getDb().$transaction(async (tx) => {
+    const o = await loadOrder(tx, access.storeId, orderId);
+    const res = await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
+    await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "supplier_link.revoke", resource: "purchase_order", resourceId: o.id, after: { revoked: res.count }, requestId });
+    return { revoked: res.count };
+  });
+}
+
+/* ---------------- public side (no session) ---------------- */
+
+async function findLink(token: string) {
+  if (!/^[A-Za-z0-9_-]{30,80}$/.test(token)) throw new AppError("LINK_INVALID", "This link is not valid");
+  const link = await getDb().supplierLink.findUnique({ where: { tokenHash: hashLinkToken(token) } });
+  if (!link) throw new AppError("LINK_INVALID", "This link is not valid");
+  if (link.revokedAt) throw new AppError("LINK_REVOKED", "This link was cancelled by the store");
+  if (link.expiresAt.getTime() <= Date.now() && !link.usedAt) throw new AppError("LINK_EXPIRED", "This link has expired");
+  return link;
+}
+
+async function previousAnswer(linkId: string) {
+  const prev = await getDb().supplierConfirmation.findFirst({ where: { linkId } });
+  return prev ? { decision: prev.decision, at: prev.at.toISOString() } : null;
+}
+
+/** What the supplier sees. Only this order; the store is named only as the sender of the order. */
+export async function viewSupplierLink(token: string) {
+  const link = await findLink(token);
+  const db = getDb();
+  const order = await db.purchaseOrder.findUniqueOrThrow({
+    where: { id: link.orderId },
+    include: { supplier: { select: { name: true } }, lines: { include: { product: { select: { name: true, baseUnit: true } } }, orderBy: { id: "asc" } } },
+  });
+  const store = await db.store.findUniqueOrThrow({ where: { id: link.storeId }, select: { name: true } });
+  // read-only: a GET never changes state (link previews and crawlers fetch this page too)
+  const answer = link.usedAt ? await previousAnswer(link.id) : null;
+  const stale = order.revision !== link.revision;
+  const view = {
+    number: order.number,
+    storeName: store.name,
+    supplierName: order.supplier.name,
+    status: order.status,
+    revision: order.revision,
+    expiresAt: link.expiresAt.toISOString(),
+    expectedDeliveryDate: order.expectedDeliveryDate.toISOString().slice(0, 10),
+    deliveryDeadline: order.deliveryDeadline.toISOString(),
+    lines: order.lines.map((l) => ({
+      productName: l.product.name,
+      baseUnit: l.product.baseUnit,
+      qtyOrdered: l.qtyOrdered,
+      unitPriceVnd: l.unitPriceVnd.toString(),
+      lineTotalVnd: l.lineTotalVnd.toString(),
+    })),
+    subtotalVnd: order.subtotalVnd.toString(),
+    shippingFeeVnd: order.shippingFeeVnd.toString(),
+    totalVnd: order.totalVnd.toString(),
+  };
+  if (answer) return { state: "ANSWERED" as const, answer, order: view };
+  if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
+  return { state: "OPEN" as const, answer: null, order: view };
+}
+
+/**
+ * The supplier's answer. Atomic: the link is claimed with one conditional UPDATE, the answer and the order
+ * transition are written in the same transaction. A repeat returns the first answer unchanged.
+ */
+/** Raised inside the answer transaction when the link was already used; the caller returns the first answer. */
+class AlreadyAnswered extends Error {}
+
+export async function respondSupplierLink(token: string, input: { decision: unknown; note?: unknown }, requestId?: string) {
+  const decision = input.decision === "CONFIRMED" || input.decision === "REJECTED" ? input.decision : null;
+  if (!decision) throw new AppError("VALIDATION_FAILED", "Choose confirm or reject", [{ path: "decision", message: "CONFIRMED or REJECTED" }]);
+  const note = typeof input.note === "string" ? input.note.trim().slice(0, 300) || null : null;
+  const link = await findLink(token);
+  try {
+    const result = await withStoreLock(link.storeId, async (tx) => {
+      const claimed = await tx.$executeRaw`
+        UPDATE supplier_links SET used_at = now()
+         WHERE id = ${link.id}::uuid AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`;
+      if (claimed !== 1) {
+        const current = await tx.supplierLink.findUnique({ where: { id: link.id }, select: { usedAt: true, revokedAt: true } });
+        if (current?.usedAt) throw new AlreadyAnswered();
+        if (current?.revokedAt) throw new AppError("LINK_REVOKED", "This link was cancelled by the store");
+        throw new AppError("LINK_EXPIRED", "This link has expired");
+      }
+      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: link.orderId } });
+      if (order.revision !== link.revision || order.status !== "APPROVED") {
+        throw new AppError("LINK_STALE", "This order changed after the link was made");
+      }
+      const action = decision === "CONFIRMED" ? "supplier_confirm" : "supplier_reject";
+      nextStatus(order.status as OrderStatus, action);
+      const at = new Date();
+      await tx.supplierConfirmation.create({
+        data: { storeId: link.storeId, orderId: order.id, revision: order.revision, decision, source: "SUPPLIER_LINK", linkId: link.id, note, at },
+      });
+      await transition(tx, { id: order.id, storeId: order.storeId, status: order.status as OrderStatus, number: order.number }, action, {
+        source: "SUPPLIER_LINK",
+        actorId: null,
+        note,
+        requestId,
+        data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "SUPPLIER_LINK" } : { canceledReason: `Nhà cung cấp từ chối${note ? `: ${note}` : ""}` },
+      });
+      return { decision, at: at.toISOString(), replayed: false };
+    });
+    return { state: "ANSWERED" as const, ...result };
+  } catch (err) {
+    if (err instanceof AlreadyAnswered || isUniqueViolation(err) || (err instanceof AppError && err.code === "VERSION_CONFLICT")) {
+      const prev = await previousAnswer(link.id);
+      if (prev) return { state: "ANSWERED" as const, decision: prev.decision, at: prev.at, replayed: true };
+      if (err instanceof AlreadyAnswered) throw new AppError("LINK_STALE", "This order changed after the link was made");
+    }
+    throw err;
+  }
+}
+
+/* ---------------- owner records a supplier's answer (phone or Zalo) ---------------- */
+
+export async function recordOwnerAnswer(
+  access: StoreAccess,
+  orderId: string,
+  input: { decision: unknown; note?: unknown; reference?: unknown },
+  requestId?: string,
+) {
+  if (!hasPermission(access, "order.supplierConfirm")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
+  const decision = input.decision === "CONFIRMED" || input.decision === "REJECTED" ? input.decision : null;
+  if (!decision) throw new AppError("VALIDATION_FAILED", "Choose confirm or reject", [{ path: "decision", message: "CONFIRMED or REJECTED" }]);
+  const reference = typeof input.reference === "string" ? input.reference.trim().slice(0, 120) : "";
+  if (reference.length < 3) throw new AppError("VALIDATION_FAILED", "Record how the supplier answered (phone or Zalo, and when)", [{ path: "reference", message: "Required" }]);
+  const note = typeof input.note === "string" ? input.note.trim().slice(0, 300) || null : null;
+  return withStoreLock(access.storeId, async (tx) => {
+    const o = await loadOrder(tx, access.storeId, orderId);
+    const action = decision === "CONFIRMED" ? "supplier_confirm" : "supplier_reject";
+    nextStatus(o.status as OrderStatus, action);
+    const at = new Date();
+    try {
+      await tx.supplierConfirmation.create({
+        data: { storeId: access.storeId, orderId: o.id, revision: o.revision, decision, source: "OWNER_PHONE", actorId: access.userId, note: `${reference}${note ? ` · ${note}` : ""}`, at },
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new AppError("CONFIRMATION_EXISTS", "This order already has a supplier answer for this revision");
+      throw err;
+    }
+    await transition(tx, { id: o.id, storeId: o.storeId, status: o.status as OrderStatus, number: o.number }, action, {
+      source: "OWNER_PHONE",
+      actorId: access.userId,
+      note: `${reference}${note ? ` · ${note}` : ""}`,
+      requestId,
+      data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "OWNER_PHONE" } : { canceledReason: `Nhà cung cấp từ chối (ghi nhận bởi chủ cửa hàng)` },
+    });
+    return { decision, source: "OWNER_PHONE" as const, at: at.toISOString() };
+  });
+}
+

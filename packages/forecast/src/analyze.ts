@@ -39,6 +39,8 @@ export type ProductInput = {
   lastCountedAt: YMD | null;
   /** last confirmed invoice price per base unit, VND; null when no confirmed invoice line */
   unitCostVnd: bigint | null;
+  /** inbound quantity with a reliable status (M3); undefined = no open-order data */
+  onOrder?: number;
   /** all sales rows for this product in the lookback window (any source) */
   rows: SalesRow[];
   asOf: YMD;
@@ -152,6 +154,7 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     moq: p.moq,
     packSize: p.packSize,
     unitCostVnd: p.unitCostVnd,
+    onOrder: p.onOrder,
     lastCountedAt: p.lastCountedAt,
     recent60,
   });

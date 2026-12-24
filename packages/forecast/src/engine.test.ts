@@ -269,6 +269,24 @@ describe("replenishment formulas (hand-checked)", () => {
     expect(r.risk).toBe("HIGH"); // 20 units / 10 per day = 2 days < 3 days of lead time
   });
 
+  it("M3: confirmed inbound stock counts in the position, so it lowers the reorder quantity and can cancel the order", () => {
+    // position = on hand + on order; ROP 35, order-up-to 105
+    const some = replenishment({ ...base, onOrder: 10 }); // position 30 ≤ 35 → still order, Q = 105 − 30 = 75
+    expect(some.position).toBe(30);
+    expect(some.onOrder).toBe(10);
+    expect(some.orderRecommended).toBe(true);
+    expect(some.reorderQty).toBe(75);
+    const enough = replenishment({ ...base, onOrder: 30 }); // position 50 > 35 → no new order
+    expect(enough.position).toBe(50);
+    expect(enough.orderRecommended).toBe(false);
+  });
+
+  it("M3: open-order data present (even 0) clears the NO_OPEN_ORDER_DATA flag; missing data keeps it", () => {
+    expect(replenishment(base).flags).toContain("NO_OPEN_ORDER_DATA");
+    expect(replenishment({ ...base, onOrder: 0 }).flags).not.toContain("NO_OPEN_ORDER_DATA");
+    expect(replenishment({ ...base, onOrder: null }).flags).toContain("NO_OPEN_ORDER_DATA");
+  });
+
   it("MOQ is applied before pack rounding: 85 → MOQ 100 → pack 24 → 120", () => {
     const r = replenishment({ ...base, moq: 100, packSize: 24 });
     expect(r.reorderQty).toBe(120);

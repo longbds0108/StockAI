@@ -1,0 +1,36 @@
+{
+  "label": "before-hardening-heavy",
+  "concurrency": 60,
+  "linesPerOrder": 30,
+  "rounds": 1,
+  "poolDefault": "pg default (10)",
+  "maxWait": "prisma default 2000 ms",
+  "timeout": "prisma default 5000 ms",
+  "sameStore": [
+    {
+      "wallMs": 1955,
+      "p50Ms": 1002,
+      "p95Ms": 1895,
+      "maxMs": 1953,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null,
+      "receiptsSaved": 60,
+      "ledgerUnits": 1800,
+      "ledgerMovements": 1800
+    }
+  ],
+  "multiStore": [
+    {
+      "wallMs": 755,
+      "p50Ms": 445,
+      "p95Ms": 739,
+      "maxMs": 754,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    }
+  ]
+}

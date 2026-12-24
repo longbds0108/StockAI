@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
 import { applyMovement } from "./inventory";
+import { withStoreLock } from "./procurement-common";
 
 /**
  * Daily sales without a POS (spec P0-03): the owner types what sold on a day. The row goes into
@@ -31,9 +32,10 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
   const day = new Date(`${input.date}T00:00:00Z`);
   const batchId = randomUUID();
 
-  // Two submissions for the same day at the same moment: the unique (store, product, date, source,
-  // snapshot_version) index lets only one in; the other gets the same answer as a later repeat.
-  return db.$transaction(async (tx) => {
+  // Two submissions for the same day at the same moment: the store lock queues them without holding a pool
+  // connection while waiting (ADR-003). The second one then sees the first one's rows and gets DAILY_SALE_EXISTS.
+  // The unique index (store, product, date, source, snapshot_version) is the last guard.
+  return withStoreLock(access.storeId, async (tx) => {
     const ids = input.lines.map((l) => l.productId);
     const products = await tx.product.findMany({ where: { storeId: access.storeId, id: { in: ids } }, select: { id: true, name: true } });
     if (products.length !== ids.length) throw new AppError("VALIDATION_FAILED", "Unknown product", [{ path: "lines.productId", message: "Unknown product" }]);
@@ -82,11 +84,6 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
     const result = { date: input.date, recorded: input.lines.length, movements, batchId };
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "sales.record", resource: "daily_sales", resourceId: batchId, after: result, requestId });
     return result;
-  }, {
-    // Prisma defaults (wait for a connection 2 s, whole transaction 5 s) were too tight for a losing concurrent
-    // submission that waits for the winner's commit under load; it then failed with P2028 instead of DAILY_SALE_EXISTS.
-    maxWait: 10_000,
-    timeout: 15_000,
   }).catch((err: unknown) => {
     if (isUniqueViolation(err)) throw new AppError("DAILY_SALE_EXISTS", "Sales for this day were already recorded", {});
     throw err;

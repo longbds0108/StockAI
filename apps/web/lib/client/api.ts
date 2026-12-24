@@ -26,7 +26,7 @@ export function useIdempotencyKey() {
 }
 
 export async function apiWrite<T>(
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
   url: string,
   body: unknown,
   opts: { key: string; ifMatch?: number },
@@ -39,9 +39,23 @@ export async function apiWrite<T>(
         "idempotency-key": opts.key,
         ...(opts.ifMatch ? { "if-match": String(opts.ifMatch) } : {}),
       },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
     });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json && "data" in json) return { ok: true, data: json.data as T };
+    return { ok: false, error: json?.error ?? { code: "INTERNAL", message: "Unexpected response" } };
+  } catch {
+    return { ok: false, error: { code: "NETWORK", message: "Network error" } };
+  }
+}
+
+/** multipart upload of one file (evidence, invoices). The browser sets the boundary; the key is one per file. */
+export async function apiUpload<T>(url: string, file: File, opts: { key: string }): Promise<ApiResult<T>> {
+  try {
+    const form = new FormData();
+    form.set("file", file);
+    const res = await fetch(url, { method: "POST", headers: { "idempotency-key": opts.key }, body: form, credentials: "same-origin" });
     const json = await res.json().catch(() => null);
     if (res.ok && json && "data" in json) return { ok: true, data: json.data as T };
     return { ok: false, error: json?.error ?? { code: "INTERNAL", message: "Unexpected response" } };

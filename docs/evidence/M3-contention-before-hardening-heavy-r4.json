@@ -1,0 +1,109 @@
+{
+  "label": "before-hardening-heavy-r4",
+  "concurrency": 60,
+  "linesPerOrder": 30,
+  "rounds": 4,
+  "poolDefault": "pg default (10)",
+  "maxWait": "prisma default 2000 ms",
+  "timeout": "prisma default 5000 ms",
+  "sameStore": [
+    {
+      "wallMs": 2297,
+      "p50Ms": 1529,
+      "p95Ms": 2234,
+      "maxMs": 2294,
+      "outcomes": {
+        "OK": 55,
+        "P2028": 5
+      },
+      "errorSample": "Transaction API error: Unable to start a transaction in the given time.",
+      "receiptsSaved": 55,
+      "ledgerUnits": 1650,
+      "ledgerMovements": 1650
+    },
+    {
+      "wallMs": 2988,
+      "p50Ms": 2002,
+      "p95Ms": 2679,
+      "maxMs": 2987,
+      "outcomes": {
+        "OK": 25,
+        "P2028": 35
+      },
+      "errorSample": "Transaction API error: Unable to start a transaction in the given time.",
+      "receiptsSaved": 25,
+      "ledgerUnits": 750,
+      "ledgerMovements": 750
+    },
+    {
+      "wallMs": 3256,
+      "p50Ms": 2001,
+      "p95Ms": 2936,
+      "maxMs": 3255,
+      "outcomes": {
+        "OK": 23,
+        "P2028": 37
+      },
+      "errorSample": "Transaction API error: Unable to start a transaction in the given time.",
+      "receiptsSaved": 23,
+      "ledgerUnits": 690,
+      "ledgerMovements": 690
+    },
+    {
+      "wallMs": 3158,
+      "p50Ms": 2004,
+      "p95Ms": 3060,
+      "maxMs": 3156,
+      "outcomes": {
+        "OK": 24,
+        "P2028": 36
+      },
+      "errorSample": "Transaction API error: Unable to start a transaction in the given time.",
+      "receiptsSaved": 24,
+      "ledgerUnits": 720,
+      "ledgerMovements": 720
+    }
+  ],
+  "multiStore": [
+    {
+      "wallMs": 947,
+      "p50Ms": 546,
+      "p95Ms": 901,
+      "maxMs": 944,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 947,
+      "p50Ms": 463,
+      "p95Ms": 936,
+      "maxMs": 945,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 784,
+      "p50Ms": 472,
+      "p95Ms": 775,
+      "maxMs": 776,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 768,
+      "p50Ms": 433,
+      "p95Ms": 761,
+      "maxMs": 767,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    }
+  ]
+}

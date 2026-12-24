@@ -9,6 +9,9 @@ import { isUuid, type StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
 import { recordAudit } from "./audit";
 import { applyMovement } from "./inventory";
+import { OPEN_ORDER_STATUSES, type OrderStatus } from "../procurement/state";
+import type { Tx } from "./procurement-common";
+import { UNLINKED_REASON_MIN_LENGTH, sharesProduct, supplierCompatible } from "../procurement/invoice-match";
 
 /**
  * Invoice documents (spec §4). Upload → private storage + outbox job; the worker writes a draft;
@@ -160,7 +163,8 @@ export async function getDocument(access: StoreAccess, documentId: string): Prom
 
 export async function listDocuments(access: StoreAccess, opts: { limit: number; cursor?: string }) {
   const rows = await getDb().document.findMany({
-    where: { storeId: access.storeId },
+    // delivery evidence (M3) is listed on its order, not with invoices
+    where: { storeId: access.storeId, source: { not: "EVIDENCE" } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: opts.limit + 1,
     ...(opts.cursor && isUuid(opts.cursor) ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
@@ -244,10 +248,47 @@ export function invoiceKey(input: Pick<DocumentDraftInput, "supplierName" | "inv
 
 export type ConfirmResult = { documentId: string; movements: number; receivedUnits: number };
 
+export type ConfirmDocumentInput = DocumentDraftInput & { purchaseOrderId?: string | null; unlinkedReason?: string | null };
+
+/**
+ * Resolves the order an invoice belongs to (ADR-003, one business receipt = one stock movement):
+ * - linked (purchaseOrderId): the invoice documents that order. Its goods come from the receipt, so the invoice
+ *   adds no stock.
+ * - not linked, but it matches an open order (same supplier, shared product): refused unless the reviewer gives a
+ *   reason; with a reason the invoice keeps its M1 stock effect and is recorded as such.
+ */
+async function resolveInvoiceOrder(tx: Tx, storeId: string, input: ConfirmDocumentInput, productIds: string[]) {
+  if (input.purchaseOrderId) {
+    const po = await tx.purchaseOrder.findFirst({
+      where: { id: input.purchaseOrderId, storeId },
+      select: { id: true, number: true, status: true, supplier: { select: { name: true } } },
+    });
+    if (!po) throw new AppError("NOT_FOUND", "Order not found");
+    if (po.status === "CANCELED" || po.status === "REJECTED") throw new AppError("VALIDATION_FAILED", "This order was canceled or rejected", { orderNumber: po.number });
+    if (!supplierCompatible(po.supplier.name, input.supplierName)) {
+      throw new AppError("INVOICE_SUPPLIER_MISMATCH", "The supplier on the invoice is not the supplier of this order", { orderNumber: po.number });
+    }
+    return { linkedOrderId: po.id, orderNumber: po.number, matched: [] as string[] };
+  }
+  const open = await tx.purchaseOrder.findMany({
+    where: { storeId, status: { in: [...OPEN_ORDER_STATUSES] as OrderStatus[] } },
+    select: { id: true, number: true, supplier: { select: { name: true } }, lines: { select: { productId: true } } },
+  });
+  const matched = open.filter(
+    (o) => supplierCompatible(o.supplier.name, input.supplierName) && sharesProduct(o.lines.map((l) => l.productId), productIds),
+  );
+  if (matched.length > 0 && (input.unlinkedReason ?? "").trim().length < UNLINKED_REASON_MIN_LENGTH) {
+    throw new AppError("INVOICE_MATCHES_ORDER", "This invoice matches an open order. Link it to that order, or enter why it must still add stock.", {
+      orderNumbers: matched.map((o) => o.number),
+    });
+  }
+  return { linkedOrderId: null, orderNumber: null, matched: matched.map((o) => o.number) };
+}
+
 export async function confirmDocument(
   access: StoreAccess,
   documentId: string,
-  input: DocumentDraftInput,
+  input: ConfirmDocumentInput,
   expectedVersion: number,
   requestId?: string,
 ): Promise<ConfirmResult> {
@@ -264,6 +305,8 @@ export async function confirmDocument(
       const included = input.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.include);
       await assertProductsInStore(tx, access.storeId, included.map(({ l }) => l.productId!));
       const merged = mergeDraft(doc.draft!.validatedJson as unknown as ReviewDraft, input);
+      const productIds = included.map(({ l }) => l.productId!);
+      const link = await resolveInvoiceOrder(tx, access.storeId, input, productIds);
       // the version check makes a double click or two reviewers confirm at most once
       const n = await tx.extractionDraft.updateMany({
         where: { id: doc.draft!.id, storeId: access.storeId, version: expectedVersion, status: "DRAFT" },
@@ -271,6 +314,7 @@ export async function confirmDocument(
           validatedJson: merged as unknown as Prisma.InputJsonValue,
           status: "CONFIRMED",
           invoiceKey: key,
+          purchaseOrderId: link.linkedOrderId,
           reviewedBy: access.userId,
           reviewedAt: new Date(),
           version: { increment: 1 },
@@ -280,8 +324,9 @@ export async function confirmDocument(
       const d = await tx.document.updateMany({ where: { id: doc.id, storeId: access.storeId, status: "NEEDS_REVIEW" }, data: { status: "CONFIRMED", version: { increment: 1 } } });
       if (d.count === 0) throw new AppError("DOCUMENT_STATE", "Document is not open for review");
 
+      // a linked invoice adds no stock: its goods are counted once, by the goods receipt
       let units = 0;
-      for (const { l, i } of included) {
+      for (const { l, i } of link.linkedOrderId ? [] : included) {
         const delta = l.qty * l.unitsPerUnit;
         units += delta;
         await applyMovement(tx, {
@@ -296,14 +341,27 @@ export async function confirmDocument(
           reason: `Chứng từ ${input.invoiceNumber ?? doc.fileName}`.slice(0, 500),
         });
       }
-      const result = { documentId: doc.id, movements: included.length, receivedUnits: units };
+      const stockFromInvoice = !link.linkedOrderId;
+      const result = {
+        documentId: doc.id,
+        movements: stockFromInvoice ? included.length : 0,
+        receivedUnits: units,
+        linkedOrderId: link.linkedOrderId,
+        stockFromInvoice,
+      };
       await recordAudit(tx, {
         storeId: access.storeId,
         actorId: access.userId,
         action: "document.confirm",
         resource: "document",
         resourceId: doc.id,
-        after: { ...result, invoiceKey: key, totalMinor: input.totalMinor },
+        after: {
+          ...result,
+          invoiceKey: key,
+          totalMinor: input.totalMinor,
+          matchedOrders: link.matched,
+          unlinkedReason: link.linkedOrderId || link.matched.length === 0 ? null : (input.unlinkedReason ?? "").trim().slice(0, 300),
+        },
         requestId,
       });
       return result;

@@ -193,7 +193,14 @@ export const documentDraftSchema = z.object({
 export type DocumentDraftInput = z.infer<typeof documentDraftSchema>;
 
 /** Stock changes only through included lines that name a product and come to whole base units. */
-export const confirmDocumentSchema = documentDraftSchema.superRefine((v, ctx) => {
+export const confirmDocumentSchema = documentDraftSchema
+  .extend({
+    /** the purchase order this invoice documents; goods then come from the receipt, not from this invoice */
+    purchaseOrderId: z.uuid().nullable().optional(),
+    /** required when the invoice matches an open order and is not linked to it: why it still adds stock */
+    unlinkedReason: z.string().trim().max(300).nullable().optional(),
+  })
+  .superRefine((v, ctx) => {
   const included = v.lines.filter((l) => l.include);
   if (included.length === 0) ctx.addIssue({ code: "custom", path: ["lines"], message: "Include at least one line" });
   v.lines.forEach((l, i) => {

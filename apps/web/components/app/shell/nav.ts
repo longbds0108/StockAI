@@ -1,5 +1,7 @@
 import {
   ArrowLeftRight,
+  Gavel,
+  PackageOpen,
   Bot,
   Boxes,
   ClipboardCheck,
@@ -39,8 +41,11 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Nhập hàng",
     items: [
-      { href: "/app/suppliers", label: "Nhà cung cấp", icon: Truck, ready: false },
-      { href: "/app/orders", label: "Đơn nhập hàng", icon: ClipboardList, ready: false },
+      { href: "/app/suppliers", label: "Nhà cung cấp", icon: Truck, ready: true },
+      { href: "/app/quotes", label: "Báo giá", icon: ReceiptText, ready: true },
+      { href: "/app/orders", label: "Đơn nhập hàng", icon: ClipboardList, ready: true },
+      { href: "/app/incoming", label: "Hàng đang về", icon: PackageOpen, ready: true },
+      { href: "/app/disputes", label: "Tranh chấp", icon: Gavel, ready: true },
       { href: "/app/documents", label: "Chứng từ", icon: FileText, ready: true },
     ],
   },

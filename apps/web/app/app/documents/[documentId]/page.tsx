@@ -8,6 +8,7 @@ import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, isUuid, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getDocument } from "@/lib/server/services/documents";
+import { OPEN_ORDER_STATUSES, type OrderStatus } from "@/lib/server/procurement/state";
 import { DOCUMENT_ERROR_LABEL, DOCUMENT_STATUS_LABEL, formatDateTime, formatQty, formatVnd } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Chứng từ · StockAI" };
@@ -31,6 +32,16 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
           where: { storeId: access.storeId, active: true },
           orderBy: { name: "asc" },
           select: { id: true, name: true, sku: true, barcode: true, baseUnit: true, packSize: true },
+        })
+      : [];
+  // open orders this invoice may belong to (link it, or give a reason it still adds stock)
+  const openOrders =
+    doc.status === "NEEDS_REVIEW" && canConfirm
+      ? await db.purchaseOrder.findMany({
+          where: { storeId: access.storeId, status: { in: [...OPEN_ORDER_STATUSES] as OrderStatus[] } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: { id: true, number: true, supplier: { select: { name: true } } },
         })
       : [];
   const movements =
@@ -111,7 +122,13 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
           {doc.status === "NEEDS_REVIEW" && doc.draft && (
             <>
               {canUpload ? (
-                <DocumentReview storeId={store.id} doc={doc} products={products} canConfirm={canConfirm} />
+                <DocumentReview
+                  storeId={store.id}
+                  doc={doc}
+                  products={products}
+                  canConfirm={canConfirm}
+                  openOrders={openOrders.map((o) => ({ id: o.id, number: o.number, supplierName: o.supplier.name }))}
+                />
               ) : (
                 <p className="app-card p-5 text-[13px] text-muted">Chứng từ đang chờ xem lại. Vai trò của bạn chỉ được xem.</p>
               )}

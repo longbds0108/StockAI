@@ -1,0 +1,55 @@
+{
+  "label": "baseline-b348",
+  "concurrency": 20,
+  "linesPerOrder": 10,
+  "rounds": 2,
+  "poolDefault": "pg default (10)",
+  "maxWait": "prisma default 2000 ms",
+  "timeout": "prisma default 5000 ms",
+  "sameStore": [
+    {
+      "wallMs": 1084,
+      "p50Ms": 705,
+      "p95Ms": 1083,
+      "maxMs": 1083,
+      "outcomes": {
+        "OK": 20
+      },
+      "receiptsSaved": 20,
+      "ledgerUnits": 200,
+      "ledgerMovements": 200
+    },
+    {
+      "wallMs": 745,
+      "p50Ms": 395,
+      "p95Ms": 745,
+      "maxMs": 745,
+      "outcomes": {
+        "OK": 20
+      },
+      "receiptsSaved": 20,
+      "ledgerUnits": 200,
+      "ledgerMovements": 200
+    }
+  ],
+  "multiStore": [
+    {
+      "wallMs": 133,
+      "p50Ms": 112,
+      "p95Ms": 133,
+      "maxMs": 133,
+      "outcomes": {
+        "OK": 20
+      }
+    },
+    {
+      "wallMs": 109,
+      "p50Ms": 89,
+      "p95Ms": 109,
+      "maxMs": 109,
+      "outcomes": {
+        "OK": 20
+      }
+    }
+  ]
+}

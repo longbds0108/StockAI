@@ -12,8 +12,11 @@ import { addDays, diffDays, type YMD } from "./dates";
  *   Q      order quantity = S − on hand, raised to MOQ, rounded up to pack size; only when on hand ≤ ROP
  *   DOS    days of supply = on hand / μ
  *
- * On-order stock is not known until purchase orders exist (M3), so the position is on hand only, and the
- * result carries a flag saying so. Expected cost uses the last confirmed invoice unit price per base unit.
+ * Position = on hand + on order. On order counts only inbound quantities with a reliable status (supplier
+ * confirmed, awaiting delivery or partly received; M3). The reorder decision and Q use the position; days of
+ * supply and the stock-out date use on hand only. When on-order data is not supplied (undefined or null) the
+ * position is on hand and the result carries NO_OPEN_ORDER_DATA. Expected cost uses the last confirmed invoice
+ * unit price per base unit.
  */
 export const SERVICE_Z = 1.645;
 export const OVERSTOCK_DAYS = 60;
@@ -37,6 +40,8 @@ export type ReplenishInput = {
   lastCountedAt: YMD | null;
   /** recorded days and sold quantity in the last 60 days, for the dead-stock rule */
   recent60: { observedDays: number; qty: number };
+  /** undefined or null: no open-order data supplied (flag NO_OPEN_ORDER_DATA); otherwise the inbound quantity */
+  onOrder?: number | null;
 };
 
 export type ReplenishOut = {
@@ -54,10 +59,14 @@ export type ReplenishOut = {
   risk: RiskCode;
   flags: string[];
   expectedCostVnd: bigint | null;
+  /** inbound quantity counted in the position (0 when no open-order data) */
+  onOrder: number;
+  /** on hand + on order, the quantity the reorder rule compares with the reorder point */
+  position: number;
 };
 
 export const FLAG_TEXT: Record<string, string> = {
-  NO_OPEN_ORDER_DATA: "Chưa có đơn đang về (sẽ có ở M3), nên đề xuất chưa trừ hàng đã đặt.",
+  NO_OPEN_ORDER_DATA: "Chưa có dữ liệu đơn đang về, nên đề xuất chưa trừ hàng đã đặt.",
   STALE_COUNT: "Tồn kho chưa được kiểm kê gần đây.",
   NO_SIGMA: "Chưa đủ ngày bán để ước lượng biến động; tồn an toàn chỉ theo mức bạn nhập.",
   NO_UNIT_COST: "Chưa có đơn giá từ hóa đơn đã xác nhận, nên chưa tính được chi phí.",
@@ -67,7 +76,10 @@ export const FLAG_TEXT: Record<string, string> = {
 export function replenishment(input: ReplenishInput): ReplenishOut {
   const { asOf, onHand, leadDays: L, reviewDays: R } = input;
   const mu = input.mu === null ? null : Math.max(0, input.mu);
-  const flags: string[] = ["NO_OPEN_ORDER_DATA"];
+  const hasOpenOrderData = input.onOrder !== undefined && input.onOrder !== null;
+  const onOrder = hasOpenOrderData ? Math.max(0, input.onOrder as number) : 0;
+  const position = onHand + onOrder;
+  const flags: string[] = hasOpenOrderData ? [] : ["NO_OPEN_ORDER_DATA"];
   const staleCount = input.lastCountedAt === null || diffDays(input.lastCountedAt, asOf) > 14;
   if (staleCount) flags.push("STALE_COUNT");
   if (input.sigma === null) flags.push("NO_SIGMA");
@@ -91,9 +103,9 @@ export function replenishment(input: ReplenishInput): ReplenishOut {
     if (onHand <= 0) stockoutDate = asOf;
     else if (mu > 0) stockoutDate = addDays(asOf, Math.floor(onHand / mu));
 
-    orderRecommended = onHand <= reorderPoint;
+    orderRecommended = position <= reorderPoint;
     if (orderRecommended) {
-      let q = Math.max(0, orderUpTo - onHand);
+      let q = Math.max(0, orderUpTo - position);
       if (q > 0 && input.moq !== null) q = Math.max(q, input.moq);
       if (q > 0 && input.packSize > 1) q = Math.ceil(q / input.packSize) * input.packSize;
       reorderQty = q;
@@ -132,6 +144,8 @@ export function replenishment(input: ReplenishInput): ReplenishOut {
     risk,
     flags,
     expectedCostVnd,
+    onOrder,
+    position,
   };
 }
 
@@ -152,5 +166,7 @@ export function noStockReplenishment(leadDays: number, reviewDays: number): Repl
     risk: "NO_DATA",
     flags: ["NO_STOCK_COUNT"],
     expectedCostVnd: null,
+    onOrder: 0,
+    position: 0,
   };
 }

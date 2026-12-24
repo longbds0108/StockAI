@@ -44,7 +44,21 @@ const WARNING_TEXT: Record<string, string> = {
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 const toNum = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".")));
 
-export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId: string; doc: DocumentDto; products: ReviewProduct[]; canConfirm: boolean }) {
+export type OpenOrderOption = { id: string; number: string; supplierName: string };
+
+export function DocumentReview({
+  storeId,
+  doc,
+  products,
+  canConfirm,
+  openOrders = [],
+}: {
+  storeId: string;
+  doc: DocumentDto;
+  products: ReviewProduct[];
+  canConfirm: boolean;
+  openOrders?: OpenOrderOption[];
+}) {
   const router = useRouter();
   const toast = useToast();
   const saveKey = useIdempotencyKey();
@@ -77,6 +91,11 @@ export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId
     })),
   );
   const [pending, setPending] = useState<"save" | "confirm" | null>(null);
+  /** the invoice documents this purchase order; its goods then come from the receipt, not from this invoice */
+  const [linkOrderId, setLinkOrderId] = useState("");
+  /** entered when the invoice matches an open order and is not linked to it */
+  const [unlinkedReason, setUnlinkedReason] = useState("");
+  const [needsReason, setNeedsReason] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
 
@@ -141,7 +160,7 @@ export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId
   async function confirm() {
     setPending("confirm");
     setError(null);
-    const body = payload();
+    const body = { ...payload(), purchaseOrderId: linkOrderId || null, unlinkedReason: unlinkedReason.trim() || null };
     const r = await apiWrite<{ movements: number; receivedUnits: number }>("POST", `/api/v1/stores/${storeId}/documents/${doc.id}/confirm`, body, {
       key: confirmKey.keyFor(JSON.stringify(body)),
       ifMatch: draft.version,
@@ -151,9 +170,21 @@ export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId
     if (!r.ok) {
       if (r.error.code === "VERSION_CONFLICT") return setError("Bản nháp vừa thay đổi hoặc đã được xác nhận. Tải lại trang.");
       if (r.error.code === "VALIDATION_FAILED") return setError("Còn dòng chưa hợp lệ: chọn sản phẩm và số lượng cho mọi dòng được nhập kho.");
+      if (r.error.code === "INVOICE_MATCHES_ORDER") {
+        setNeedsReason(true);
+        const numbers = (r.error.details as unknown as { orderNumbers?: string[] } | undefined)?.orderNumbers ?? [];
+        return setError(
+          `Hóa đơn này khớp với đơn đang mở ${numbers.join(", ")}. Hãy gắn hóa đơn vào đơn đó, hoặc ghi lý do vì sao hóa đơn vẫn phải cộng kho (ít nhất 10 ký tự).`,
+        );
+      }
+      if (r.error.code === "INVOICE_SUPPLIER_MISMATCH") return setError("Nhà cung cấp trên hóa đơn không khớp với đơn đã chọn.");
       return setError(errorText(r.error.code));
     }
-    toast(`Đã nhập kho ${formatQty(r.data.receivedUnits)} đơn vị từ ${r.data.movements} dòng`);
+    if (linkOrderId) {
+      toast("Đã gắn hóa đơn với đơn nhập. Hàng sẽ được cộng vào kho khi ghi nhận phiếu nhập.");
+    } else {
+      toast(`Đã nhập kho ${formatQty(r.data.receivedUnits)} đơn vị từ ${r.data.movements} dòng`);
+    }
     router.refresh();
   }
 
@@ -313,12 +344,44 @@ export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId
           {error}
         </p>
       )}
+      {canConfirm && openOrders.length > 0 && (
+        <section className="app-card space-y-3 p-5">
+          <h2 className="card-title">Hóa đơn này thuộc đơn nhập nào?</h2>
+          <label htmlFor="doc-order" className="label">
+            Đơn nhập đang mở
+          </label>
+          <select id="doc-order" className="input" value={linkOrderId} onChange={(e) => setLinkOrderId(e.target.value)}>
+            <option value="">Không gắn với đơn (hóa đơn tự cộng kho)</option>
+            {openOrders.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.number} · {o.supplierName}
+              </option>
+            ))}
+          </select>
+          <p className="text-[12.5px] text-muted">
+            Gắn với đơn: hàng chỉ vào kho khi ghi nhận phiếu nhập của đơn đó, không cộng hai lần. Không gắn: hóa đơn tự cộng kho, và hệ thống sẽ chặn nếu nó khớp đơn đang mở.
+          </p>
+          {needsReason && !linkOrderId && (
+            <div>
+              <label htmlFor="doc-reason" className="label">
+                Lý do vẫn cộng kho từ hóa đơn (ít nhất 10 ký tự)
+              </label>
+              <input id="doc-reason" className="input" maxLength={300} value={unlinkedReason} onChange={(e) => setUnlinkedReason(e.target.value)} />
+            </div>
+          )}
+        </section>
+      )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn btn-ghost" disabled={pending !== null} onClick={() => void save()}>
           <Save size={16} /> {pending === "save" ? "Đang lưu…" : "Lưu nháp"}
         </button>
         {canConfirm ? (
-          <button type="button" className="btn btn-primary" disabled={pending !== null || included.length === 0 || blocking.length > 0} onClick={() => setAsking(true)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={pending !== null || included.length === 0 || blocking.length > 0 || (needsReason && !linkOrderId && unlinkedReason.trim().length < 10)}
+            onClick={() => setAsking(true)}
+          >
             <PackageCheck size={16} /> Xác nhận nhập kho
           </button>
         ) : (
@@ -335,7 +398,12 @@ export function DocumentReview({ storeId, doc, products, canConfirm }: { storeId
         onConfirm={() => void confirm()}
         onCancel={() => setAsking(false)}
       >
-        <p className="text-[13px] text-muted">Tồn kho sẽ tăng theo các dòng dưới đây. Sau khi xác nhận, chứng từ không sửa được; sai sót được sửa bằng dòng điều chỉnh trong sổ kho.</p>
+        <p className="text-[13px] text-muted">
+          {linkOrderId
+            ? "Hóa đơn sẽ gắn với đơn nhập đã chọn. Tồn kho không tăng ở bước này; hàng vào kho khi ghi nhận phiếu nhập."
+            : "Tồn kho sẽ tăng theo các dòng dưới đây."}{" "}
+          Sau khi xác nhận, chứng từ không sửa được; sai sót được sửa bằng dòng điều chỉnh tồn kho.
+        </p>
         <ul className="mt-3 space-y-1 text-[13px]">
           {receipt.map((r, i) => (
             <li key={i} className="flex justify-between gap-3">

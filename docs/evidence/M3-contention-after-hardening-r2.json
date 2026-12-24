@@ -1,0 +1,155 @@
+{
+  "label": "after-hardening-r2",
+  "concurrency": 60,
+  "linesPerOrder": 30,
+  "rounds": 4,
+  "poolDefault": "pg default (10)",
+  "maxWait": "prisma default 2000 ms",
+  "timeout": "prisma default 5000 ms",
+  "sameStore": [
+    {
+      "wallMs": 2232,
+      "p50Ms": 1232,
+      "p95Ms": 2164,
+      "maxMs": 2223,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null,
+      "receiptsSaved": 60,
+      "ledgerUnits": 1800,
+      "ledgerMovements": 1800
+    },
+    {
+      "wallMs": 2361,
+      "p50Ms": 1093,
+      "p95Ms": 2286,
+      "maxMs": 2360,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null,
+      "receiptsSaved": 60,
+      "ledgerUnits": 1800,
+      "ledgerMovements": 1800
+    },
+    {
+      "wallMs": 2196,
+      "p50Ms": 1151,
+      "p95Ms": 2080,
+      "maxMs": 2195,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null,
+      "receiptsSaved": 60,
+      "ledgerUnits": 1800,
+      "ledgerMovements": 1800
+    },
+    {
+      "wallMs": 2330,
+      "p50Ms": 1333,
+      "p95Ms": 2223,
+      "maxMs": 2330,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null,
+      "receiptsSaved": 60,
+      "ledgerUnits": 1800,
+      "ledgerMovements": 1800
+    }
+  ],
+  "multiStore": [
+    {
+      "wallMs": 1058,
+      "p50Ms": 1042,
+      "p95Ms": 1052,
+      "maxMs": 1056,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 759,
+      "p50Ms": 742,
+      "p95Ms": 749,
+      "maxMs": 758,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 1083,
+      "p50Ms": 1063,
+      "p95Ms": 1069,
+      "maxMs": 1073,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    },
+    {
+      "wallMs": 822,
+      "p50Ms": 812,
+      "p95Ms": 819,
+      "maxMs": 820,
+      "outcomes": {
+        "OK": 60
+      },
+      "errorSample": null
+    }
+  ],
+  "salesSameDay": [
+    {
+      "wallMs": 209,
+      "p50Ms": 77,
+      "p95Ms": 177,
+      "maxMs": 208,
+      "outcomes": {
+        "DAILY_SALE_EXISTS": 59,
+        "OK": 1
+      },
+      "errorSample": "Sales for this day were already recorded",
+      "rowsSaved": 1
+    },
+    {
+      "wallMs": 158,
+      "p50Ms": 73,
+      "p95Ms": 151,
+      "maxMs": 157,
+      "outcomes": {
+        "OK": 1,
+        "DAILY_SALE_EXISTS": 59
+      },
+      "errorSample": "Sales for this day were already recorded",
+      "rowsSaved": 1
+    },
+    {
+      "wallMs": 243,
+      "p50Ms": 60,
+      "p95Ms": 171,
+      "maxMs": 242,
+      "outcomes": {
+        "OK": 1,
+        "DAILY_SALE_EXISTS": 59
+      },
+      "errorSample": "Sales for this day were already recorded",
+      "rowsSaved": 1
+    },
+    {
+      "wallMs": 310,
+      "p50Ms": 143,
+      "p95Ms": 243,
+      "maxMs": 308,
+      "outcomes": {
+        "DAILY_SALE_EXISTS": 59,
+        "OK": 1
+      },
+      "errorSample": "Sales for this day were already recorded",
+      "rowsSaved": 1
+    }
+  ]
+}

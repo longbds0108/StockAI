@@ -58,6 +58,10 @@ function failure(err: unknown, requestId: string): { status: number; body: ApiFa
       },
     };
   }
+  // Prisma could not obtain a pool connection in time (heavy contention): retryable, not an internal error
+  if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "P2028") {
+    return { status: 503, body: { error: { code: "BUSY", message: "The store is busy with other updates. Try again in a moment.", requestId } } };
+  }
   // Unexpected: log server-side without request bodies; never return internals.
   console.error(`[api] ${requestId} unhandled error:`, err instanceof Error ? err.message : "unknown");
   return { status: 500, body: { error: { code: "INTERNAL", message: "Something went wrong", requestId } } };
@@ -166,6 +170,38 @@ export function apiRoute<P extends Record<string, string> = Record<string, never
     } catch (err) {
       const f = failure(err, requestId);
       return json(f.status, f.body, requestId);
+    }
+  };
+}
+
+/** Headers for public, session-less responses that carry a bearer token in the URL (supplier links). */
+export const PUBLIC_TOKEN_HEADERS = {
+  "referrer-policy": "no-referrer",
+  "x-robots-tag": "noindex, nofollow",
+  "cache-control": "no-store",
+} as const;
+
+/**
+ * Wraps a public handler (no session): request id, same-origin check on writes, the same envelopes, and the
+ * token-page headers. Used only for routes whose authority is a bearer token (supplier confirmation links).
+ */
+export function publicRoute<P extends Record<string, string> = Record<string, never>>(
+  handler: (ctx: { req: Request; url: URL; params: P; requestId: string; body: unknown }) => Promise<RouteResult>,
+) {
+  return async (req: Request, segment: { params: Promise<P> }): Promise<Response> => {
+    const incoming = req.headers.get("x-request-id");
+    const requestId = incoming && REQUEST_ID_RE.test(incoming) ? incoming : randomUUID();
+    try {
+      const isWrite = WRITE_METHODS.has(req.method);
+      if (isWrite) assertSameOrigin(req);
+      const params = (await segment.params) ?? ({} as P);
+      const url = new URL(req.url);
+      const body = isWrite ? await readJson(req, await req.text()) : undefined;
+      const r = await handler({ req, url, params, requestId, body });
+      return json(r.status ?? 200, { data: r.data, meta: { requestId } }, requestId, { ...PUBLIC_TOKEN_HEADERS });
+    } catch (err) {
+      const f = failure(err, requestId);
+      return json(f.status, f.body, requestId, { ...PUBLIC_TOKEN_HEADERS });
     }
   };
 }

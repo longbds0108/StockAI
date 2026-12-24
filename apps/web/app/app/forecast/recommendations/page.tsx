@@ -52,7 +52,7 @@ export default async function RecommendationsPage({ searchParams }: { searchPara
         </div>
       ) : (
         <>
-          <p className="mb-3 text-[13px] text-muted">{total} sản phẩm cần xem. Số lượng là đề xuất để bạn duyệt. Đề xuất chưa trừ đơn đang về vì M3 chưa có dữ liệu đơn nhập.</p>
+          <p className="mb-3 text-[13px] text-muted">{total} sản phẩm cần xem. Số lượng là đề xuất để bạn duyệt. Đề xuất đã trừ hàng đã đặt và được nhà cung cấp xác nhận.</p>
 
           <div className="hidden overflow-x-auto lg:block">
             <table className="data-table">

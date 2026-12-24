@@ -34,6 +34,9 @@ export type RunSummary = {
 
 export type ComputedRun = { results: ProductResult[]; summary: RunSummary; inputRevision: number; inputsAt: Date };
 
+/** purchase order statuses whose open quantity counts as incoming stock (M3, spec 5.4 / B5) */
+export const INBOUND_STATUSES = ["SUPPLIER_CONFIRMED", "AWAITING_DELIVERY", "PARTIALLY_RECEIVED", "NEEDS_REVIEW"] as const;
+
 /**
  * products read per batch: bounds the sales rows held in memory at any time (M2.1, A2).
  * Measured on 10,000 products / 3.65 M sales rows (same machine): 250 → 34 s fetch, 355 MB RSS;
@@ -97,6 +100,15 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
         }
       }
 
+      // inbound stock with a reliable status only (M3): supplier-confirmed, awaiting delivery, or partly received
+      const inbound = await tx.purchaseOrderLine.groupBy({
+        by: ["productId"],
+        where: { storeId, order: { status: { in: [...INBOUND_STATUSES] } } },
+        _sum: { qtyOrdered: true, qtyReceived: true, qtyShort: true },
+      });
+      const onOrderByProduct = new Map(
+        inbound.map((r) => [r.productId, Math.max(0, (r._sum.qtyOrdered ?? 0) - (r._sum.qtyReceived ?? 0) - (r._sum.qtyShort ?? 0))]),
+      );
       const results: ProductResult[] = [];
       let salesRows = 0;
       let ledgerMismatched = 0;
@@ -139,6 +151,7 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
             onHand: p.balance?.onHand ?? null,
             lastCountedAt: p.balance?.lastCountedAt ? ymd(p.balance.lastCountedAt) : null,
             unitCostVnd: unitCost.get(p.id) ?? null,
+            onOrder: onOrderByProduct.get(p.id) ?? 0,
             rows: rowsBy.get(p.id) ?? [],
             asOf,
             ledger,
