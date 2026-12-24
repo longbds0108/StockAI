@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Bot,
   Boxes,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   LayoutDashboard,
@@ -10,6 +11,7 @@ import {
   ReceiptText,
   ScrollText,
   Settings,
+  ShieldAlert,
   Truck,
   Wallet,
   type LucideIcon,
@@ -45,7 +47,9 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Trí tuệ AI",
     items: [
-      { href: "/app/forecast", label: "Dự báo nhu cầu", icon: LineChart, ready: false },
+      { href: "/app/forecast", label: "Dự báo nhu cầu", icon: LineChart, ready: true },
+      { href: "/app/forecast/recommendations", label: "Đề xuất nhập", icon: ClipboardCheck, ready: true },
+      { href: "/app/forecast/risk", label: "Rủi ro tồn kho", icon: ShieldAlert, ready: true },
       { href: "/app/agent", label: "Trợ lý AI", icon: Bot, ready: false },
     ],
   },

@@ -1,0 +1,156 @@
+import { addDays, diffDays, type YMD } from "./dates";
+
+/**
+ * Deterministic replenishment rules (spec M2). No LLM, no random numbers.
+ *
+ *   μ      average demand per day (base units)          σ  daily standard deviation of recorded sales
+ *   L      lead time in days (product setting)          R  review period in days (product setting)
+ *   z      1.645, a 95% cycle service level
+ *   SS     safety stock = max(owner's minimum, ceil(z · σ · √(L + R)))
+ *   ROP    reorder point = ceil(μ · L + SS)             (lead-time demand plus safety stock)
+ *   S      order-up-to level = ceil(μ · (L + R) + SS)
+ *   Q      order quantity = S − on hand, raised to MOQ, rounded up to pack size; only when on hand ≤ ROP
+ *   DOS    days of supply = on hand / μ
+ *
+ * On-order stock is not known until purchase orders exist (M3), so the position is on hand only, and the
+ * result carries a flag saying so. Expected cost uses the last confirmed invoice unit price per base unit.
+ */
+export const SERVICE_Z = 1.645;
+export const OVERSTOCK_DAYS = 60;
+export const DEAD_STOCK_MIN_DAYS = 30;
+
+export type RiskCode = "NO_DATA" | "STOCKOUT" | "DEAD_STOCK" | "HIGH" | "MEDIUM" | "OVERSTOCK" | "OK";
+
+export type ReplenishInput = {
+  asOf: YMD;
+  onHand: number;
+  /** null when there is no demand estimate at all */
+  mu: number | null;
+  /** null when fewer than 3 recorded days */
+  sigma: number | null;
+  leadDays: number;
+  reviewDays: number;
+  userSafetyStock: number;
+  moq: number | null;
+  packSize: number;
+  unitCostVnd: bigint | null;
+  lastCountedAt: YMD | null;
+  /** recorded days and sold quantity in the last 60 days, for the dead-stock rule */
+  recent60: { observedDays: number; qty: number };
+};
+
+export type ReplenishOut = {
+  leadDays: number;
+  reviewDays: number;
+  safetyStockCalc: number | null;
+  safetyStock: number;
+  leadTimeDemand: number | null;
+  reorderPoint: number | null;
+  orderUpTo: number | null;
+  reorderQty: number;
+  orderRecommended: boolean;
+  daysOfSupply: number | null;
+  stockoutDate: YMD | null;
+  risk: RiskCode;
+  flags: string[];
+  expectedCostVnd: bigint | null;
+};
+
+export const FLAG_TEXT: Record<string, string> = {
+  NO_OPEN_ORDER_DATA: "Chưa có đơn đang về (sẽ có ở M3), nên đề xuất chưa trừ hàng đã đặt.",
+  STALE_COUNT: "Tồn kho chưa được kiểm kê gần đây.",
+  NO_SIGMA: "Chưa đủ ngày bán để ước lượng biến động; tồn an toàn chỉ theo mức bạn nhập.",
+  NO_UNIT_COST: "Chưa có đơn giá từ hóa đơn đã xác nhận, nên chưa tính được chi phí.",
+  NO_STOCK_COUNT: "Chưa có số tồn. Hãy kiểm kê để có đề xuất nhập hàng.",
+};
+
+export function replenishment(input: ReplenishInput): ReplenishOut {
+  const { asOf, onHand, leadDays: L, reviewDays: R } = input;
+  const mu = input.mu === null ? null : Math.max(0, input.mu);
+  const flags: string[] = ["NO_OPEN_ORDER_DATA"];
+  const staleCount = input.lastCountedAt === null || diffDays(input.lastCountedAt, asOf) > 14;
+  if (staleCount) flags.push("STALE_COUNT");
+  if (input.sigma === null) flags.push("NO_SIGMA");
+
+  const safetyStockCalc = input.sigma === null ? null : Math.ceil(SERVICE_Z * input.sigma * Math.sqrt(L + R));
+  const safetyStock = Math.max(input.userSafetyStock, safetyStockCalc ?? 0);
+
+  let leadTimeDemand: number | null = null;
+  let reorderPoint: number | null = null;
+  let orderUpTo: number | null = null;
+  let daysOfSupply: number | null = null;
+  let stockoutDate: YMD | null = null;
+  let orderRecommended = false;
+  let reorderQty = 0;
+
+  if (mu !== null) {
+    leadTimeDemand = mu * L;
+    reorderPoint = Math.ceil(mu * L + safetyStock);
+    orderUpTo = Math.ceil(mu * (L + R) + safetyStock);
+    daysOfSupply = mu > 0 ? onHand / mu : null;
+    if (onHand <= 0) stockoutDate = asOf;
+    else if (mu > 0) stockoutDate = addDays(asOf, Math.floor(onHand / mu));
+
+    orderRecommended = onHand <= reorderPoint;
+    if (orderRecommended) {
+      let q = Math.max(0, orderUpTo - onHand);
+      if (q > 0 && input.moq !== null) q = Math.max(q, input.moq);
+      if (q > 0 && input.packSize > 1) q = Math.ceil(q / input.packSize) * input.packSize;
+      reorderQty = q;
+      orderRecommended = q > 0;
+    }
+  }
+
+  // risk: the first rule that applies wins
+  let risk: RiskCode;
+  const dead = input.recent60.observedDays >= DEAD_STOCK_MIN_DAYS && input.recent60.qty === 0;
+  if (onHand <= 0) risk = "STOCKOUT";
+  else if (dead) risk = "DEAD_STOCK";
+  else if (mu === null) risk = "NO_DATA";
+  else if (mu === 0) risk = "OK";
+  else if (daysOfSupply! < L) risk = "HIGH"; // runs out before a delivery ordered today could arrive
+  else if (orderRecommended) risk = "MEDIUM";
+  else if (daysOfSupply! > OVERSTOCK_DAYS) risk = "OVERSTOCK";
+  else risk = "OK";
+
+  const expectedCostVnd =
+    orderRecommended && reorderQty > 0 && input.unitCostVnd !== null ? input.unitCostVnd * BigInt(reorderQty) : null;
+  if (orderRecommended && input.unitCostVnd === null) flags.push("NO_UNIT_COST");
+
+  return {
+    leadDays: L,
+    reviewDays: R,
+    safetyStockCalc,
+    safetyStock,
+    leadTimeDemand,
+    reorderPoint,
+    orderUpTo,
+    reorderQty,
+    orderRecommended,
+    daysOfSupply: daysOfSupply === null ? null : Math.round(daysOfSupply * 100) / 100,
+    stockoutDate,
+    risk,
+    flags,
+    expectedCostVnd,
+  };
+}
+
+/** Product never counted: stock is unknown, so no point, order or risk number is produced. */
+export function noStockReplenishment(leadDays: number, reviewDays: number): ReplenishOut {
+  return {
+    leadDays,
+    reviewDays,
+    safetyStockCalc: null,
+    safetyStock: 0,
+    leadTimeDemand: null,
+    reorderPoint: null,
+    orderUpTo: null,
+    reorderQty: 0,
+    orderRecommended: false,
+    daysOfSupply: null,
+    stockoutDate: null,
+    risk: "NO_DATA",
+    flags: ["NO_STOCK_COUNT"],
+    expectedCostVnd: null,
+  };
+}

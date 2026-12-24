@@ -3,6 +3,7 @@ import { AppError, type CreateProductInput, type UpdateProductInput } from "@sto
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
+import { forecastSettingsChanged, queueSettingsRefresh } from "./forecast";
 
 export type ProductDto = {
   id: string;
@@ -16,6 +17,8 @@ export type ProductDto = {
   leadDays: number;
   minQty: number | null;
   maxQty: number | null;
+  moq: number | null;
+  reviewDays: number;
   priceVnd: string | null;
   active: boolean;
   version: number;
@@ -37,6 +40,8 @@ const toDto = (p: Row): ProductDto => ({
   leadDays: p.leadDays,
   minQty: p.minQty,
   maxQty: p.maxQty,
+  moq: p.moq,
+  reviewDays: p.reviewDays,
   priceVnd: p.priceVnd?.toString() ?? null,
   active: p.active,
   version: p.version,
@@ -78,6 +83,10 @@ export async function createProduct(access: StoreAccess, input: CreateProductInp
         after: dto,
         requestId,
       });
+      // a new product may need a forecast (owner estimate, count): queue a refresh in the same transaction
+      if (forecastSettingsChanged(null, dto as unknown as Record<string, unknown>)) {
+        await queueSettingsRefresh(tx, access.storeId, access.userId, requestId);
+      }
       return dto;
     });
   } catch (err) {
@@ -155,6 +164,10 @@ export async function updateProduct(
         after: toDto(after),
         requestId,
       });
+      // only the settings that feed the forecast; a rename or a note does not queue a run
+      if (forecastSettingsChanged(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>)) {
+        await queueSettingsRefresh(tx, access.storeId, access.userId, requestId);
+      }
       return toDto(after);
     });
   } catch (err) {

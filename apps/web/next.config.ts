@@ -8,7 +8,7 @@ config({ path: path.resolve(process.cwd(), "../../.env"), quiet: true });
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ["@stockai/shared", "@stockai/domain", "@stockai/db", "@stockai/documents"],
+  transpilePackages: ["@stockai/shared", "@stockai/domain", "@stockai/db", "@stockai/documents", "@stockai/forecast"],
   // native/wasm/worker-based libraries stay plain Node requires
   serverExternalPackages: ["sharp", "unpdf", "tesseract.js"],
   async headers() {

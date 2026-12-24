@@ -19,6 +19,7 @@
     "@stockai/db": "workspace:*",
     "@stockai/documents": "workspace:*",
     "@stockai/domain": "workspace:*",
+    "@stockai/forecast": "workspace:*",
     "@stockai/shared": "workspace:*",
     "dotenv": "18.0.10",
     "geist": "1.10.0",

@@ -1,0 +1,138 @@
+{
+  "machine": {
+    "platform": "Darwin 24.6.0 arm64",
+    "cpu": "Apple M1",
+    "logicalCpus": 8,
+    "totalMemoryGb": 8,
+    "node": "v24.18.0",
+    "pnpm": "10.34.10"
+  },
+  "database": {
+    "name": "stockai_reliability_test",
+    "server": "PostgreSQL 16.16 (Homebrew) on aarch64-apple-darwin24.6.0"
+  },
+  "staleMsForKillScenario": 5000,
+  "s1": {
+    "stores": 3,
+    "productsPerStore": 300,
+    "runs": 3,
+    "workersStarted": 2,
+    "computedBy": [
+      "w2",
+      "w1",
+      "w2"
+    ],
+    "resultRowsPerRun": [
+      300,
+      300,
+      300
+    ],
+    "tenantCheck": "every result row carries its run's store id (see integration tests for cross-store refusal)"
+  },
+  "s2": {
+    "products": 3000,
+    "staleMsConfigured": 5000,
+    "killToDoneMs": 8486,
+    "attemptsAfterTakeover": 2,
+    "rowsAfterTakeover": 3000
+  },
+  "s3": {
+    "changeCommittedBeforeFirstRunInputs": false,
+    "firstRunIncludedCorrection": true,
+    "staleAfterFirstRun": true,
+    "dailyMeanFirstRun": 100,
+    "dailyMeanNextRun": 100
+  },
+  "s4": {
+    "requests": 5,
+    "queuedRunsAfter": 1,
+    "createdByRequests": 1
+  },
+  "checks": [
+    {
+      "name": "S1 every run finished DONE",
+      "pass": true
+    },
+    {
+      "name": "S1 each run has exactly one result per product (300)",
+      "pass": true,
+      "detail": "[300,300,300]"
+    },
+    {
+      "name": "S1 each job claimed exactly once (no retry, no double claim)",
+      "pass": true
+    },
+    {
+      "name": "S1 each run computed by exactly one worker",
+      "pass": true,
+      "detail": "per run: 1,1,1"
+    },
+    {
+      "name": "S1 no result row belongs to another store than its run",
+      "pass": true
+    },
+    {
+      "name": "S2 after kill -9 the run is still RUNNING and nothing was written",
+      "pass": true,
+      "detail": "rows=0"
+    },
+    {
+      "name": "S2 the job is still claimed by the dead worker (RUNNING, attempt 1)",
+      "pass": true
+    },
+    {
+      "name": "S2 the second worker took over the stale job and finished the run",
+      "pass": true
+    },
+    {
+      "name": "S2 the job was processed again (attempt 2, DONE)",
+      "pass": true,
+      "detail": "attempts=2"
+    },
+    {
+      "name": "S2 result is complete: 3000 rows, one per product, no duplicates",
+      "pass": true,
+      "detail": "rows=3000 distinct=3000"
+    },
+    {
+      "name": "S2 the killed worker never logged completion",
+      "pass": true
+    },
+    {
+      "name": "S2 takeover waited for the stale window",
+      "pass": true,
+      "detail": "8486 ms after kill"
+    },
+    {
+      "name": "S3 staleness agrees with the timestamps (change after inputs ⇒ stale)",
+      "pass": true,
+      "detail": "includedInR1=false stale=true"
+    },
+    {
+      "name": "S3 the next run includes the change",
+      "pass": true,
+      "detail": "first run mean=100.00 (includes correction: true), next run mean=100.00"
+    },
+    {
+      "name": "S3 after the next run the store is no longer stale",
+      "pass": true
+    },
+    {
+      "name": "S4 five simultaneous requests leave exactly one queued run",
+      "pass": true,
+      "detail": "queued=1"
+    },
+    {
+      "name": "S4 exactly one request created the run; four reused it",
+      "pass": true,
+      "detail": "created=1"
+    }
+  ],
+  "summary": {
+    "total": 17,
+    "passed": 17,
+    "failed": 0
+  },
+  "generatedAt": "2026-12-24T12:34:34.107Z",
+  "localToday": "2026-12-24"
+}

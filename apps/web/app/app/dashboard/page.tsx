@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BarChart3,
   Boxes,
-  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
@@ -12,6 +11,7 @@ import {
   LineChart,
   PackageMinus,
   PackagePlus,
+  PackageX,
   PieChart,
   ScanLine,
   Sparkles,
@@ -24,8 +24,10 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { getStoreForecast } from "@/lib/server/services/forecast";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
 import { CATEGORY_LABEL } from "@/lib/i18n/vi";
+import { fmtDate } from "@/lib/i18n/forecast";
 
 export const metadata = { title: "Tổng quan · StockAI" };
 
@@ -44,6 +46,13 @@ export default async function DashboardPage() {
     db.dailySale.count({ where: { storeId: access.storeId } }),
     db.document.count({ where: { storeId: access.storeId, status: "CONFIRMED" } }),
   ]);
+  const forecast = hasPermission(access, "forecast.read") ? await getStoreForecast(access) : null;
+  const fc = forecast && forecast.run ? {
+    asOf: forecast.run.asOf,
+    reorder: forecast.items.filter((i) => i.replenishment.orderRecommended).length,
+    overstock: forecast.items.filter((i) => i.risk === "OVERSTOCK").length,
+    dead: forecast.items.filter((i) => i.risk === "DEAD_STOCK").length,
+  } : null;
   const [stock] = await db.$queryRaw<{ counted: number; low: number; unknown: number }[]>`
     SELECT COUNT(b.product_id)::int AS counted,
            COUNT(*) FILTER (WHERE b.on_hand <= p.safety_stock)::int AS low,
@@ -190,22 +199,28 @@ export default async function DashboardPage() {
             </div>
             <ul className="divide-y divide-line-soft">
               {[
-                { icon: PackagePlus, label: "Sản phẩm cần nhập thêm" },
-                { icon: AlertTriangle, label: "Sản phẩm tồn kho quá cao" },
-                { icon: CalendarClock, label: "Sản phẩm sắp hết hạn" },
-                { icon: ClipboardList, label: "Đơn hàng cần phê duyệt" },
-              ].map(({ icon: Icon, label }) => (
+                { icon: PackagePlus, label: "Sản phẩm cần nhập thêm", value: fc ? String(fc.reorder) : null },
+                { icon: AlertTriangle, label: "Sản phẩm tồn kho quá cao", value: fc ? String(fc.overstock) : null },
+                { icon: PackageX, label: "Tồn chết (không bán 30 ngày)", value: fc ? String(fc.dead) : null },
+                { icon: ClipboardList, label: "Đơn hàng cần phê duyệt", value: null, soon: "M3" },
+              ].map(({ icon: Icon, label, value, soon }) => (
                 <li key={label} className="flex items-center gap-3 px-5 py-3">
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-canvas text-subtle ring-1 ring-line-soft">
                     <Icon size={15} />
                   </span>
                   <span className="flex-1 text-[13px] text-muted">{label}</span>
-                  <span className="text-[12px] text-subtle">Chưa có dữ liệu</span>
+                  {soon ? (
+                    <span className="text-[12px] text-subtle">Có ở giai đoạn {soon}</span>
+                  ) : value !== null ? (
+                    <Link href={label.startsWith("Tồn chết") || label.includes("tồn kho quá") ? "/app/forecast/risk" : "/app/forecast/recommendations"} className="num text-[14px] font-[650] hover:underline">{value}</Link>
+                  ) : (
+                    <span className="text-[12px] text-subtle">Chưa có dữ liệu</span>
+                  )}
                 </li>
               ))}
             </ul>
             <p className="border-t border-line-soft px-5 py-3 text-[12px] leading-relaxed text-subtle">
-              Đề xuất chỉ xuất hiện khi có số tồn kho thật. StockAI không tự tạo đề xuất khi thiếu dữ liệu.
+              {fc ? `Số liệu từ lần tính dự báo ngày ${fmtDate(fc.asOf)}.` : ""} Đề xuất chỉ xuất hiện khi có số tồn kho thật. StockAI không tự tạo đề xuất khi thiếu dữ liệu.
             </p>
           </section>
         </aside>

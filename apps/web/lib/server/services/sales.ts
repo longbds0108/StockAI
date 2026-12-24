@@ -82,6 +82,11 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
     const result = { date: input.date, recorded: input.lines.length, movements, batchId };
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "sales.record", resource: "daily_sales", resourceId: batchId, after: result, requestId });
     return result;
+  }, {
+    // Prisma defaults (wait for a connection 2 s, whole transaction 5 s) were too tight for a losing concurrent
+    // submission that waits for the winner's commit under load; it then failed with P2028 instead of DAILY_SALE_EXISTS.
+    maxWait: 10_000,
+    timeout: 15_000,
   }).catch((err: unknown) => {
     if (isUniqueViolation(err)) throw new AppError("DAILY_SALE_EXISTS", "Sales for this day were already recorded", {});
     throw err;

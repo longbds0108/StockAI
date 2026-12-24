@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "dotenv";
 import { createPrismaClient } from "@stockai/db";
 import { createStorage, defaultProviders, drainJobs, type JobDeps } from "@stockai/documents";
+import { drainForecastJobs, scheduleForecasts, SCHEDULE_EVERY_MS } from "@stockai/forecast/job";
 
 /**
  * Background worker (spec §2): drains the outbox. Runs as its own Node process, never inside a
@@ -49,15 +50,31 @@ const health = healthPort
   : null;
 
 console.log(JSON.stringify({ msg: "worker.start", mode: once ? "once" : "poll", storage: deps.storage.driver }));
+// OCR jobs and forecast jobs share one outbox table and one poll loop
+let lastSchedule = 0;
+async function tick(): Promise<number> {
+  // FORECAST_SCHEDULER=off: no automatic runs (used by the reliability and performance harnesses so every run
+  // there is one they asked for). Manual and settings-triggered runs are unaffected.
+  if (process.env.FORECAST_SCHEDULER !== "off" && Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
+    lastSchedule = Date.now();
+    const { scheduled } = await scheduleForecasts(deps.db);
+    if (scheduled > 0) deps.log?.("forecast.scheduled", { scheduled });
+  }
+  const ocr = await drainJobs(deps, 10);
+  const forecast = await drainForecastJobs({ db: deps.db, log: deps.log }, 5);
+  return ocr.length + forecast.length;
+}
+
 if (once) {
-  const results = await drainJobs(deps);
-  console.log(JSON.stringify({ msg: "worker.drained", results }));
+  lastSchedule = 0;
+  const done = await tick();
+  console.log(JSON.stringify({ msg: "worker.drained", jobs: done }));
   await shutdown();
 } else {
   while (!stopping) {
     try {
-      const results = await drainJobs(deps, 10);
-      if (results.length === 0) await new Promise((r) => setTimeout(r, POLL_MS));
+      const jobs = await tick();
+      if (jobs === 0) await new Promise((r) => setTimeout(r, POLL_MS));
     } catch (err) {
       console.error(JSON.stringify({ msg: "worker.loop_error", error: String((err as Error)?.message ?? err).slice(0, 300) }));
       await new Promise((r) => setTimeout(r, POLL_MS * 5));

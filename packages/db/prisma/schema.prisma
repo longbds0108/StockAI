@@ -145,6 +145,8 @@ model Store {
   dailySales         DailySale[]
   documents          Document[]
   extractionDrafts   ExtractionDraft[]
+  forecastRuns       ForecastRun[]
+  forecastResults    ForecastResult[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -185,6 +187,10 @@ model Product {
   leadDays            Int      @default(1) @map("lead_days")
   minQty              Int?     @map("min_qty")
   maxQty              Int?     @map("max_qty")
+  /// owner-entered minimum order quantity in base units (supplier MOQ until M3 has suppliers); null = none
+  moq                 Int?     @map("moq")
+  /// days between two orders (review period), used for the order-up-to level
+  reviewDays          Int      @default(7) @map("review_days")
   /// shelf price in whole dong
   priceVnd            BigInt?  @map("price_vnd")
   active              Boolean  @default(true)
@@ -192,11 +198,12 @@ model Product {
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  balance   InventoryBalance?
-  movements InventoryMovement[]
-  counts    InventoryCount[]
-  dailySales DailySale[]
+  store           Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  balance         InventoryBalance?
+  movements       InventoryMovement[]
+  counts          InventoryCount[]
+  dailySales      DailySale[]
+  forecastResults ForecastResult[]
 
   @@unique([storeId, sku])
   @@unique([storeId, barcode])
@@ -272,6 +279,7 @@ model InventoryMovement {
 
   @@unique([storeId, sourceType, sourceId, sourceLine])
   @@index([storeId, productId, happenedAt(sort: Desc)])
+  @@index([storeId, happenedAt])
   @@map("inventory_movements")
 }
 
@@ -298,6 +306,7 @@ model InventoryCount {
   product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
 
   @@index([storeId, productId, countedAt(sort: Desc)])
+  @@index([storeId, createdAt])
   @@map("inventory_counts")
 }
 
@@ -363,6 +372,7 @@ model DailySale {
 
   @@unique([storeId, productId, date, source, snapshotVersion])
   @@index([storeId, date])
+  @@index([storeId, createdAt])
   @@map("daily_sales")
 }
 
@@ -557,4 +567,117 @@ model OutboxJob {
 
   @@index([status, dueAt])
   @@map("outbox_jobs")
+}
+
+/**
+ * ---------------- Forecasting & replenishment (M2) ----------------
+ * Runs are immutable once DONE or FAILED (trigger). Results are append-only. Latest DONE run = current view.
+ */
+enum ForecastRunStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ForecastTrigger {
+  MANUAL
+  SCHEDULED
+  DATA_CHANGE
+  SETTINGS_CHANGE
+}
+
+enum ForecastOutcome {
+  FORECAST
+  COLD_START
+  NEEDS_INPUT
+}
+
+enum ForecastConfidence {
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+enum ReplenishRisk {
+  NO_DATA
+  STOCKOUT
+  DEAD_STOCK
+  HIGH
+  MEDIUM
+  OVERSTOCK
+  OK
+}
+
+model ForecastRun {
+  id               String            @id @default(uuid()) @db.Uuid
+  storeId          String            @map("store_id") @db.Uuid
+  status           ForecastRunStatus @default(QUEUED)
+  trigger          ForecastTrigger
+  requestedBy      String?           @map("requested_by") @db.Uuid
+  algorithmVersion String            @map("algorithm_version")
+  /// the store's local "today" the forecast was computed for
+  asOf             DateTime          @map("as_of") @db.Date
+  params           Json              @default("{}")
+  dataSummary      Json?             @map("data_summary")
+  itemCount        Int               @default(0) @map("item_count")
+  errorCode        String?           @map("error_code")
+  queuedAt         DateTime          @default(now()) @map("queued_at") @db.Timestamptz(6)
+  startedAt        DateTime?         @map("started_at") @db.Timestamptz(6)
+  completedAt      DateTime?         @map("completed_at") @db.Timestamptz(6)
+  durationMs       Int?              @map("duration_ms")
+  /// when the run read its inputs (taken before the first read). Decides which run is the latest
+  /// and whether data changed after it; a slow run that started with old data cannot overtake a newer one.
+  inputsAt         DateTime?         @map("inputs_at") @db.Timestamptz(6)
+
+  store   Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  results ForecastResult[]
+
+  /// lets results reference (run_id, store_id)
+  @@unique([id, storeId])
+  @@index([storeId, status, completedAt(sort: Desc)])
+  @@map("forecast_runs")
+}
+
+/// One row per product per run. Append-only (trigger).
+model ForecastResult {
+  id              String             @id @default(uuid()) @db.Uuid
+  storeId         String             @map("store_id") @db.Uuid
+  runId           String             @map("run_id") @db.Uuid
+  productId       String             @map("product_id") @db.Uuid
+  outcome         ForecastOutcome
+  method          String
+  confidence      ForecastConfidence
+  /// average demand per day used for replenishment; null when no demand estimate exists
+  dailyMean       Decimal?           @map("daily_mean") @db.Decimal(12, 3)
+  risk            ReplenishRisk
+  /// null when the product has never been counted: unknown stock is not zero stock
+  onHand          Int?               @map("on_hand")
+  daysOfSupply    Decimal?           @map("days_of_supply") @db.Decimal(10, 2)
+  stockoutDate    DateTime?          @map("stockout_date") @db.Date
+  reorderPoint    Int?               @map("reorder_point")
+  orderUpTo       Int?               @map("order_up_to")
+  reorderQty      Int                @default(0) @map("reorder_qty")
+  /// VND for reorderQty, from the last confirmed invoice price per base unit; null when unknown
+  expectedCostVnd BigInt?            @map("expected_cost_vnd")
+  /// {"7": {mean,low,high}, "14": …, "30": …}; totals over the horizon in base units
+  forecast        Json
+  /// rolling-origin backtest metrics; null when not computed
+  backtest        Json?
+  /// data quality: coverage, missing/zero/stockout days, sources, anomalies
+  quality         Json
+  /// lead time, safety stock, reorder point and the rules that produced them
+  replenishment   Json
+  /// reasons in Vietnamese, data used, computed-at
+  explanation     Json
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  run     ForecastRun @relation(fields: [runId, storeId], references: [id, storeId], onDelete: Restrict)
+  product Product     @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  store   Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, productId])
+  @@index([storeId, productId, createdAt(sort: Desc)])
+  @@map("forecast_results")
 }

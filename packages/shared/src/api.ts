@@ -79,6 +79,10 @@ const productFields = {
   leadDays: nonNegInt(365),
   minQty: nonNegInt().nullable().optional(),
   maxQty: nonNegInt().nullable().optional(),
+  /** Minimum order quantity in base units (supplier MOQ, entered by hand until M3); null = none. */
+  moq: nonNegInt().nullable().optional(),
+  /** Days between two orders (review period), used by the order-up-to level. */
+  reviewDays: z.number().int().min(1).max(90).optional(),
   /** Whole dong as a digit string. */
   priceVnd: z.string().trim().regex(/^\d{1,15}$/).nullable().optional(),
 };
@@ -92,6 +96,7 @@ export const createProductSchema = z
     safetyStock: productFields.safetyStock.default(0),
     leadDays: productFields.leadDays.default(1),
     packSize: productFields.packSize.default(1),
+    reviewDays: z.number().int().min(1).max(90).default(7),
   })
   .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] });
 export type CreateProductInput = z.infer<typeof createProductSchema>;

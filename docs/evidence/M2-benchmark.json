@@ -1,0 +1,712 @@
+{
+  "label": "SYNTHETIC — tạo bằng mã để kiểm thử, không phải dữ liệu cửa hàng",
+  "algorithmVersion": "m2.1.0",
+  "days": 365,
+  "selectionParams": {
+    "minFolds": 2,
+    "minPairs": 14,
+    "improvementMargin": 0.05,
+    "absoluteTolerance": 0.01
+  },
+  "note": "accuracy on synthetic series only; the 5% margin is a starting point, not a validated optimum",
+  "scenarios": {
+    "STABLE": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "SMA7",
+        "confidence": "HIGH",
+        "mae": 3.8647959183673457
+      },
+      "confidence": "HIGH",
+      "naiveMae": 5.303571428571429,
+      "skillVsNaive": 0.27128427128427157,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.303571428571429,
+          "rmse": 6.376575435585647,
+          "wape": 0.26541554959785524,
+          "bias": -0.01161751563896336
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.8647959183673457,
+          "rmse": 4.706974850676171,
+          "wape": 0.19341248563768665,
+          "bias": 0.0008936550491510499
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.8329081632653073,
+          "rmse": 4.699584762378004,
+          "wape": 0.19181667304991706,
+          "bias": -0.008489722966934744
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.809311224489797,
+          "rmse": 4.655391733665122,
+          "wape": 0.1906357717349675,
+          "bias": -0.014075067024128711
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.9183673469387736,
+          "rmse": 4.87349531985546,
+          "wape": 0.1960934507851397,
+          "bias": 0.007596067917783723
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.939448907223119,
+          "rmse": 4.866723927079782,
+          "wape": 0.19714847078149655,
+          "bias": 0.008537541488998854
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.778283677968222,
+          "rmse": 4.668194836246986,
+          "wape": 0.18908300801270816,
+          "bias": -0.014075067024128696
+        }
+      ],
+      "selectionMs": 4.4,
+      "equivalent": [
+        "SMA7",
+        "SMA14",
+        "SMA28",
+        "WMA7",
+        "SES0.3",
+        "SEASONAL_SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "SEASONAL_SMA28",
+        "margin_0.05": "SMA7",
+        "margin_0.1": "SMA7"
+      }
+    },
+    "TREND_UP": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "SMA7",
+        "confidence": "HIGH",
+        "mae": 5.224489795918366
+      },
+      "confidence": "HIGH",
+      "naiveMae": 5.964285714285714,
+      "skillVsNaive": 0.12403763900769915,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.964285714285714,
+          "rmse": 7.355755763831671,
+          "wape": 0.16428922774225282,
+          "bias": 0.03639940973930152
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.224489795918366,
+          "rmse": 6.513330130413712,
+          "wape": 0.1439111798187056,
+          "bias": -0.00983767830791938
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.099489795918367,
+          "rmse": 6.3021295396630705,
+          "wape": 0.14046799241093386,
+          "bias": -0.0359075258239055
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.364158163265304,
+          "rmse": 6.4489137473227345,
+          "wape": 0.14775841472840975,
+          "bias": -0.061608460403344785
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.234693877551021,
+          "rmse": 6.545440654940426,
+          "wape": 0.14419225634178906,
+          "bias": -0.0014756517461878753
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.208193997030324,
+          "rmse": 6.459249930851363,
+          "wape": 0.1434623039024585,
+          "bias": 0.0008794858697566909
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 5.351858912108304,
+          "rmse": 6.463955688302148,
+          "wape": 0.1474196257147393,
+          "bias": -0.06160846040334483
+        }
+      ],
+      "selectionMs": 2.5,
+      "equivalent": [
+        "SMA7",
+        "SMA14",
+        "WMA7",
+        "SES0.3",
+        "SEASONAL_SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "SMA14",
+        "margin_0.05": "SMA7",
+        "margin_0.1": "SMA7"
+      }
+    },
+    "TREND_DOWN": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "SMA7",
+        "confidence": "HIGH",
+        "mae": 2.6096938775510226
+      },
+      "confidence": "HIGH",
+      "naiveMae": 3.267857142857143,
+      "skillVsNaive": 0.2014051522248237,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.267857142857143,
+          "rmse": 4.164046795400565,
+          "wape": 0.3,
+          "bias": -0.047540983606557376
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.6096938775510226,
+          "rmse": 3.1139088893910447,
+          "wape": 0.23957845433255287,
+          "bias": 0.0409836065573771
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.4910714285714275,
+          "rmse": 3.0841720683092206,
+          "wape": 0.22868852459016384,
+          "bias": 0.06475409836065567
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.712372448979592,
+          "rmse": 3.29799239334032,
+          "wape": 0.24900468384074942,
+          "bias": 0.13811475409836058
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.7723214285714275,
+          "rmse": 3.2484543027635238,
+          "wape": 0.25450819672131136,
+          "bias": 0.016803278688524548
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.746353858324195,
+          "rmse": 3.199799472289107,
+          "wape": 0.2521242886330408,
+          "bias": 0.01686923262093803
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.667035415473291,
+          "rmse": 3.283300563256702,
+          "wape": 0.24484259551885953,
+          "bias": 0.13811475409836071
+        }
+      ],
+      "selectionMs": 2.6,
+      "equivalent": [
+        "SMA7",
+        "SMA14"
+      ],
+      "sensitivity": {
+        "margin_0": "SMA14",
+        "margin_0.05": "SMA7",
+        "margin_0.1": "SMA7"
+      }
+    },
+    "WEEKLY": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "SEASONAL_SMA28",
+        "confidence": "HIGH",
+        "mae": 3.752331265325443
+      },
+      "confidence": "HIGH",
+      "naiveMae": 8.303571428571429,
+      "skillVsNaive": 0.5481063422403768,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.303571428571429,
+          "rmse": 11.342870636911728,
+          "wape": 0.47112462006079026,
+          "bias": -0.16312056737588654
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.489795918367346,
+          "rmse": 10.738306406961755,
+          "wape": 0.4816905485598494,
+          "bias": -0.0020263424518743487
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.582908163265307,
+          "rmse": 10.616307969249911,
+          "wape": 0.48697351280937917,
+          "bias": -0.001519756838905775
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.600127551020407,
+          "rmse": 10.629778337293775,
+          "wape": 0.48795049934867557,
+          "bias": -0.0037993920972644053
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.411989795918368,
+          "rmse": 10.749021075504162,
+          "wape": 0.47727601678969456,
+          "bias": -0.023302938196555233
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 8.180587656474712,
+          "rmse": 10.793876778085775,
+          "wape": 0.46414681738863617,
+          "bias": -0.07777805174169311
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.752331265325443,
+          "rmse": 5.180851545326896,
+          "wape": 0.2128982278198833,
+          "bias": -0.0037993920972644035
+        }
+      ],
+      "selectionMs": 2.4,
+      "equivalent": [
+        "SEASONAL_SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "SEASONAL_SMA28",
+        "margin_0.05": "SEASONAL_SMA28",
+        "margin_0.1": "SEASONAL_SMA28"
+      }
+    },
+    "INTERMITTENT": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "SMA7",
+        "confidence": "HIGH",
+        "mae": 2.357142857142858
+      },
+      "confidence": "HIGH",
+      "naiveMae": 4.571428571428571,
+      "skillVsNaive": 0.4843749999999998,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 4.571428571428571,
+          "rmse": 8.170067319184096,
+          "wape": 3.506849315068493,
+          "bias": 1.7808219178082192
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.357142857142858,
+          "rmse": 4.249849937326719,
+          "wape": 1.8082191780821926,
+          "bias": -0.054794520547945105
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.3877551020408165,
+          "rmse": 3.9720002157962817,
+          "wape": 1.8317025440313113,
+          "bias": 0.041095890410958805
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.4451530612244903,
+          "rmse": 3.9816223234418664,
+          "wape": 1.8757338551859102,
+          "bias": 0.06849315068493153
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.7385204081632653,
+          "rmse": 4.8519864961872745,
+          "wape": 2.100782778864971,
+          "bias": 0.20547945205479456
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.9474476420849305,
+          "rmse": 4.965417665158366,
+          "wape": 2.261055725435015,
+          "bias": 0.42220588116891733
+        },
+        {
+          "key": "CROSTON0.1",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.489514837602065,
+          "rmse": 3.92682499400486,
+          "wape": 1.9097648069276112,
+          "bias": 0.14598403221947565
+        },
+        {
+          "key": "SBA0.1",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.4302176671505338,
+          "rmse": 3.9227175506915413,
+          "wape": 1.8642765665812315,
+          "bias": 0.08868483060850169
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 2.439845753751217,
+          "rmse": 3.9787330176345166,
+          "wape": 1.8716624960283308,
+          "bias": 0.0684931506849315
+        }
+      ],
+      "selectionMs": 3.8,
+      "equivalent": [
+        "SMA7",
+        "SMA14",
+        "SMA28",
+        "SBA0.1",
+        "SEASONAL_SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "SMA7",
+        "margin_0.05": "SMA7",
+        "margin_0.1": "SMA7"
+      }
+    },
+    "SPIKY": {
+      "observedDays": 364,
+      "stockoutDays": 0,
+      "chosen": {
+        "key": "NAIVE",
+        "confidence": "MEDIUM",
+        "mae": 3.357142857142857
+      },
+      "confidence": "MEDIUM",
+      "naiveMae": 3.357142857142857,
+      "skillVsNaive": 0,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.357142857142857,
+          "rmse": 4.136078197658122,
+          "wape": 0.25268817204301075,
+          "bias": -0.002688172043010753
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 4.061224489795917,
+          "rmse": 5.45949836972039,
+          "wape": 0.3056835637480798,
+          "bias": 0.11021505376344075
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.5318877551020416,
+          "rmse": 4.445173374181328,
+          "wape": 0.26584101382488484,
+          "bias": 0.11626344086021508
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.4228316326530606,
+          "rmse": 4.482125071108707,
+          "wape": 0.2576324884792626,
+          "bias": 0.17372311827956982
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 4.697704081632653,
+          "rmse": 7.054272117096193,
+          "wape": 0.35359062980030725,
+          "bias": 0.16397849462365569
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 4.4887904541971375,
+          "rmse": 6.933342955874496,
+          "wape": 0.33786594816537596,
+          "bias": 0.16775086315977206
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 56,
+          "eligible": true,
+          "mae": 3.5272458065840087,
+          "rmse": 4.752695353141737,
+          "wape": 0.26549161985040926,
+          "bias": 0.17372311827956993
+        }
+      ],
+      "selectionMs": 2.4,
+      "equivalent": [
+        "NAIVE",
+        "SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "NAIVE",
+        "margin_0.05": "NAIVE",
+        "margin_0.1": "NAIVE"
+      }
+    },
+    "CENSORED_STOCKOUT": {
+      "observedDays": 355,
+      "stockoutDays": 9,
+      "chosen": {
+        "key": "SMA7",
+        "confidence": "HIGH",
+        "mae": 3.924012158054711
+      },
+      "confidence": "HIGH",
+      "naiveMae": 5.446808510638298,
+      "skillVsNaive": 0.2795758928571429,
+      "candidates": [
+        {
+          "key": "NAIVE",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 5.446808510638298,
+          "rmse": 6.591419309271585,
+          "wape": 0.2755651237890204,
+          "bias": 0.004305705059203444
+        },
+        {
+          "key": "SMA7",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 3.924012158054711,
+          "rmse": 4.787585262361068,
+          "wape": 0.19852375826541596,
+          "bias": -0.003844379517145919
+        },
+        {
+          "key": "SMA14",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 3.9528875379939215,
+          "rmse": 4.854404287862006,
+          "wape": 0.19998462248193144,
+          "bias": -0.006842995540519749
+        },
+        {
+          "key": "SMA28",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 3.9080547112462014,
+          "rmse": 4.798730767385786,
+          "wape": 0.19771643856681537,
+          "bias": -0.014031985237582702
+        },
+        {
+          "key": "WMA7",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 4.0668693009118515,
+          "rmse": 5.024602951890072,
+          "wape": 0.2057511917576502,
+          "bias": -0.00261417807165924
+        },
+        {
+          "key": "SES0.3",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 4.092137380829408,
+          "rmse": 5.032196240146479,
+          "wape": 0.20702955532721437,
+          "bias": 0.002352676445851806
+        },
+        {
+          "key": "SEASONAL_SMA28",
+          "folds": 8,
+          "pairs": 47,
+          "eligible": true,
+          "mae": 3.91674571504703,
+          "rmse": 4.845726048692977,
+          "wape": 0.1981561341304741,
+          "bias": -0.013829464512659036
+        }
+      ],
+      "selectionMs": 2.5,
+      "equivalent": [
+        "SMA7",
+        "SMA14",
+        "SMA28",
+        "WMA7",
+        "SES0.3",
+        "SEASONAL_SMA28"
+      ],
+      "sensitivity": {
+        "margin_0": "SMA28",
+        "margin_0.05": "SMA7",
+        "margin_0.1": "SMA7"
+      }
+    }
+  },
+  "throughput": {
+    "products": 500,
+    "days": 365,
+    "totalMs": 1379,
+    "msPerProduct": 2.76,
+    "host": "local machine, single thread"
+  }
+}

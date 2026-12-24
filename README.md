@@ -102,10 +102,24 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
 | `pnpm db:seed` | Upsert synthetic demo data (idempotent) |
+| `pnpm --filter @stockai/forecast test` | Forecast engine unit tests (pure functions, no database) |
+| `pnpm --filter @stockai/forecast benchmark -- --write` | Synthetic-data benchmark; writes `docs/evidence/M2-benchmark.json`. Not an accuracy claim |
+| `pnpm --filter @stockai/worker reliability -- --write` | Real worker processes on `stockai_reliability_test`: two workers, kill -9 and takeover, data change during a run, simultaneous requests. Writes `docs/evidence/M2-reliability.json` |
+| `pnpm --filter @stockai/worker perf -- --write` | Synthetic performance on `stockai_perf_test` (100 to 10,000 products, one vs two workers, API latency on a production build). Needs `pnpm build` first. Writes `docs/evidence/M2-performance.json` |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript in every package |
 | `pnpm test` | Unit + integration tests. Resets the database in `TEST_DATABASE_URL` (name must contain `test`) |
 | `pnpm test:e2e` | Playwright on a dev server at port 3100 plus a real worker (health on 3101), using `E2E_DATABASE_URL` (name must contain `e2e`) |
+
+## Forecasting (M2)
+
+Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to order), `/app/forecast/risk` (stockout, dead and overstock), `/app/forecast/[productId]` (history, forecast, stock path, backtest, explanation, lead time and MOQ settings).
+
+- The worker computes a run; the web app only queues it. Runs are scheduled once a day per store and again after new sales, counts or stock movements (cooldown 10 minutes). Changing a product setting that feeds the forecast (estimated daily sales, safety stock, lead time, MOQ, review days, pack size, active) queues a refresh in the same transaction; several changes while one run is still queued become one run. A user can also press "Tính lại dự báo" (rate limit 12 per hour per store).
+- Worker environment: `FORECAST_JOB_STALE_MS` (default 600000) is how long a claimed job may stay silent before another worker takes it over. `FORECAST_SCHEDULER=off` turns off automatic runs (the harnesses use it).
+- No paid AI API and no LLM is used. Calculations are deterministic and the method and parameters are saved with each run (`algorithmVersion` `m2.0.0`).
+- Missing days are not zero sales. Receipts are never sales. Sales history, CSV and the inventory ledger are not counted twice.
+- Design and limits: [docs/evidence/M2.md](docs/evidence/M2.md). Algorithm decision: [docs/decisions/ADR-002-postgres-job-queue.md](docs/decisions/ADR-002-postgres-job-queue.md).
 
 ## API conventions (`/api/v1`)
 

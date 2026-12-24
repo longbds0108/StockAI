@@ -1,0 +1,27 @@
+{
+  "name": "@stockai/forecast",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db": "./src/db.ts",
+    "./job": "./src/job.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "benchmark": "tsx src/benchmark.ts"
+  },
+  "dependencies": {
+    "@stockai/db": "workspace:*",
+    "@stockai/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

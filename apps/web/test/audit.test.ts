@@ -11,7 +11,8 @@ describe("audit log", () => {
     const p = await makeProduct(owner, store.id);
     await updateProduct(await requireStoreAccess(owner, store.id, "product.update"), p.id, 1, { name: "Renamed" });
     const { items } = await listAudit(await requireStoreAccess(owner, store.id, "audit.read"), { limit: 10 });
-    expect(items.map((e) => e.action)).toEqual(["product.update", "product.create", "store.create"]);
+    // creating a product with forecast settings queues a settings refresh, which is audited too (M2 hardening)
+    expect(items.map((e) => e.action)).toEqual(["product.update", "forecast.run_requested", "product.create", "store.create"]);
     const upd = items[0]!;
     expect(upd.actor?.id).toBe(owner.userId);
     expect(upd.beforeHash).toMatch(/^[0-9a-f]{64}$/);

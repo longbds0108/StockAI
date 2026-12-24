@@ -7,11 +7,14 @@
     "start": "tsx src/index.ts",
     "once": "tsx src/index.ts --once",
     "typecheck": "tsc --noEmit",
-    "dev": "tsx watch src/index.ts"
+    "dev": "tsx watch src/index.ts",
+    "reliability": "tsx scripts/forecast-reliability.ts",
+    "perf": "tsx scripts/forecast-perf.ts"
   },
   "dependencies": {
     "@stockai/db": "workspace:*",
     "@stockai/documents": "workspace:*",
+    "@stockai/forecast": "workspace:*",
     "dotenv": "18.0.10"
   },
   "devDependencies": {

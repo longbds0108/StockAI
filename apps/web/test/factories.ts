@@ -30,6 +30,7 @@ export const productInput = (over: Partial<CreateProductInput> = {}): CreateProd
   sku: `SKU-${randomUUID().slice(0, 8)}`,
   name: "Coca-Cola 330ml",
   baseUnit: "lon",
+  reviewDays: 7,
   packSize: 24,
   safetyStock: 20,
   leadDays: 2,
