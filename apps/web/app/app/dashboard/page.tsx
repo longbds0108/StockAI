@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { getStoreForecast } from "@/lib/server/services/forecast";
+import { getForecastOverview } from "@/lib/server/services/forecast";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
 import { CATEGORY_LABEL } from "@/lib/i18n/vi";
 import { fmtDate } from "@/lib/i18n/forecast";
@@ -46,12 +46,12 @@ export default async function DashboardPage() {
     db.dailySale.count({ where: { storeId: access.storeId } }),
     db.document.count({ where: { storeId: access.storeId, status: "CONFIRMED" } }),
   ]);
-  const forecast = hasPermission(access, "forecast.read") ? await getStoreForecast(access) : null;
-  const fc = forecast && forecast.run ? {
+  const forecast = hasPermission(access, "forecast.read") ? await getForecastOverview(access) : null;
+  const fc = forecast && forecast.run && forecast.aggregates ? {
     asOf: forecast.run.asOf,
-    reorder: forecast.items.filter((i) => i.replenishment.orderRecommended).length,
-    overstock: forecast.items.filter((i) => i.risk === "OVERSTOCK").length,
-    dead: forecast.items.filter((i) => i.risk === "DEAD_STOCK").length,
+    reorder: forecast.aggregates.orderRecommended,
+    overstock: forecast.aggregates.byRisk.OVERSTOCK ?? 0,
+    dead: forecast.aggregates.byRisk.DEAD_STOCK ?? 0,
   } : null;
   const [stock] = await db.$queryRaw<{ counted: number; low: number; unknown: number }[]>`
     SELECT COUNT(b.product_id)::int AS counted,

@@ -6,20 +6,25 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { getStoreForecast } from "@/lib/server/services/forecast";
-import { CONFIDENCE_LABEL, CONFIDENCE_TONE, fmtDate, fmtNum, FLAG_LABEL, RISK_LABEL, RISK_PRIORITY, RISK_TONE } from "@/lib/i18n/forecast";
+import { getForecastOverview, listForecastItems } from "@/lib/server/services/forecast";
+import { Pager } from "@/components/app/forecast/Pager";
+import { CONFIDENCE_LABEL, CONFIDENCE_TONE, fmtDate, fmtNum, FLAG_LABEL, RISK_LABEL, RISK_TONE } from "@/lib/i18n/forecast";
 import { formatVnd } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Đề xuất nhập hàng · StockAI" };
 
-export default async function RecommendationsPage() {
+export default async function RecommendationsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
-  const f = await getStoreForecast(access);
+  const sp = await searchParams;
+  const f = await getForecastOverview(access);
   const canRun = hasPermission(access, "forecast.run");
-  const rows = f.items
-    .filter((i) => i.replenishment.orderRecommended)
-    .sort((a, b) => (RISK_PRIORITY[a.risk] ?? 9) - (RISK_PRIORITY[b.risk] ?? 9) || a.name.localeCompare(b.name, "vi"));
+  // one page of recommendations, most urgent first; the count is over all products of the run
+  const list = f.run
+    ? await listForecastItems(access, { orderRecommended: true, sort: "risk", dir: "asc", page: Math.max(1, Number(sp.page) || 1), pageSize: 25 })
+    : { items: [], page: { page: 1, pageSize: 25, total: 0, totalPages: 1 } };
+  const rows = list.items;
+  const total = list.page.total;
   const runBtn = canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined;
 
   return (
@@ -39,7 +44,7 @@ export default async function RecommendationsPage() {
             Đề xuất chỉ có sau khi tính dự báo với số tồn đã biết.
           </EmptyState>
         </div>
-      ) : rows.length === 0 ? (
+      ) : total === 0 ? (
         <div className="app-card">
           <EmptyState icon={ClipboardCheck} title="Hiện chưa cần nhập thêm" compact>
             Không sản phẩm nào xuống dưới điểm đặt hàng. Các sản phẩm thiếu dữ liệu được liệt kê ở trang Rủi ro tồn kho.
@@ -47,7 +52,7 @@ export default async function RecommendationsPage() {
         </div>
       ) : (
         <>
-          <p className="mb-3 text-[13px] text-muted">{rows.length} sản phẩm cần xem. Số lượng là đề xuất để bạn duyệt. Đề xuất chưa trừ đơn đang về vì M3 chưa có dữ liệu đơn nhập.</p>
+          <p className="mb-3 text-[13px] text-muted">{total} sản phẩm cần xem. Số lượng là đề xuất để bạn duyệt. Đề xuất chưa trừ đơn đang về vì M3 chưa có dữ liệu đơn nhập.</p>
 
           <div className="hidden overflow-x-auto lg:block">
             <table className="data-table">
@@ -105,6 +110,7 @@ export default async function RecommendationsPage() {
               </li>
             ))}
           </ul>
+          <Pager basePath="/app/forecast/recommendations" params={{}} page={list.page.page} totalPages={list.page.totalPages} total={total} />
         </>
       )}
     </>

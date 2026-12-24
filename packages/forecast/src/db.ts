@@ -1,13 +1,19 @@
 import { createHash } from "node:crypto";
 import { Prisma, type Db } from "@stockai/db";
 import { analyzeProduct, ALGORITHM_VERSION, PARAMS, type ProductInput, type ProductResult } from "./analyze";
-import { addDays, type YMD } from "./dates";
+import { addDays, localToday, type YMD } from "./dates";
 import type { SalesRow, SourceName } from "./series";
 
 /**
- * Database side of a forecast run: load inputs (store-scoped), compute with the pure engine, and write
- * results in ONE transaction with the run becoming DONE and its audit event. A crash before that commit
- * leaves no partial results; the job is retried with the same run id.
+ * Database side of a forecast run.
+ *
+ * Consistency (M2.1, A1). Every write that changes a forecast input increments `stores.data_revision` in the same
+ * transaction (database triggers, migration 20261224230000). A run:
+ *  1. reads its inputs in ONE repeatable-read transaction and records the revision of that snapshot;
+ *  2. publishes only while the store is still at that revision. The check locks the store row, so a writer
+ *     cannot change the inputs between the check and the commit;
+ *  3. if the revision moved, ends as SUPERSEDED with no result rows and queues a new run.
+ * Timestamps are not used to decide what a run saw.
  */
 export const FORECAST_JOB = "FORECAST_RUN";
 
@@ -26,113 +32,136 @@ export type RunSummary = {
   windowTo: YMD;
 };
 
-/** Store-scoped load. Every query filters by storeId; nothing from another store can enter the run. */
-export async function loadInputs(db: Db, storeId: string, asOf: YMD): Promise<{ inputs: ProductInput[]; summary: RunSummary; inputsAt: Date }> {
-  // Taken before the first read: every row committed before this instant is visible to the reads below.
-  // Anything committed later may or may not be included, so the run counts as stale for it (conservative).
-  const inputsAt = new Date();
-  const from = addDays(asOf, -PARAMS.lookbackDays);
-  const start = new Date(`${from}T00:00:00Z`);
-  const end = new Date(`${asOf}T00:00:00Z`);
-  const products = await db.product.findMany({
-    where: { storeId, active: true },
-    orderBy: { name: "asc" },
-    select: {
-      id: true, name: true, sku: true, baseUnit: true, packSize: true, estimatedDailySales: true,
-      safetyStock: true, leadDays: true, reviewDays: true, moq: true,
-      balance: { select: { onHand: true, lastCountedAt: true } },
+export type ComputedRun = { results: ProductResult[]; summary: RunSummary; inputRevision: number; inputsAt: Date };
+
+/**
+ * products read per batch: bounds the sales rows held in memory at any time (M2.1, A2).
+ * Measured on 10,000 products / 3.65 M sales rows (same machine): 250 → 34 s fetch, 355 MB RSS;
+ * 1000 → 18 s, 718 MB; 2500 → 14 s, 912 MB; one query for all → 20 s and out of heap (2 GB).
+ */
+export const PRODUCT_BATCH = 1000;
+/** the snapshot transaction covers the whole computation (seconds for 10,000 products) */
+export const COMPUTE_TX_TIMEOUT_MS = 600_000;
+
+/**
+ * Reads every input of a store and computes the results, inside one REPEATABLE READ transaction: all reads see
+ * the same snapshot, and the revision recorded with the result is the revision of that snapshot. Sales are read in
+ * batches of products, so only one batch of sales rows is in memory at a time.
+ */
+export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promise<ComputedRun> {
+  return db.$transaction(
+    async (tx) => {
+      const inputsAt = new Date();
+      const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { dataRevision: true } });
+      const from = addDays(asOf, -PARAMS.lookbackDays);
+      const start = new Date(`${from}T00:00:00Z`);
+      const end = new Date(`${asOf}T00:00:00Z`);
+
+      const products = await tx.product.findMany({
+        where: { storeId, active: true },
+        orderBy: { name: "asc" },
+        select: {
+          id: true, name: true, sku: true, baseUnit: true, packSize: true, estimatedDailySales: true,
+          safetyStock: true, leadDays: true, reviewDays: true, moq: true,
+          balance: { select: { onHand: true, lastCountedAt: true } },
+        },
+      });
+
+      // Ledger cross-check only. SALE movements are never a demand source: they are the stock side of the same
+      // manual entries, so counting both would double the sales.
+      const ledgerRows = await tx.inventoryMovement.groupBy({
+        by: ["productId", "sourceId"],
+        where: { storeId, type: "SALE", sourceType: "MANUAL", happenedAt: { gte: start } },
+        _sum: { delta: true },
+      });
+      const ledgerByProduct = new Map<string, { sourceId: string | null; sold: number }[]>();
+      for (const r of ledgerRows) {
+        const list = ledgerByProduct.get(r.productId) ?? [];
+        list.push({ sourceId: r.sourceId, sold: -(r._sum.delta ?? 0) });
+        ledgerByProduct.set(r.productId, list);
+      }
+
+      // last confirmed invoice price per base unit (invoice unit price ÷ units per invoice unit)
+      const drafts = await tx.extractionDraft.findMany({
+        where: { storeId, status: "CONFIRMED" },
+        orderBy: { reviewedAt: "desc" },
+        take: 500,
+        select: { validatedJson: true },
+      });
+      const unitCost = new Map<string, bigint>();
+      for (const d of drafts) {
+        const v = d.validatedJson as { lines?: { productId: string | null; include: boolean; unitCostMinor: string | null; unitsPerUnit: number }[] } | null;
+        for (const l of v?.lines ?? []) {
+          if (!l.include || !l.productId || l.unitCostMinor === null || unitCost.has(l.productId) || l.unitsPerUnit < 1) continue;
+          unitCost.set(l.productId, BigInt(Math.round(Number(l.unitCostMinor) / l.unitsPerUnit)));
+        }
+      }
+
+      const results: ProductResult[] = [];
+      let salesRows = 0;
+      let ledgerMismatched = 0;
+      for (let i = 0; i < products.length; i += PRODUCT_BATCH) {
+        const batch = products.slice(i, i + PRODUCT_BATCH);
+        const sales = await tx.dailySale.findMany({
+          where: { storeId, productId: { in: batch.map((p) => p.id) }, date: { gte: start, lte: end } },
+          select: { productId: true, date: true, qty: true, source: true, stockoutFlag: true, snapshotVersion: true, provenance: true },
+        });
+        salesRows += sales.length;
+        const rowsBy = new Map<string, SalesRow[]>();
+        const manualByBatch = new Map<string, number>();
+        for (const s of sales) {
+          const list = rowsBy.get(s.productId) ?? [];
+          list.push({ date: ymd(s.date), qty: s.qty, source: s.source as SourceName, stockoutFlag: s.stockoutFlag, version: s.snapshotVersion, provenance: s.provenance });
+          rowsBy.set(s.productId, list);
+          if (s.source === "MANUAL" && s.provenance.startsWith("manual:")) {
+            const k = `${s.productId}|${s.provenance.slice("manual:".length)}`;
+            manualByBatch.set(k, (manualByBatch.get(k) ?? 0) + s.qty);
+          }
+        }
+        for (const p of batch) {
+          const ledger = { checked: 0, mismatched: 0 };
+          for (const l of ledgerByProduct.get(p.id) ?? []) {
+            ledger.checked += 1;
+            if ((manualByBatch.get(`${p.id}|${l.sourceId}`) ?? 0) !== l.sold) ledger.mismatched += 1;
+          }
+          ledgerMismatched += ledger.mismatched;
+          const input: ProductInput = {
+            productId: p.id,
+            name: p.name,
+            sku: p.sku,
+            baseUnit: p.baseUnit,
+            packSize: p.packSize,
+            estimatedDailySales: p.estimatedDailySales === null ? null : Number(p.estimatedDailySales),
+            safetyStock: p.safetyStock,
+            leadDays: p.leadDays,
+            reviewDays: p.reviewDays,
+            moq: p.moq,
+            onHand: p.balance?.onHand ?? null,
+            lastCountedAt: p.balance?.lastCountedAt ? ymd(p.balance.lastCountedAt) : null,
+            unitCostVnd: unitCost.get(p.id) ?? null,
+            rows: rowsBy.get(p.id) ?? [],
+            asOf,
+            ledger,
+          };
+          results.push(analyzeProduct(input));
+        }
+      }
+
+      const summary: RunSummary = {
+        products: products.length,
+        forecast: results.filter((r) => r.outcome === "FORECAST").length,
+        coldStart: results.filter((r) => r.outcome === "COLD_START").length,
+        needsInput: results.filter((r) => r.outcome === "NEEDS_INPUT").length,
+        salesRows,
+        ledgerBatchesChecked: ledgerRows.length,
+        ledgerBatchesMismatched: ledgerMismatched,
+        windowFrom: from,
+        windowTo: asOf,
+      };
+      return { results, summary, inputRevision: store.dataRevision, inputsAt };
     },
-  });
-  const sales = await db.dailySale.findMany({
-    where: { storeId, date: { gte: start, lte: end } },
-    select: { productId: true, date: true, qty: true, source: true, stockoutFlag: true, snapshotVersion: true, provenance: true },
-  });
-
-  // Ledger cross-check only. SALE movements are never a demand source: they are the stock side of the same
-  // manual entries, so counting both would double the sales.
-  const ledgerRows = await db.inventoryMovement.groupBy({
-    by: ["productId", "sourceId"],
-    where: { storeId, type: "SALE", sourceType: "MANUAL", happenedAt: { gte: start } },
-    _sum: { delta: true },
-  });
-  const manualByBatch = new Map<string, number>();
-  for (const s of sales) {
-    if (s.source !== "MANUAL" || !s.provenance.startsWith("manual:")) continue;
-    const k = `${s.productId}|${s.provenance.slice("manual:".length)}`;
-    manualByBatch.set(k, (manualByBatch.get(k) ?? 0) + s.qty);
-  }
-  const ledger = new Map<string, { checked: number; mismatched: number }>();
-  for (const r of ledgerRows) {
-    const k = `${r.productId}|${r.sourceId}`;
-    const soldInLedger = -(r._sum.delta ?? 0);
-    const entry = ledger.get(r.productId) ?? { checked: 0, mismatched: 0 };
-    entry.checked += 1;
-    if ((manualByBatch.get(k) ?? 0) !== soldInLedger) entry.mismatched += 1;
-    ledger.set(r.productId, entry);
-  }
-
-  // last confirmed invoice price per base unit (invoice unit price ÷ units per invoice unit)
-  const drafts = await db.extractionDraft.findMany({
-    where: { storeId, status: "CONFIRMED" },
-    orderBy: { reviewedAt: "desc" },
-    take: 500,
-    select: { validatedJson: true },
-  });
-  const unitCost = new Map<string, bigint>();
-  for (const d of drafts) {
-    const v = d.validatedJson as { lines?: { productId: string | null; include: boolean; unitCostMinor: string | null; unitsPerUnit: number }[] } | null;
-    for (const l of v?.lines ?? []) {
-      if (!l.include || !l.productId || l.unitCostMinor === null || unitCost.has(l.productId) || l.unitsPerUnit < 1) continue;
-      unitCost.set(l.productId, BigInt(Math.round(Number(l.unitCostMinor) / l.unitsPerUnit)));
-    }
-  }
-
-  const rowsBy = new Map<string, SalesRow[]>();
-  for (const s of sales) {
-    const list = rowsBy.get(s.productId) ?? [];
-    list.push({ date: ymd(s.date), qty: s.qty, source: s.source as SourceName, stockoutFlag: s.stockoutFlag, version: s.snapshotVersion, provenance: s.provenance });
-    rowsBy.set(s.productId, list);
-  }
-
-  const inputs: ProductInput[] = products.map((p) => ({
-    productId: p.id,
-    name: p.name,
-    sku: p.sku,
-    baseUnit: p.baseUnit,
-    packSize: p.packSize,
-    estimatedDailySales: p.estimatedDailySales === null ? null : Number(p.estimatedDailySales),
-    safetyStock: p.safetyStock,
-    leadDays: p.leadDays,
-    reviewDays: p.reviewDays,
-    moq: p.moq,
-    onHand: p.balance?.onHand ?? null,
-    lastCountedAt: p.balance?.lastCountedAt ? ymd(p.balance.lastCountedAt) : null,
-    unitCostVnd: unitCost.get(p.id) ?? null,
-    rows: rowsBy.get(p.id) ?? [],
-    asOf,
-    ledger: ledger.get(p.id) ?? { checked: 0, mismatched: 0 },
-  }));
-
-  const summary: RunSummary = {
-    products: inputs.length,
-    forecast: 0,
-    coldStart: 0,
-    needsInput: 0,
-    salesRows: sales.length,
-    ledgerBatchesChecked: ledgerRows.length,
-    ledgerBatchesMismatched: inputs.reduce((a, i) => a + i.ledger.mismatched, 0),
-    windowFrom: from,
-    windowTo: asOf,
-  };
-  return { inputs, summary, inputsAt };
-}
-
-export function computeRun(inputs: ProductInput[], summary: RunSummary): { results: ProductResult[]; summary: RunSummary } {
-  const results = inputs.map(analyzeProduct);
-  summary.forecast = results.filter((r) => r.outcome === "FORECAST").length;
-  summary.coldStart = results.filter((r) => r.outcome === "COLD_START").length;
-  summary.needsInput = results.filter((r) => r.outcome === "NEEDS_INPUT").length;
-  return { results, summary };
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: COMPUTE_TX_TIMEOUT_MS, maxWait: 10_000 },
+  );
 }
 
 /** Moves a QUEUED (or stale RUNNING) run to RUNNING. Returns false when the run is already final. */
@@ -171,44 +200,86 @@ export class RunNotRunningError extends Error {
  */
 export const FINISH_TX_TIMEOUT_MS = 300_000;
 
-export async function finishRun(db: Db, args: { runId: string; storeId: string; results: ProductResult[]; summary: RunSummary; startedMs: number; inputsAt: Date }) {
-  const { runId, storeId, results, summary, startedMs, inputsAt } = args;
+export type PublishOutcome = "published" | "superseded";
+
+/**
+ * Publishes a computed run, or ends it as SUPERSEDED when the store changed after its snapshot.
+ *
+ * The first statement locks the store row (FOR NO KEY UPDATE, the same lock a revision bump takes) and reads its
+ * current revision. Writers that change inputs wait behind this transaction, so the check and the publication are
+ * atomic. A RUNNING run whose revision still matches is published with its rows; any other outcome writes no result.
+ */
+export async function finishRun(
+  db: Db,
+  args: { runId: string; storeId: string; results: ProductResult[]; summary: RunSummary; startedMs: number; inputRevision: number; inputsAt: Date },
+): Promise<PublishOutcome> {
+  const { runId, storeId, results, summary, startedMs, inputRevision, inputsAt } = args;
   assertResultsValid(results);
-  await db.$transaction(async (tx) => {
-    // status first: this locks the run row and refuses a run that is no longer RUNNING before any row is written
-    const moved = await tx.forecastRun.updateMany({
-      where: { id: runId, storeId, status: "RUNNING" },
-      data: { status: "DONE", completedAt: new Date(), durationMs: Date.now() - startedMs, itemCount: results.length, dataSummary: summary as unknown as Prisma.InputJsonValue, inputsAt },
-    });
-    if (moved.count !== 1) throw new RunNotRunningError(runId);
-    // written in batches: one statement per 1,000 rows keeps each INSERT small (10,000 products would be one huge statement)
-    const rows = results.map((r) => ({
+  return db.$transaction(
+    async (tx) => {
+      const [current] = await tx.$queryRaw<{ data_revision: number }[]>`
+        SELECT data_revision FROM stores WHERE id = ${storeId}::uuid FOR NO KEY UPDATE`;
+      if (!current) throw new RunNotRunningError(runId);
+
+      if (current.data_revision !== inputRevision) {
+        const moved = await tx.forecastRun.updateMany({
+          where: { id: runId, storeId, status: "RUNNING" },
+          data: { status: "SUPERSEDED", errorCode: "INPUTS_CHANGED", completedAt: new Date(), durationMs: Date.now() - startedMs, inputRevision, inputsAt },
+        });
+        if (moved.count !== 1) throw new RunNotRunningError(runId);
+        // a new run for the current inputs (coalesced with any run already queued)
+        const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { timezone: true } });
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${storeId}))`;
+        await queueOrReuseRun(tx, {
           storeId,
-          runId,
-          productId: r.productId,
-          outcome: r.outcome,
-          method: r.method,
-          confidence: r.confidence,
-          dailyMean: r.dailyMean === null ? null : new Prisma.Decimal(r.dailyMean),
-          risk: r.risk,
-          onHand: r.onHand,
-          daysOfSupply: r.daysOfSupply === null ? null : new Prisma.Decimal(r.daysOfSupply),
-          stockoutDate: r.stockoutDate ? new Date(`${r.stockoutDate}T00:00:00Z`) : null,
-          reorderPoint: r.reorderPoint,
-          orderUpTo: r.orderUpTo,
-          reorderQty: r.reorderQty,
-          expectedCostVnd: r.expectedCostVnd,
-          forecast: r.forecast as unknown as Prisma.InputJsonValue,
-          backtest: r.backtest === null ? Prisma.JsonNull : (r.backtest as unknown as Prisma.InputJsonValue),
-          quality: r.quality as unknown as Prisma.InputJsonValue,
-          replenishment: { ...r.replenishment, expectedCostVnd: r.replenishment.expectedCostVnd?.toString() ?? null } as unknown as Prisma.InputJsonValue,
-          explanation: r.explanation as unknown as Prisma.InputJsonValue,
-    }));
-    for (let i = 0; i < rows.length; i += 1000) await tx.forecastResult.createMany({ data: rows.slice(i, i + 1000) });
-    await tx.auditEvent.create({
-      data: { storeId, actorType: "SYSTEM", action: "forecast.run_completed", resource: "forecast_run", resourceId: runId, afterHash: sha(JSON.stringify(summary)) },
-    });
-  }, { timeout: FINISH_TX_TIMEOUT_MS, maxWait: 10_000 });
+          asOf: localToday(store.timezone),
+          trigger: "DATA_CHANGE",
+          requestedBy: null,
+          dedupeKey: `forecast:revision:${storeId}:${current.data_revision}`,
+        });
+        await tx.auditEvent.create({
+          data: { storeId, actorType: "SYSTEM", action: "forecast.run_superseded", resource: "forecast_run", resourceId: runId, afterHash: sha(`${inputRevision}->${current.data_revision}`) },
+        });
+        return "superseded";
+      }
+
+      // status first: this refuses a run that is no longer RUNNING before any row is written
+      const moved = await tx.forecastRun.updateMany({
+        where: { id: runId, storeId, status: "RUNNING" },
+        data: { status: "DONE", completedAt: new Date(), durationMs: Date.now() - startedMs, itemCount: results.length, dataSummary: summary as unknown as Prisma.InputJsonValue, inputRevision, inputsAt },
+      });
+      if (moved.count !== 1) throw new RunNotRunningError(runId);
+      // written in batches: one statement per 1,000 rows keeps each INSERT small
+      const rows = results.map((r) => ({
+        storeId,
+        runId,
+        productId: r.productId,
+        outcome: r.outcome,
+        method: r.method,
+        confidence: r.confidence,
+        dailyMean: r.dailyMean === null ? null : new Prisma.Decimal(r.dailyMean),
+        risk: r.risk,
+        onHand: r.onHand,
+        daysOfSupply: r.daysOfSupply === null ? null : new Prisma.Decimal(r.daysOfSupply),
+        stockoutDate: r.stockoutDate ? new Date(`${r.stockoutDate}T00:00:00Z`) : null,
+        reorderPoint: r.reorderPoint,
+        orderUpTo: r.orderUpTo,
+        reorderQty: r.reorderQty,
+        expectedCostVnd: r.expectedCostVnd,
+        forecast: r.forecast as unknown as Prisma.InputJsonValue,
+        backtest: r.backtest === null ? Prisma.JsonNull : (r.backtest as unknown as Prisma.InputJsonValue),
+        quality: r.quality as unknown as Prisma.InputJsonValue,
+        replenishment: { ...r.replenishment, expectedCostVnd: r.replenishment.expectedCostVnd?.toString() ?? null } as unknown as Prisma.InputJsonValue,
+        explanation: r.explanation as unknown as Prisma.InputJsonValue,
+      }));
+      for (let i = 0; i < rows.length; i += 1000) await tx.forecastResult.createMany({ data: rows.slice(i, i + 1000) });
+      await tx.auditEvent.create({
+        data: { storeId, actorType: "SYSTEM", action: "forecast.run_completed", resource: "forecast_run", resourceId: runId, afterHash: sha(JSON.stringify(summary)) },
+      });
+      return "published";
+    },
+    { timeout: FINISH_TX_TIMEOUT_MS, maxWait: 10_000 },
+  );
 }
 
 export async function markRunFailed(db: Db, runId: string, storeId: string, code: string) {
@@ -225,7 +296,7 @@ export async function markRunFailed(db: Db, runId: string, storeId: string, code
 
 /**
  * Creates a QUEUED run and its outbox job in one transaction. dedupeKey makes the job itself idempotent; the
- * caller decides whether a new run is wanted at all (see activeRun).
+ * caller decides whether a new run is wanted at all (see queueOrReuseRun).
  */
 export async function enqueueRun(
   tx: Prisma.TransactionClient,
@@ -251,11 +322,11 @@ export async function enqueueRun(
 /**
  * Coalescing: a QUEUED run for the same store and day has not read its inputs yet, so it will see any change
  * made before it starts. Reuse it instead of queueing another. A RUNNING run may already have read old data,
- * so it is not reused. Callers hold the store's advisory lock (see services/forecast.ts).
+ * so it is not reused. Callers hold the store's advisory lock (lock order: store row, then advisory lock).
  */
 export async function queueOrReuseRun(
   tx: Prisma.TransactionClient,
-  args: { storeId: string; asOf: YMD; trigger: "MANUAL" | "SETTINGS_CHANGE"; requestedBy: string | null; dedupeKey: string },
+  args: { storeId: string; asOf: YMD; trigger: "MANUAL" | "SETTINGS_CHANGE" | "DATA_CHANGE"; requestedBy: string | null; dedupeKey: string },
 ): Promise<{ run: { id: string; status: string }; reused: boolean }> {
   const queued = await tx.forecastRun.findFirst({
     where: { storeId: args.storeId, status: "QUEUED", asOf: new Date(`${args.asOf}T00:00:00Z`) },
@@ -272,31 +343,25 @@ export async function activeRun(db: Db, storeId: string) {
 }
 
 /**
- * The newest finished run is the one that read the newest inputs, not the one that finished last: a slow run
- * that started with older data must not replace a newer result.
+ * The newest finished run is the one with the newest inputs (highest revision). Completion time breaks ties between
+ * runs of the same revision. A run can only be DONE when its revision was the store's current one at publication,
+ * so a late-finishing old run cannot be DONE with a revision older than a published newer one.
  */
 export async function latestDoneRun(db: Db, storeId: string) {
   return db.forecastRun.findFirst({
     where: { storeId, status: "DONE" },
-    orderBy: [{ inputsAt: { sort: "desc", nulls: "last" } }, { completedAt: "desc" }],
+    orderBy: [{ inputRevision: { sort: "desc", nulls: "last" } }, { completedAt: "desc" }],
   });
 }
 
-/** True when sales, counts or stock moved after the latest finished run (or no run exists yet). */
+/**
+ * True when the store's inputs changed after the latest finished run read them. A finished run without a recorded
+ * revision (written before M2.1) counts as stale, so the store is recomputed once.
+ */
 export async function isStale(db: Db, storeId: string): Promise<boolean> {
+  const store = await db.store.findUnique({ where: { id: storeId }, select: { dataRevision: true } });
+  if (!store) return true;
   const last = await latestDoneRun(db, storeId);
-  const since = last?.inputsAt ?? last?.completedAt;
-  if (!since) return true;
-  // settings changes are handled at the moment they happen (SETTINGS_CHANGE), not as stale data
-  // The newest row per source is read with a backward index scan on (store_id, created_at): constant time per
-  // store. A range predicate (created_at > since) planned as a sequential scan (about 1 s at 3.6 million sales rows).
-  // The comparison runs in SQL, not in JS: Prisma returns Date values at millisecond precision, and a change
-  // committed a fraction of a millisecond after inputs_at would compare equal and be missed.
-  const rows = await db.$queryRaw<{ stale: boolean }[]>`
-    SELECT (
-      EXISTS (SELECT 1 FROM (SELECT created_at FROM daily_sales WHERE store_id = ${storeId}::uuid ORDER BY created_at DESC LIMIT 1) s WHERE s.created_at > ${since})
-      OR EXISTS (SELECT 1 FROM (SELECT created_at FROM inventory_counts WHERE store_id = ${storeId}::uuid ORDER BY created_at DESC LIMIT 1) c WHERE c.created_at > ${since})
-      OR EXISTS (SELECT 1 FROM (SELECT happened_at FROM inventory_movements WHERE store_id = ${storeId}::uuid ORDER BY happened_at DESC LIMIT 1) m WHERE m.happened_at > ${since})
-    ) AS stale`;
-  return rows[0]?.stale === true;
+  if (!last || last.inputRevision === null) return true;
+  return last.inputRevision !== store.dataRevision;
 }

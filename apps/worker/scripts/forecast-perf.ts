@@ -168,9 +168,15 @@ async function phaseC(db: ReturnType<typeof openDb>, url: string, storeId: strin
     };
     const get = (url: string, extra: Record<string, string> = {}) => fetch(url, { headers: { cookie, ...extra } });
     const endpoints: Record<string, unknown>[] = [];
-    endpoints.push(await time("GET /api/v1/stores/:id/forecast (all 10,000 items)", 5, () => get(`${base}/api/v1/stores/${storeId}/forecast`)));
+    // M2.1 A2: the list is server-paged. Each request returns one page (50 items) plus the store-wide aggregates.
+    endpoints.push(await time("GET /api/v1/stores/:id/forecast (page 1, 50 items, 10,000 products in store)", 5, () => get(`${base}/api/v1/stores/${storeId}/forecast?pageSize=50`)));
+    endpoints.push(await time("GET /api/v1/stores/:id/forecast (filtered: risk HIGH+MEDIUM, sort days, 50 items)", 5, () => get(`${base}/api/v1/stores/${storeId}/forecast?risk=HIGH,MEDIUM&sort=daysOfSupply&pageSize=50`)));
+    endpoints.push(await time("GET /api/v1/stores/:id/forecast (search q, 50 items)", 5, () => get(`${base}/api/v1/stores/${storeId}/forecast?q=SYN-0001&pageSize=50`)));
+    endpoints.push(await time("GET /api/v1/stores/:id/forecast (deep page 100 of 100)", 5, () => get(`${base}/api/v1/stores/${storeId}/forecast?page=100&pageSize=100`)));
     endpoints.push(await time("GET /api/v1/stores/:id/forecast/products/:productId", 20, () => get(`${base}/api/v1/stores/${storeId}/forecast/products/${product.id}`)));
     endpoints.push(await time("GET /app/forecast (server-rendered overview)", 3, () => get(`${base}/app/forecast`, { accept: "text/html" })));
+    endpoints.push(await time("GET /app/forecast/recommendations (server-rendered, first page)", 3, () => get(`${base}/app/forecast/recommendations`, { accept: "text/html" })));
+    endpoints.push(await time("GET /app/forecast/risk (server-rendered, all sections)", 3, () => get(`${base}/app/forecast/risk`, { accept: "text/html" })));
     // POST is rate limited to 12 per hour per store: five requests keep well inside it
     const posts: number[] = [];
     let postStatus = 0;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, localToday } from "@stockai/forecast";
 import { drainForecastJobs, runOneForecastJob } from "@stockai/forecast/job";
-import { computeRun, enqueueRun, finishRun, isStale, latestDoneRun, loadInputs, markRunStarted, RunNotRunningError } from "@stockai/forecast/db";
+import { computeStoreRun, enqueueRun, finishRun, isStale, latestDoneRun, markRunStarted, RunNotRunningError } from "@stockai/forecast/db";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/lib/server/db";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
@@ -117,30 +117,33 @@ describe("auto-refresh when product settings change", () => {
   });
 });
 
-describe("which run is the latest: inputs, not completion order", () => {
-  it("an old run that finishes after a newer one does not replace it", async () => {
+describe("which run is the latest: revisions, not completion order (M2.1 A1)", () => {
+  it("an old run that finishes after a newer one is superseded and does not replace it", async () => {
     const { store, owner, a } = await setupStore();
     const db = getDb();
     const asOf = today();
-    const mk = (status: "QUEUED" | "RUNNING") =>
-      db.forecastRun.create({ data: { storeId: store.id, status, trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${asOf}T00:00:00Z`), params: {} } });
+    const mk = () =>
+      db.forecastRun.create({ data: { storeId: store.id, status: "QUEUED", trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${asOf}T00:00:00Z`), params: {} } });
 
-    // run A starts first and reads inputs (old snapshot)
-    const runA = await mk("QUEUED");
+    // run A starts and reads the current inputs (old revision)
+    const runA = await mk();
     expect(await markRunStarted(db, runA.id, store.id)).toBe(true);
-    const oldInputs = await loadInputs(db, store.id, asOf);
+    const oldSnap = await computeStoreRun(db, store.id, asOf);
 
-    // new data arrives, then run B reads the newer inputs and finishes first
+    // new data arrives (revision moves), then run B reads the newer inputs and publishes first
     await inv.recordMovement(await requireStoreAccess(owner, store.id, "inventory.move"), { productId: a.id, type: "RECEIPT", qty: 3 });
-    const runB = await mk("QUEUED");
+    const runB = await mk();
     await markRunStarted(db, runB.id, store.id);
-    const newInputs = await loadInputs(db, store.id, asOf);
-    const bCompute = computeRun(newInputs.inputs, newInputs.summary);
-    await finishRun(db, { runId: runB.id, storeId: store.id, results: bCompute.results, summary: bCompute.summary, startedMs: Date.now(), inputsAt: newInputs.inputsAt });
+    const newSnap = await computeStoreRun(db, store.id, asOf);
+    expect(newSnap.inputRevision).toBeGreaterThan(oldSnap.inputRevision);
+    expect(await finishRun(db, { runId: runB.id, storeId: store.id, results: newSnap.results, summary: newSnap.summary, startedMs: Date.now(), inputRevision: newSnap.inputRevision, inputsAt: newSnap.inputsAt })).toBe("published");
 
-    // now the slow run A completes with its older snapshot
-    const aCompute = computeRun(oldInputs.inputs, oldInputs.summary);
-    await finishRun(db, { runId: runA.id, storeId: store.id, results: aCompute.results, summary: aCompute.summary, startedMs: Date.now(), inputsAt: oldInputs.inputsAt });
+    // now the slow run A finishes with its older snapshot: refused, nothing written
+    expect(
+      await finishRun(db, { runId: runA.id, storeId: store.id, results: oldSnap.results, summary: oldSnap.summary, startedMs: Date.now(), inputRevision: oldSnap.inputRevision, inputsAt: oldSnap.inputsAt }),
+    ).toBe("superseded");
+    expect((await db.forecastRun.findUniqueOrThrow({ where: { id: runA.id } })).status).toBe("SUPERSEDED");
+    expect(await db.forecastResult.count({ where: { runId: runA.id } })).toBe(0);
 
     const latest = await latestDoneRun(db, store.id);
     expect(latest?.id).toBe(runB.id);
@@ -148,18 +151,21 @@ describe("which run is the latest: inputs, not completion order", () => {
     expect(await isStale(db, store.id)).toBe(false);
   });
 
-  it("data that changed after the latest run read its inputs makes the view stale", async () => {
+  it("a change after a run read its inputs supersedes the run: nothing is published and the store is stale", async () => {
     const { store, owner, a } = await setupStore();
     const db = getDb();
     const asOf = today();
     const r = await db.forecastRun.create({ data: { storeId: store.id, status: "QUEUED", trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${asOf}T00:00:00Z`), params: {} } });
     await markRunStarted(db, r.id, store.id);
-    const snap = await loadInputs(db, store.id, asOf);
-    const c = computeRun(snap.inputs, snap.summary);
+    const snap = await computeStoreRun(db, store.id, asOf);
     await inv.recordMovement(await requireStoreAccess(owner, store.id, "inventory.move"), { productId: a.id, type: "RECEIPT", qty: 1 });
-    // finishing after the change: the run's inputsAt predates the movement, so the view is stale
-    await finishRun(db, { runId: r.id, storeId: store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputsAt: snap.inputsAt });
+    expect(
+      await finishRun(db, { runId: r.id, storeId: store.id, results: snap.results, summary: snap.summary, startedMs: Date.now(), inputRevision: snap.inputRevision, inputsAt: snap.inputsAt }),
+    ).toBe("superseded");
+    expect(await db.forecastResult.count({ where: { runId: r.id } })).toBe(0);
     expect(await isStale(db, store.id)).toBe(true);
+    // a new run was queued for the new inputs
+    expect(await db.forecastRun.count({ where: { storeId: store.id, status: "QUEUED", trigger: "DATA_CHANGE" } })).toBe(1);
   });
 });
 
@@ -169,9 +175,8 @@ describe("worker retries and superseded runs never duplicate or overwrite", () =
     const db = getDb();
     const r = await db.forecastRun.create({ data: { storeId: store.id, status: "QUEUED", trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${today()}T00:00:00Z`), params: {} } });
     // never started: finishing it must fail, and write no rows
-    const snap = await loadInputs(db, store.id, today());
-    const c = computeRun(snap.inputs, snap.summary);
-    await expect(finishRun(db, { runId: r.id, storeId: store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputsAt: snap.inputsAt })).rejects.toBeInstanceOf(RunNotRunningError);
+    const c = await computeStoreRun(db, store.id, today());
+    await expect(finishRun(db, { runId: r.id, storeId: store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputRevision: c.inputRevision, inputsAt: c.inputsAt })).rejects.toBeInstanceOf(RunNotRunningError);
     expect(await db.forecastResult.count({ where: { runId: r.id } })).toBe(0);
   });
 
@@ -180,9 +185,8 @@ describe("worker retries and superseded runs never duplicate or overwrite", () =
     const db = getDb();
     const r = await db.forecastRun.create({ data: { storeId: store.id, status: "QUEUED", trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${today()}T00:00:00Z`), params: {} } });
     await markRunStarted(db, r.id, store.id);
-    const snap = await loadInputs(db, store.id, today());
-    const c = computeRun(snap.inputs, snap.summary);
-    const args = { runId: r.id, storeId: store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputsAt: snap.inputsAt };
+    const c = await computeStoreRun(db, store.id, today());
+    const args = { runId: r.id, storeId: store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputRevision: c.inputRevision, inputsAt: c.inputsAt };
     await finishRun(db, args);
     await expect(finishRun(db, args)).rejects.toBeInstanceOf(RunNotRunningError);
     expect(await db.forecastResult.count({ where: { runId: r.id } })).toBe(c.results.length);
@@ -230,11 +234,10 @@ describe("background jobs respect tenant boundaries", () => {
     const db = getDb();
     const r = await db.forecastRun.create({ data: { storeId: first.store.id, status: "QUEUED", trigger: "MANUAL", algorithmVersion: "x", asOf: new Date(`${today()}T00:00:00Z`), params: {} } });
     await markRunStarted(db, r.id, first.store.id);
-    const snap = await loadInputs(db, first.store.id, today());
-    const c = computeRun(snap.inputs, snap.summary);
+    const c = await computeStoreRun(db, first.store.id, today());
     // claim the run for the wrong store: must not write anything
     await expect(
-      finishRun(db, { runId: r.id, storeId: second.store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputsAt: snap.inputsAt }),
+      finishRun(db, { runId: r.id, storeId: second.store.id, results: c.results, summary: c.summary, startedMs: Date.now(), inputRevision: c.inputRevision, inputsAt: c.inputsAt }),
     ).rejects.toThrow();
     expect(await db.forecastResult.count({ where: { runId: r.id } })).toBe(0);
     expect((await db.forecastRun.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("RUNNING");

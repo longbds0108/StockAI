@@ -128,33 +128,35 @@ async function main() {
     workers.push(w);
     await waitFor(async () => (await db.forecastRun.findUnique({ where: { id: r1 }, select: { status: true } }))?.status !== "QUEUED", 60_000, 10, "run r1 started");
     // the change: a correction for the last 14 days, snapshot version 2, qty 100
-    const changeAt = new Date();
+    const salesBefore = await db.dailySale.count({ where: { storeId: store.storeId } });
     await db.$executeRaw`
       INSERT INTO daily_sales (id, store_id, product_id, date, qty, source, stockout_flag, missing_flag, provenance, snapshot_version)
       SELECT gen_random_uuid(), ${store.storeId}::uuid, ${p0.id}::uuid, (CURRENT_DATE - g.d)::date, 100, 'MANUAL', false, false, 'synthetic-correction', 2
         FROM generate_series(1, 14) AS g(d)`;
-    await waitFor(async () => (await db.forecastRun.findUnique({ where: { id: r1 }, select: { status: true } }))?.status === "DONE", 120_000, 200, "r1 DONE");
-    const run1 = await db.forecastRun.findUniqueOrThrow({ where: { id: r1 }, select: { inputsAt: true } });
-    const includedInR1 = run1.inputsAt !== null && changeAt.getTime() < run1.inputsAt.getTime();
+    // r1 ends DONE (it read the change) or SUPERSEDED (the change moved the revision before it published)
+    await waitFor(async () => ["DONE", "SUPERSEDED"].includes((await db.forecastRun.findUnique({ where: { id: r1 }, select: { status: true } }))?.status ?? ""), 120_000, 200, "r1 finished");
+    const run1 = await db.forecastRun.findUniqueOrThrow({ where: { id: r1 }, select: { status: true, dataSummary: true } });
+    const includedInR1 = run1.status === "DONE" && (run1.dataSummary as { salesRows: number }).salesRows === salesBefore + 14;
     const staleNow = await isStale(db, store.storeId);
-    // consistency: stale iff the change was committed after the run read its inputs
-    check("S3 staleness agrees with the timestamps (change after inputs ⇒ stale)", staleNow === !includedInR1, `includedInR1=${includedInR1} stale=${staleNow}`);
+    // a DONE run never misses a committed change: it is either published with the change, or superseded
+    check("S3 a finished run that misses the change is never DONE", !(run1.status === "DONE" && !includedInR1), `status=${run1.status} includedInR1=${includedInR1}`);
+    check("S3 staleness agrees with the revision (stale iff the run did not read the change)", staleNow === !includedInR1, `includedInR1=${includedInR1} stale=${staleNow}`);
     const r2 = await queueRun(db, store.storeId);
     await waitFor(async () => (await db.forecastRun.findUnique({ where: { id: r2 }, select: { status: true } }))?.status === "DONE", 120_000, 200, "r2 DONE");
     const mean = async (runId: string) => {
       const r = await db.forecastResult.findFirstOrThrow({ where: { runId, productId: p0.id }, select: { dailyMean: true } });
       return Number(r.dailyMean?.toString() ?? 0);
     };
-    const m1 = await mean(r1);
+    // a superseded first run publishes no result; a DONE first run has one
+    const m1 = run1.status === "DONE" ? await mean(r1) : null;
     const m2 = await mean(r2);
-    // the first run may or may not have read the correction (it is committed during its reads); the second one must
-    check("S3 the next run includes the change", m2 > 30 && m2 >= m1 - 1e-9, `first run mean=${m1.toFixed(2)} (includes correction: ${m1 > 30}), next run mean=${m2.toFixed(2)}`);
+    check("S3 the next run includes the change", m2 > 30, `first run ${run1.status}${m1 === null ? "" : `, mean=${m1.toFixed(2)}`}, next run mean=${m2.toFixed(2)}`);
     check("S3 after the next run the store is no longer stale", (await isStale(db, store.storeId)) === false);
     results.s3 = {
-      changeCommittedBeforeFirstRunInputs: includedInR1,
-      firstRunIncludedCorrection: m1 > 30,
+      firstRunStatus: run1.status,
+      firstRunIncludedChange: includedInR1,
       staleAfterFirstRun: staleNow,
-      dailyMeanFirstRun: Number(m1.toFixed(3)),
+      dailyMeanFirstRun: m1 === null ? null : Number(m1.toFixed(3)),
       dailyMeanNextRun: Number(m2.toFixed(3)),
     };
     await w.stop();

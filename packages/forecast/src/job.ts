@@ -1,4 +1,4 @@
-import { computeRun, enqueueRun, finishRun, FORECAST_JOB, latestDoneRun, loadInputs, markRunFailed, markRunStarted, activeRun, isStale, RunNotRunningError } from "./db";
+import { computeStoreRun, enqueueRun, finishRun, FORECAST_JOB, latestDoneRun, markRunFailed, markRunStarted, activeRun, isStale, RunNotRunningError } from "./db";
 import type { Db } from "@stockai/db";
 import { Prisma } from "@stockai/db";
 import { localToday, type YMD } from "./dates";
@@ -39,7 +39,12 @@ export async function claimForecastJob(db: Db): Promise<Claimed | null> {
   return rows[0] ?? null;
 }
 
-export type ForecastJobDeps = { db: Db; log?: (msg: string, meta?: Record<string, unknown>) => void };
+export type ForecastJobDeps = {
+  db: Db;
+  log?: (msg: string, meta?: Record<string, unknown>) => void;
+  /** test hook: runs after the inputs were read and computed, before the result is published */
+  afterCompute?: () => Promise<void>;
+};
 
 export async function runOneForecastJob(deps: ForecastJobDeps): Promise<"idle" | "done" | "retry" | "failed" | "skipped"> {
   const { db } = deps;
@@ -60,13 +65,19 @@ export async function runOneForecastJob(deps: ForecastJobDeps): Promise<"idle" |
       return "skipped";
     }
     const asOf = run.asOf.toISOString().slice(0, 10) as YMD;
-    const { inputs, summary, inputsAt } = await loadInputs(db, run.storeId, asOf);
-    const { results, summary: done } = computeRun(inputs, summary);
+    const { results, summary, inputRevision, inputsAt } = await computeStoreRun(db, run.storeId, asOf);
+    await deps.afterCompute?.();
     try {
-      await finishRun(db, { runId: run.id, storeId: run.storeId, results, summary: done, startedMs: started, inputsAt });
+      const outcome = await finishRun(db, { runId: run.id, storeId: run.storeId, results, summary, startedMs: started, inputRevision, inputsAt });
+      if (outcome === "superseded") {
+        // the store changed while this run computed: nothing was published, and a new run was queued
+        await finishJob("DONE");
+        deps.log?.("forecast.superseded", { runId: run.id, inputRevision });
+        return "skipped";
+      }
     } catch (err) {
-      // another worker already finished this run (our claim went stale and was taken over). Our results were
-      // rolled back, so there is nothing to retry: the job is done.
+      // another worker already finished this run (our claim went stale and was taken over). Nothing was written,
+      // so there is nothing to retry: the job is done.
       if (err instanceof RunNotRunningError) {
         await finishJob("DONE");
         deps.log?.("forecast.superseded", { runId: run.id });

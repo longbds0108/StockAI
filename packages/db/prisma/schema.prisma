@@ -122,16 +122,18 @@ enum Role {
 }
 
 model Store {
-  id          String        @id @default(uuid()) @db.Uuid
-  ownerUserId String        @map("owner_user_id") @db.Uuid
-  name        String
-  category    StoreCategory
-  timezone    String        @default("Asia/Ho_Chi_Minh")
-  mode        StoreMode     @default(WEB2_VND)
+  id           String        @id @default(uuid()) @db.Uuid
+  ownerUserId  String        @map("owner_user_id") @db.Uuid
+  name         String
+  category     StoreCategory
+  timezone     String        @default("Asia/Ho_Chi_Minh")
+  mode         StoreMode     @default(WEB2_VND)
   /// true for seeded demo stores; UI must label their data as sample data
-  isSynthetic Boolean       @default(false) @map("is_synthetic")
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isSynthetic  Boolean       @default(false) @map("is_synthetic")
+  /// incremented in the same transaction by every write that changes a forecast input (DB triggers, M2.1)
+  dataRevision Int           @default(0) @map("data_revision")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   owner              User                @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   memberships        Membership[]
@@ -268,14 +270,15 @@ model InventoryMovement {
   sourceLine   Int            @default(0) @map("source_line")
   actorId      String?        @map("actor_id") @db.Uuid
   reason       String?
-  /// for CORRECTION: the movement being compensated
-  // FK to inventory_movements(id) is added by migration 20261224081030 and not modelled here on purpose:
-  // `prisma migrate diff` reports it as drift. Do not drop it; keep the migration as the source of truth.
+  /// for CORRECTION: the movement being compensated (FK inventory_movements_corrects_id_fkey, migration 20261224081030)
   correctsId   String?        @map("corrects_id") @db.Uuid
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  store       Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product     Product             @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  corrects    InventoryMovement?  @relation("MovementCorrection", fields: [correctsId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  correctedBy InventoryMovement[] @relation("MovementCorrection")
+  countRecord InventoryCount?     @relation("CountMovement")
 
   @@unique([storeId, sourceType, sourceId, sourceLine])
   @@index([storeId, productId, happenedAt(sort: Desc)])
@@ -298,12 +301,13 @@ model InventoryCount {
   status          CountStatus
   countedAt       DateTime    @map("counted_at") @db.Timestamptz(6)
   actorId         String      @map("actor_id") @db.Uuid
-  // FK to inventory_movements(id) lives in migration 20261224081030 (see the note on InventoryMovement.correctsId).
+  // FK inventory_counts_movement_id_fkey, migration 20261224081030
   movementId      String?     @unique @map("movement_id") @db.Uuid
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product  Product            @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  movement InventoryMovement? @relation("CountMovement", fields: [movementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([storeId, productId, countedAt(sort: Desc)])
   @@index([storeId, createdAt])
@@ -578,6 +582,8 @@ enum ForecastRunStatus {
   RUNNING
   DONE
   FAILED
+  /// finished, but the store's inputs changed before it could publish: nothing was written (M2.1)
+  SUPERSEDED
 }
 
 enum ForecastTrigger {
@@ -630,6 +636,8 @@ model ForecastRun {
   /// when the run read its inputs (taken before the first read). Decides which run is the latest
   /// and whether data changed after it; a slow run that started with old data cannot overtake a newer one.
   inputsAt         DateTime?         @map("inputs_at") @db.Timestamptz(6)
+  /// store.data_revision of the snapshot this run read; it publishes only while the store is still at this revision
+  inputRevision    Int?              @map("input_revision")
 
   store   Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
   results ForecastResult[]

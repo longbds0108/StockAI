@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, localToday } from "@stockai/forecast";
 import { drainForecastJobs, failExhaustedRuns, scheduleForecasts } from "@stockai/forecast/job";
-import { computeRun, finishRun, loadInputs } from "@stockai/forecast/db";
+import { computeStoreRun, finishRun } from "@stockai/forecast/db";
 import { getDb } from "@/lib/server/db";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import * as inv from "@/lib/server/services/inventory";
@@ -172,11 +172,10 @@ describe("worker interruptions and failures", () => {
     const db = getDb();
     const { runId } = await fc.requestForecastRun(access);
     await db.forecastRun.update({ where: { id: runId }, data: { status: "RUNNING" } });
-    const { inputs, summary, inputsAt } = await loadInputs(db, store.id, today());
-    const { results, summary: s } = computeRun(inputs, summary);
+    const c = await computeStoreRun(db, store.id, today());
     // NaN cannot be stored as a decimal: the whole transaction must fail
-    const broken = results.map((r) => ({ ...r, daysOfSupply: Number.NaN }));
-    await expect(finishRun(db, { runId, storeId: store.id, results: broken, summary: s, startedMs: Date.now(), inputsAt })).rejects.toThrow();
+    const broken = c.results.map((r) => ({ ...r, daysOfSupply: Number.NaN }));
+    await expect(finishRun(db, { runId, storeId: store.id, results: broken, summary: c.summary, startedMs: Date.now(), inputRevision: c.inputRevision, inputsAt: c.inputsAt })).rejects.toThrow();
     expect(await db.forecastResult.count({ where: { runId } })).toBe(0);
     expect((await db.forecastRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe("RUNNING");
   });

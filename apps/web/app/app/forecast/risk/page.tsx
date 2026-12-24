@@ -7,7 +7,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { getStoreForecast } from "@/lib/server/services/forecast";
+import { getForecastOverview, listForecastItems, RISK_CODES } from "@/lib/server/services/forecast";
+import { Pager } from "@/components/app/forecast/Pager";
 import { FLAG_LABEL, fmtDate, fmtNum, RISK_LABEL, RISK_PRIORITY, RISK_TONE } from "@/lib/i18n/forecast";
 
 export const metadata = { title: "Rủi ro tồn kho · StockAI" };
@@ -23,23 +24,41 @@ const GROUP_NOTE: Record<string, string> = {
   OK: "Tồn đủ, chưa cần nhập.",
 };
 
-export default async function RiskPage() {
+const SECTION_PAGE = 20;
+
+export default async function RiskPage({ searchParams }: { searchParams: Promise<{ risk?: string; page?: string }> }) {
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
-  const f = await getStoreForecast(access);
+  const sp = await searchParams;
   const canRun = hasPermission(access, "forecast.run");
+  const f = await getForecastOverview(access);
   const runBtn = canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined;
-  const byRisk = (r: string) => f.items.filter((i) => i.risk === r).sort((a, b) => (a.daysOfSupply ?? 1e9) - (b.daysOfSupply ?? 1e9) || a.name.localeCompare(b.name, "vi"));
-  const chart = f.items
-    .filter((i) => i.daysOfSupply !== null && i.risk !== "DEAD_STOCK")
-    .sort((a, b) => (a.daysOfSupply ?? 0) - (b.daysOfSupply ?? 0))
-    .slice(0, 15);
+  // the chart: the 15 products closest to running out, dead stock excluded (server-side sort over all products)
+  const chart = f.run
+    ? (await listForecastItems(access, { withDays: true, excludeRisk: ["DEAD_STOCK"], sort: "daysOfSupply", dir: "asc", pageSize: 15 })).items
+    : [];
+  // each section shows 20 products; a section can be paged with ?risk=<code>&page=<n>
+  const focus = (RISK_CODES as readonly string[]).includes(sp.risk ?? "") ? (sp.risk as string) : null;
+  const sections = await Promise.all(
+    ORDER.map(async (r) => {
+      const count = f.aggregates?.byRisk[r] ?? 0;
+      if (count === 0) return { r, count, list: null };
+      const list = await listForecastItems(access, {
+        risk: [r],
+        sort: "daysOfSupply",
+        dir: "asc",
+        pageSize: SECTION_PAGE,
+        page: focus === r ? Math.max(1, Number(sp.page) || 1) : 1,
+      });
+      return { r, count, list };
+    }),
+  );
 
   return (
     <>
       <PageHeader
         title="Rủi ro tồn kho"
-        subtitle={f.run ? `Số liệu đến ${fmtDate(f.run.asOf)} · ${f.items.length} sản phẩm` : "Chưa có kết quả dự báo."}
+        subtitle={f.run ? `Số liệu đến ${fmtDate(f.run.asOf)} · ${f.aggregates?.products ?? 0} sản phẩm` : "Chưa có kết quả dự báo."}
         action={runBtn}
       />
       <ForecastTabs active="risk" />
@@ -63,18 +82,17 @@ export default async function RiskPage() {
           )}
 
           <div className="grid gap-4">
-            {ORDER.map((r) => {
-              const list = byRisk(r);
-              if (list.length === 0) return null;
+            {sections.map(({ r, count, list }) => {
+              if (!list || count === 0) return null;
               return (
                 <section key={r} className="app-card p-4 sm:p-5" aria-labelledby={`risk-${r}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 id={`risk-${r}`} className="card-title">{RISK_LABEL[r]}</h2>
-                    <span className={`badge badge-${RISK_TONE[r]}`}>{list.length} sản phẩm</span>
+                    <span className={`badge badge-${RISK_TONE[r]}`}>{count} sản phẩm</span>
                   </div>
                   <p className="mt-1 text-[13px] text-muted">{GROUP_NOTE[r]}</p>
                   <ul className="mt-3 divide-y divide-line">
-                    {list.map((i) => (
+                    {list.items.map((i) => (
                       <li key={i.productId} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                         <div className="min-w-0">
                           <Link href={`/app/forecast/${i.productId}`} className="font-[600] hover:underline">{i.name}</Link>
@@ -91,11 +109,12 @@ export default async function RiskPage() {
                       </li>
                     ))}
                   </ul>
+                  <Pager basePath="/app/forecast/risk" params={{ risk: r }} page={list.page.page} totalPages={list.page.totalPages} total={count} />
                 </section>
               );
             })}
           </div>
-          {ORDER.every((r) => byRisk(r).length === 0) && (
+          {sections.every((x) => x.count === 0) && (
             <p className="mt-4 text-[14px] text-muted">Không có sản phẩm nào trong danh sách rủi ro.</p>
           )}
           <p className="mt-4 text-[12px] text-subtle">Sắp xếp theo mức ưu tiên: {Object.keys(RISK_PRIORITY).map((k) => RISK_LABEL[k]).join(" → ")}.</p>

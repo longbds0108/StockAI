@@ -8,8 +8,8 @@ import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { getStoreForecast } from "@/lib/server/services/forecast";
-import { CONFIDENCE_LABEL, fmtDate, fmtNum, OUTCOME_LABEL, RISK_LABEL, RISK_PRIORITY, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
+import { getForecastOverview, listForecastItems } from "@/lib/server/services/forecast";
+import { CONFIDENCE_LABEL, fmtDate, fmtNum, OUTCOME_LABEL, RISK_LABEL, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
 import { formatDateTime } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Dự báo nhu cầu · StockAI" };
@@ -17,23 +17,21 @@ export const metadata = { title: "Dự báo nhu cầu · StockAI" };
 export default async function ForecastPage() {
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
-  const f = await getStoreForecast(access);
+  const f = await getForecastOverview(access);
   const canRun = hasPermission(access, "forecast.run");
-  const items = f.items;
-
-  const needsAction = items.filter((i) => ["STOCKOUT", "HIGH", "MEDIUM"].includes(i.risk)).length;
-  const noData = items.filter((i) => i.outcome === "NEEDS_INPUT" || i.risk === "NO_DATA").length;
-  const dead = items.filter((i) => i.risk === "DEAD_STOCK").length;
-  const withForecast = items.filter((i) => i.forecast.horizons !== null).length;
+  // store-wide numbers come from the database over every product of the run; the priority list is one page
+  const agg = f.aggregates;
+  const needsAction = agg?.needsAction ?? 0;
+  const noData = agg?.noData ?? 0;
+  const dead = agg?.dead ?? 0;
+  const withForecast = agg?.withForecast ?? 0;
   const horizon = (h: "7" | "14" | "30") => {
-    const rows = items.filter((i) => i.forecast.horizons?.[h]);
-    if (rows.length === 0) return null;
-    return rows.reduce((s, i) => s + (i.forecast.horizons?.[h]?.total ?? 0), 0);
+    const v = agg?.horizons[h];
+    return !v || v.products === 0 ? null : v.total;
   };
-  const priority = [...items]
-    .sort((a, b) => (RISK_PRIORITY[a.risk] ?? 9) - (RISK_PRIORITY[b.risk] ?? 9) || (a.daysOfSupply ?? 1e9) - (b.daysOfSupply ?? 1e9))
-    .filter((i) => i.daysOfSupply !== null)
-    .slice(0, 10);
+  const priority = f.run
+    ? (await listForecastItems(access, { sort: "risk", dir: "asc", withDays: true, pageSize: 10 })).items
+    : [];
 
   return (
     <>
@@ -76,7 +74,7 @@ export default async function ForecastPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <MetricCard icon={Boxes} label="Sản phẩm đã tính" value={fmtNum(items.length, 0)} note={`${withForecast} có dự báo`} />
+            <MetricCard icon={Boxes} label="Sản phẩm đã tính" value={fmtNum(agg?.products ?? 0, 0)} note={`${withForecast} có dự báo`} />
             <MetricCard icon={ClipboardCheck} label="Cần xem đề xuất" value={fmtNum(needsAction, 0)} note="Hết, sắp hết hoặc nguy cơ cao" />
             <MetricCard icon={PackageX} label="Thiếu dữ liệu" value={fmtNum(noData, 0)} note="Chưa đủ số bán hoặc tồn" muted={noData === 0} />
             <MetricCard icon={ShieldAlert} label="Tồn chết" value={fmtNum(dead, 0)} note="Không bán trong 30 ngày" muted={dead === 0} />

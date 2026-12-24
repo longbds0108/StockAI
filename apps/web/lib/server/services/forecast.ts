@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { activeRun, isStale, latestDoneRun, queueOrReuseRun } from "@stockai/forecast/db";
-import type { Prisma } from "@stockai/db";
+import { Prisma } from "@stockai/db";
 import { buildSeries, localToday, METHOD_LABEL, type SalesRow, type SourceName } from "@stockai/forecast";
 import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
@@ -150,7 +150,92 @@ function toListItem(item: ReturnType<typeof toItem>) {
   };
 }
 
-export async function getStoreForecast(access: StoreAccess) {
+export const RISK_CODES = ["NO_DATA", "STOCKOUT", "DEAD_STOCK", "HIGH", "MEDIUM", "OVERSTOCK", "OK"] as const;
+export const OUTCOME_CODES = ["FORECAST", "COLD_START", "NEEDS_INPUT"] as const;
+export const CONFIDENCE_CODES = ["HIGH", "MEDIUM", "LOW", "NONE"] as const;
+export const SORT_KEYS = ["risk", "name", "daysOfSupply", "reorderQty", "stockoutDate"] as const;
+
+export type ForecastListQuery = {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  risk?: string[];
+  excludeRisk?: string[];
+  outcome?: string[];
+  confidence?: string[];
+  orderRecommended?: boolean;
+  /** only products with a days-of-supply figure */
+  withDays?: boolean;
+  sort?: (typeof SORT_KEYS)[number];
+  dir?: "asc" | "desc";
+};
+
+export type ForecastAggregates = {
+  products: number;
+  withForecast: number;
+  /** STOCKOUT, HIGH or MEDIUM */
+  needsAction: number;
+  /** NEEDS_INPUT or NO_DATA */
+  noData: number;
+  dead: number;
+  orderRecommended: number;
+  /** demand total over each horizon, and how many products have that horizon */
+  horizons: Record<"7" | "14" | "30", { products: number; total: number }>;
+  byRisk: Record<string, number>;
+  byOutcome: Record<string, number>;
+  byConfidence: Record<string, number>;
+};
+
+/**
+ * Store-wide numbers for one run, computed in the database over every product of the run (the list is paged).
+ * Only numbers of the run's own results are used: the same rows a list would show.
+ */
+async function runAggregates(storeId: string, runId: string): Promise<ForecastAggregates> {
+  const db = getDb();
+  const [t] = await db.$queryRaw<Record<string, number | string | null>[]>`
+    SELECT
+      count(*)::int AS products,
+      count(*) FILTER (WHERE jsonb_typeof(forecast -> 'horizons') = 'object')::int AS with_forecast,
+      count(*) FILTER (WHERE risk::text IN ('STOCKOUT', 'HIGH', 'MEDIUM'))::int AS needs_action,
+      count(*) FILTER (WHERE outcome::text = 'NEEDS_INPUT' OR risk::text = 'NO_DATA')::int AS no_data,
+      count(*) FILTER (WHERE risk::text = 'DEAD_STOCK')::int AS dead,
+      count(*) FILTER (WHERE replenishment ->> 'orderRecommended' = 'true')::int AS order_recommended,
+      count(*) FILTER (WHERE jsonb_typeof(forecast #> '{horizons,7}') = 'object')::int AS h7_n,
+      COALESCE(SUM((forecast #>> '{horizons,7,total}')::numeric), 0)::float8 AS h7_total,
+      count(*) FILTER (WHERE jsonb_typeof(forecast #> '{horizons,14}') = 'object')::int AS h14_n,
+      COALESCE(SUM((forecast #>> '{horizons,14,total}')::numeric), 0)::float8 AS h14_total,
+      count(*) FILTER (WHERE jsonb_typeof(forecast #> '{horizons,30}') = 'object')::int AS h30_n,
+      COALESCE(SUM((forecast #>> '{horizons,30,total}')::numeric), 0)::float8 AS h30_total
+    FROM forecast_results WHERE store_id = ${storeId}::uuid AND run_id = ${runId}::uuid`;
+  const groups = async (col: "risk" | "outcome" | "confidence") => {
+    const rows = await db.$queryRaw<{ key: string; n: number }[]>`
+      SELECT ${Prisma.raw(col)}::text AS key, count(*)::int AS n
+        FROM forecast_results WHERE store_id = ${storeId}::uuid AND run_id = ${runId}::uuid
+       GROUP BY 1`;
+    return Object.fromEntries(rows.map((r) => [r.key, r.n]));
+  };
+  const [byRisk, byOutcome, byConfidence] = await Promise.all([groups("risk"), groups("outcome"), groups("confidence")]);
+  const n = (k: string) => Number(t?.[k] ?? 0);
+  return {
+    products: n("products"),
+    withForecast: n("with_forecast"),
+    needsAction: n("needs_action"),
+    noData: n("no_data"),
+    dead: n("dead"),
+    orderRecommended: n("order_recommended"),
+    horizons: {
+      "7": { products: n("h7_n"), total: Number(t?.h7_total ?? 0) },
+      "14": { products: n("h14_n"), total: Number(t?.h14_total ?? 0) },
+      "30": { products: n("h30_n"), total: Number(t?.h30_total ?? 0) },
+    },
+    byRisk,
+    byOutcome,
+    byConfidence,
+  };
+}
+
+/** Overview of the store's latest run: no product list. */
+export async function getForecastOverview(access: StoreAccess) {
   const db = getDb();
   const [store, run, active, stale] = await Promise.all([
     db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { isSynthetic: true } }),
@@ -158,13 +243,6 @@ export async function getStoreForecast(access: StoreAccess) {
     activeRun(db, access.storeId),
     isStale(db, access.storeId),
   ]);
-  const rows = run
-    ? await db.forecastResult.findMany({
-        where: { storeId: access.storeId, runId: run.id },
-        include: { product: { select: { name: true, sku: true, baseUnit: true } } },
-        orderBy: { product: { name: "asc" } },
-      })
-    : [];
   return {
     store: { isSynthetic: store.isSynthetic },
     run: run
@@ -181,8 +259,79 @@ export async function getStoreForecast(access: StoreAccess) {
       : null,
     activeRun: active ? { id: active.id, status: active.status, queuedAt: active.queuedAt.toISOString() } : null,
     stale,
-    items: rows.map((r) => toListItem(toItem(r))),
+    aggregates: run ? await runAggregates(access.storeId, run.id) : null,
   };
+}
+
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * One page of the latest run's results. Filtering, search and sorting run in the database; only the page is read.
+ * Ties are broken by days of supply, then product name and id, so paging is stable.
+ */
+export async function listForecastItems(access: StoreAccess, q: ForecastListQuery = {}) {
+  const db = getDb();
+  const run = await latestDoneRun(db, access.storeId);
+  const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 100);
+  const page = Math.max(q.page ?? 1, 1);
+  const empty = { items: [] as ReturnType<typeof toListItem>[], page: { page, pageSize, total: 0, totalPages: 1 } };
+  if (!run) return empty;
+
+  const conds: Prisma.Sql[] = [Prisma.sql`fr.store_id = ${access.storeId}::uuid`, Prisma.sql`fr.run_id = ${run.id}::uuid`];
+  if (q.q?.trim()) {
+    const like = `%${escapeLike(q.q.trim())}%`;
+    conds.push(Prisma.sql`(p.name ILIKE ${like} OR p.sku ILIKE ${like})`);
+  }
+  if (q.risk?.length) conds.push(Prisma.sql`fr.risk::text IN (${Prisma.join(q.risk)})`);
+  if (q.excludeRisk?.length) conds.push(Prisma.sql`fr.risk::text NOT IN (${Prisma.join(q.excludeRisk)})`);
+  if (q.outcome?.length) conds.push(Prisma.sql`fr.outcome::text IN (${Prisma.join(q.outcome)})`);
+  if (q.confidence?.length) conds.push(Prisma.sql`fr.confidence::text IN (${Prisma.join(q.confidence)})`);
+  if (q.orderRecommended !== undefined) conds.push(Prisma.sql`(fr.replenishment ->> 'orderRecommended') = ${String(q.orderRecommended)}`);
+  if (q.withDays) conds.push(Prisma.sql`fr.days_of_supply IS NOT NULL`);
+  const where = Prisma.join(conds, " AND ");
+
+  const sort = q.sort ?? "risk";
+  const dir = q.dir === "desc" ? Prisma.raw("DESC") : Prisma.raw("ASC");
+  // risk order follows RISK_PRIORITY (STOCKOUT first), not the enum's declaration order
+  const key: Record<(typeof SORT_KEYS)[number], Prisma.Sql> = {
+    risk: Prisma.sql`CASE fr.risk::text WHEN 'STOCKOUT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 WHEN 'DEAD_STOCK' THEN 3 WHEN 'OVERSTOCK' THEN 4 WHEN 'NO_DATA' THEN 5 ELSE 6 END`,
+    name: Prisma.sql`p.name`,
+    daysOfSupply: Prisma.sql`fr.days_of_supply`,
+    reorderQty: Prisma.sql`fr.reorder_qty`,
+    stockoutDate: Prisma.sql`fr.stockout_date`,
+  };
+
+  const [count, ids] = await Promise.all([
+    db.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM forecast_results fr JOIN products p ON p.id = fr.product_id AND p.store_id = fr.store_id
+       WHERE ${where}`,
+    db.$queryRaw<{ id: string }[]>`
+      SELECT fr.id FROM forecast_results fr JOIN products p ON p.id = fr.product_id AND p.store_id = fr.store_id
+       WHERE ${where}
+       ORDER BY ${key[sort]} ${dir} NULLS LAST, fr.days_of_supply ASC NULLS LAST, p.name ASC, fr.product_id ASC
+       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+  ]);
+  const total = count[0]?.n ?? 0;
+  const rows = ids.length
+    ? await db.forecastResult.findMany({
+        where: { id: { in: ids.map((r) => r.id) } },
+        include: { product: { select: { name: true, sku: true, baseUnit: true } } },
+      })
+    : [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return {
+    items: ids.flatMap((x) => {
+      const r = byId.get(x.id);
+      return r ? [toListItem(toItem(r))] : [];
+    }),
+    page: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+  };
+}
+
+/** Overview plus one page of items, for API clients. */
+export async function getStoreForecast(access: StoreAccess, q: ForecastListQuery = {}) {
+  const [overview, list] = await Promise.all([getForecastOverview(access), listForecastItems(access, q)]);
+  return { ...overview, ...list };
 }
 
 export async function getProductForecast(access: StoreAccess, productId: string) {
