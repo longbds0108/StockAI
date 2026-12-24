@@ -16,6 +16,7 @@ function describe(e: unknown): string {
   const msg = String((e as { message?: string })?.message ?? "");
   if (name === "NotAllowedError" || /not allowed|cancel/i.test(msg)) return "Bạn đã hủy hoặc hết thời gian xác nhận passkey. Hãy thử lại.";
   if (name === "InvalidStateError") return "Thiết bị này đã có passkey cho ví. Hãy bấm \"Dùng passkey ví đã có\".";
+  if (/entity config/i.test(msg)) return "Circle chưa có cấu hình passkey cho tài khoản này. Vào Circle Console → Wallets → Modular Wallets → Configurator, đặt Passkey domain rồi lưu.";
   if (name === "SecurityError" || /rp ?id|domain|origin/i.test(msg)) return "Tên miền chưa được Circle cho phép dùng passkey. Kiểm tra mục Passkey domain trong Circle Console.";
   if (/401|403|unauthori[sz]ed|client key/i.test(msg)) return "Circle từ chối Client Key. Kiểm tra CIRCLE_CLIENT_KEY và tên miền của key.";
   return "Không tạo được ví lúc này. Hãy thử lại sau.";
@@ -76,6 +77,7 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
       toast("Đã tạo ví Arc Testnet");
       router.refresh();
     } catch (e) {
+      console.error("[owner-wallet]", e);
       setError((e as Error)?.cause === "api" ? (e as Error).message : describe(e));
     } finally {
       setStep("idle");
