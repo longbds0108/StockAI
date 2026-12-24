@@ -36,6 +36,12 @@ export const ERROR_TEXT: Record<string, string> = {
   FEATURE_DISABLED: "Tính năng này chưa được bật trên máy chủ.",
   RATE_LIMITED: "Bạn thao tác quá nhanh, vui lòng thử lại sau.",
   NETWORK: "Không kết nối được máy chủ. Kiểm tra mạng và thử lại.",
+  INSUFFICIENT_STOCK: "Không đủ tồn kho cho thao tác này. Hãy kiểm kê lại nếu số tồn chưa đúng.",
+  OPENING_EXISTS: "Sản phẩm đã có số tồn. Dùng “Kiểm kê” để sửa số tồn hiện tại.",
+  ALREADY_CORRECTED: "Biến động này đã được điều chỉnh trước đó.",
+  IMPORT_DUPLICATE: "File này đã được nhập trước đó. StockAI không nhập lại để tránh trùng dữ liệu.",
+  IMPORT_INVALID: "File có dòng lỗi. Sửa các dòng được đánh dấu rồi tải lại.",
+  FILE_TOO_LARGE: "File quá lớn. Hãy chia nhỏ file rồi nhập từng phần.",
   ARC_ONLY: "Ví chỉ dùng cho cửa hàng demo Arc Testnet.",
   PASSKEY_INVALID: "Không xác minh được passkey. Hãy thử lại và dùng đúng passkey của ví.",
   WALLET_ADDRESS_MISMATCH: "Địa chỉ ví Circle trả về không khớp với passkey. Ví chưa được lưu.",
@@ -55,7 +61,31 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "member.update": "Sửa thành viên",
   "product.create": "Thêm sản phẩm",
   "product.update": "Sửa sản phẩm",
+  "inventory.move": "Ghi biến động tồn kho",
+  "inventory.count": "Kiểm kê",
+  "inventory.correct": "Điều chỉnh biến động tồn kho",
+  "import.apply": "Nhập dữ liệu từ file CSV",
 };
+
+export const MOVEMENT_LABEL: Record<string, string> = {
+  OPENING: "Tồn đầu",
+  RECEIPT: "Nhập hàng",
+  SALE: "Bán hàng",
+  SHRINKAGE: "Hao hụt",
+  CUSTOMER_RETURN: "Khách trả",
+  SUPPLIER_RETURN: "Trả nhà cung cấp",
+  COUNT_ADJUSTMENT: "Kiểm kê",
+  CORRECTION: "Điều chỉnh",
+};
+
+export const STOCK_STATUS_LABEL = {
+  UNKNOWN: "Chưa có số tồn",
+  OUT: "Hết hàng",
+  LOW: "Sắp hết",
+  OK: "Còn hàng",
+} as const;
+
+export const formatQty = (n: number) => n.toLocaleString("vi-VN");
 
 export function formatDateTime(iso: string) {
   return new Intl.DateTimeFormat("vi-VN", {

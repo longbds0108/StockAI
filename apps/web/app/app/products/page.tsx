@@ -12,7 +12,7 @@ import { formatVndString } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Sản phẩm · StockAI" };
 
-type Search = { q?: string; status?: string; view?: string; new?: string };
+type Search = { q?: string; status?: string; view?: string; new?: string; barcode?: string };
 const STATUS = [
   { key: "all", label: "Tất cả" },
   { key: "active", label: "Đang bán" },
@@ -48,7 +48,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Sản phẩm"
         subtitle={total ? `${total} sản phẩm · ${activeCount} đang bán` : "Danh mục sản phẩm và quy cách đóng gói."}
-        action={canCreate ? <AddProductPanel storeId={store.id} defaultOpen={sp.new === "1"} /> : undefined}
+        action={canCreate ? <AddProductPanel storeId={store.id} defaultOpen={sp.new === "1"} defaultBarcode={sp.barcode?.trim().slice(0, 64) || undefined} /> : undefined}
       />
 
       {total === 0 ? (

@@ -17,6 +17,8 @@ export const PERMISSIONS = [
   "inventory.read",
   "inventory.count",
   "inventory.move",
+  /** reverse a recorded movement (compensating entry); not for staff */
+  "inventory.correct",
   "import.run",
   "document.upload",
   "extraction.confirm",
@@ -70,6 +72,7 @@ const MANAGER: Permission[] = [
   ...STAFF,
   "members.read",
   "product.update",
+  "inventory.correct",
   "extraction.confirm",
   "forecast.run",
   "supplier.manage",

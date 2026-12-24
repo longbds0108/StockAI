@@ -62,6 +62,9 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
   );
 }
 
+/** Named sub-pages; any other path below a nav item is a record detail page. */
+const SUB_PAGE: Record<string, string> = { "/app/inventory/import": "Nhập từ CSV" };
+
 function Breadcrumb({ path }: { path: string }) {
   const item = ALL_NAV.find((i) => isActive(path, i.href));
   if (!item) return <div className="hidden lg:block" />;
@@ -74,7 +77,7 @@ function Breadcrumb({ path }: { path: string }) {
         <>
           <Link href={item.href} className="text-muted hover:text-ink">{item.label}</Link>
           <ChevronRight size={14} className="text-line" />
-          <span className="font-[560] text-ink">Chi tiết</span>
+          <span className="font-[560] text-ink">{SUB_PAGE[path] ?? "Chi tiết"}</span>
         </>
       ) : (
         <span className="font-[560] text-ink" aria-current="page">{item.label}</span>

@@ -29,9 +29,9 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Cửa hàng",
     items: [
       { href: "/app/dashboard", label: "Tổng quan", icon: LayoutDashboard, ready: true },
-      { href: "/app/inventory", label: "Kho hàng", icon: Package, ready: false },
+      { href: "/app/inventory", label: "Kho hàng", icon: Package, ready: true },
       { href: "/app/products", label: "Sản phẩm", icon: Boxes, ready: true },
-      { href: "/app/sales", label: "Bán hàng", icon: ReceiptText, ready: false },
+      { href: "/app/sales", label: "Bán hàng", icon: ReceiptText, ready: true },
     ],
   },
   {

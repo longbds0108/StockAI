@@ -41,6 +41,13 @@ export default async function DashboardPage() {
     db.membership.count({ where: { storeId: access.storeId, active: true } }),
     db.product.count({ where: { storeId: access.storeId, active: true, estimatedDailySales: { not: null } } }),
   ]);
+  const [stock] = await db.$queryRaw<{ counted: number; low: number; unknown: number }[]>`
+    SELECT COUNT(b.product_id)::int AS counted,
+           COUNT(*) FILTER (WHERE b.on_hand <= p.safety_stock)::int AS low,
+           COUNT(*) FILTER (WHERE b.product_id IS NULL)::int AS unknown
+      FROM products p LEFT JOIN inventory_balances b ON b.product_id = p.id AND b.store_id = p.store_id
+     WHERE p.store_id = ${access.storeId}::uuid AND p.active`;
+  const counted = stock?.counted ?? 0;
   const canCreate = hasPermission(access, "product.create");
   const arcOwner = store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.manage");
   const ownerWallet = arcOwner ? await getOwnerWallet(access) : null;
@@ -57,7 +64,12 @@ export default async function DashboardPage() {
     ...(arcOwner
       ? [{ done: Boolean(ownerWallet), label: "Tạo ví Arc Testnet (Circle)", note: ownerWallet ? "Đã có ví chủ cửa hàng" : "Dùng passkey, không gửi giao dịch", href: "/app/treasury" }]
       : []),
-    { done: false, label: "Nhập số tồn đầu và kiểm kê nhanh", note: "Có ở giai đoạn M1", soon: true },
+    {
+      done: active > 0 && counted === active,
+      label: "Nhập số tồn đầu và kiểm kê nhanh",
+      note: active ? `${counted} / ${active} sản phẩm đã có số tồn` : "Cần có sản phẩm trước",
+      href: active ? "/app/inventory?filter=unknown" : undefined,
+    },
     { done: false, label: "Thêm nhà cung cấp và báo giá", note: "Có ở giai đoạn M3", soon: true },
   ];
   const doneCount = steps.filter((s) => s.done).length;
@@ -73,14 +85,18 @@ export default async function DashboardPage() {
       <section aria-label="Thao tác nhanh" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QuickAction icon={PackagePlus} label="Thêm sản phẩm" href={canCreate ? "/app/products?new=1" : undefined} />
         <QuickAction icon={ScanLine} label="Quét hóa đơn" soon="M1" />
-        <QuickAction icon={ClipboardCheck} label="Kiểm kê" soon="M1" />
+        <QuickAction icon={ClipboardCheck} label="Kiểm kê" href="/app/inventory?filter=stale" />
         <QuickAction icon={ClipboardList} label="Tạo đơn nhập" soon="M3" />
       </section>
 
       <section aria-label="Chỉ số chính" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricCard icon={Wallet} label="Giá trị tồn kho" value="—" muted note="Cần số tồn kho (M1)" />
+            <MetricCard icon={Wallet} label="Giá trị tồn kho" value="—" muted note="Cần giá nhập từ đơn nhập hàng (M3)" />
             <MetricCard icon={Boxes} label="Sản phẩm đang bán" value={String(active)} note={inactive ? `${inactive} sản phẩm ngừng bán` : `${members} thành viên trong cửa hàng`} />
-            <MetricCard icon={PackageMinus} label="Sắp hết hàng" value="—" muted note="Cần số tồn kho (M1)" />
+            {counted > 0 ? (
+              <MetricCard icon={PackageMinus} label="Sắp hết hàng" value={String(stock?.low ?? 0)} note={stock?.unknown ? `${stock.unknown} sản phẩm chưa có số tồn` : "tồn ≤ mức tồn an toàn"} />
+            ) : (
+              <MetricCard icon={PackageMinus} label="Sắp hết hàng" value="—" muted note="Chưa có số tồn: hãy kiểm kê" />
+            )}
             <MetricCard icon={ClipboardList} label="Đơn nhập chờ xử lý" value="—" muted note="Có ở giai đoạn M3" />
           </section>
 
@@ -89,7 +105,7 @@ export default async function DashboardPage() {
 
           <section aria-label="Biểu đồ" className="grid gap-5 md:grid-cols-2">
             <ChartPlaceholder icon={TrendingUp} title="Xu hướng bán hàng" need="Cần dữ liệu bán hàng (nhập CSV hoặc ghi tay, M1)." />
-            <ChartPlaceholder icon={PieChart} title="Phân bổ tồn kho" need="Cần số tồn kho từ kiểm kê (M1)." />
+            <ChartPlaceholder icon={PieChart} title="Phân bổ tồn kho" need="Biểu đồ phân bổ tồn kho có ở giai đoạn M2." />
             <ChartPlaceholder icon={LineChart} title="Dự báo nhu cầu" need="Cần số tồn kho; dự báo có ở giai đoạn M2." />
             <ChartPlaceholder icon={BarChart3} title="Chi phí nhập hàng" need="Cần đơn nhập hàng (M3)." />
           </section>

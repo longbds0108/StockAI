@@ -9,7 +9,10 @@ export type Db = PrismaClient;
 
 export function createPrismaClient(connectionString: string): PrismaClient {
   if (!connectionString) throw new Error("DATABASE_URL is not set");
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  // Pin the session to UTC. The pg adapter sends and reads timestamptz values without an offset,
+  // so on a server whose TimeZone is not UTC (e.g. Asia/Ho_Chi_Minh locally) app-written times were
+  // stored 7 h early and DB-side now() values read back 7 h late.
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString, options: "-c TimeZone=UTC" }) });
 }
 
 /**

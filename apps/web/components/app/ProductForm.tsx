@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import type { ProductDto } from "@/lib/server/services/products";
 import { BarcodeScanButton } from "./BarcodeScanButton";
 
-type Props = { storeId: string; product?: ProductDto; canEdit: boolean; onDone?: () => void; stickyActions?: boolean };
+type Props = { storeId: string; product?: ProductDto; canEdit: boolean; onDone?: () => void; stickyActions?: boolean; initialBarcode?: string };
 
 const num = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").trim();
@@ -20,7 +20,7 @@ const str = (v: FormDataEntryValue | null) => {
   return s === "" ? null : s;
 };
 
-export function ProductForm({ storeId, product, canEdit, onDone, stickyActions }: Props) {
+export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, initialBarcode }: Props) {
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -92,7 +92,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions }
               name="barcode"
               label="Mã vạch (không bắt buộc)"
               inputMode="numeric"
-              def={product?.barcode}
+              def={product?.barcode ?? initialBarcode}
               addon={canEdit ? <BarcodeScanButton targetId="p-barcode" /> : undefined}
             />
           </div>

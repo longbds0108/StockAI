@@ -102,3 +102,58 @@ export const updateProductSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nothing to update")
   .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] });
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
+/* ---------------- Inventory (M1) ---------------- */
+
+/** Kept in sync with @stockai/domain MANUAL_MOVEMENT_TYPES (checked by a test). */
+export const MANUAL_MOVEMENT_TYPES = ["OPENING", "RECEIPT", "SALE", "SHRINKAGE", "CUSTOMER_RETURN", "SUPPLIER_RETURN"] as const;
+const MAX_QTY = 1_000_000;
+/** Allowed clock skew for "happened at" timestamps sent by a device. */
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+const happenedAt = z
+  .string()
+  .datetime({ offset: true })
+  .refine((v) => new Date(v).getTime() <= Date.now() + FUTURE_SKEW_MS, "Cannot be in the future");
+
+export const recordMovementSchema = z
+  .object({
+    productId: z.uuid(),
+    type: z.enum(MANUAL_MOVEMENT_TYPES),
+    qty: z.number().int().positive().max(MAX_QTY),
+    reason: z.string().trim().max(500).optional(),
+    happenedAt: happenedAt.optional(),
+  })
+  .refine((v) => v.type !== "SHRINKAGE" || (v.reason?.length ?? 0) > 0, { message: "Reason required for shrinkage", path: ["reason"] });
+export type RecordMovementInput = z.infer<typeof recordMovementSchema>;
+
+export const recordCountSchema = z.object({
+  productId: z.uuid(),
+  countedQty: z.number().int().min(0).max(MAX_QTY),
+  /** the balance version the counter saw; 0 when the product had no stock record yet */
+  expectedVersion: z.number().int().min(0),
+  countedAt: happenedAt.optional(),
+});
+export type RecordCountInput = z.infer<typeof recordCountSchema>;
+
+export const correctMovementSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+export type CorrectMovementInput = z.infer<typeof correctMovementSchema>;
+
+/* ---------------- CSV import (M1.3) ---------------- */
+
+export const IMPORT_KINDS = ["PRODUCTS", "SALES"] as const;
+export type ImportKindValue = (typeof IMPORT_KINDS)[number];
+
+/** The file travels as UTF-8 text; size and row limits are checked on the server. */
+export const importFileSchema = z.object({
+  kind: z.enum(IMPORT_KINDS),
+  fileName: z.string().trim().min(1).max(200),
+  content: z.string().min(1),
+});
+export type ImportFileInput = z.infer<typeof importFileSchema>;
+
+/** Template headers from spec §4 (order matters for the downloadable template). */
+export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price_vnd"] as const;
+export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "source", "stockout_flag"] as const;

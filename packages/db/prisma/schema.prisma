@@ -11,7 +11,9 @@ datasource db {
   provider = "postgresql"
 }
 
-/* ---------------- Identity (Auth.js models) ---------------- */
+/**
+ * ---------------- Identity (Auth.js models) ----------------
+ */
 
 model User {
   id            String    @id @default(uuid()) @db.Uuid
@@ -27,7 +29,7 @@ model User {
   authenticators Authenticator[]
   memberships    Membership[]
   walletRefs     ChainWalletRef[]
-  ownedStores Store[]      @relation("StoreOwner")
+  ownedStores    Store[]          @relation("StoreOwner")
 
   @@map("users")
 }
@@ -93,7 +95,9 @@ model VerificationToken {
   @@map("verification_tokens")
 }
 
-/* ---------------- Tenancy ---------------- */
+/**
+ * ---------------- Tenancy ----------------
+ */
 
 enum StoreMode {
   WEB2_VND
@@ -129,11 +133,16 @@ model Store {
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner       User         @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  memberships Membership[]
-  products    Product[]
-  auditEvents AuditEvent[]
-  walletRefs  ChainWalletRef[]
+  owner              User                @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  memberships        Membership[]
+  products           Product[]
+  auditEvents        AuditEvent[]
+  walletRefs         ChainWalletRef[]
+  inventoryBalances  InventoryBalance[]
+  inventoryMovements InventoryMovement[]
+  inventoryCounts    InventoryCount[]
+  importBatches      ImportBatch[]
+  dailySales         DailySale[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -156,7 +165,9 @@ model Membership {
   @@map("memberships")
 }
 
-/* ---------------- Catalog ---------------- */
+/**
+ * ---------------- Catalog ----------------
+ */
 
 model Product {
   id                  String   @id @default(uuid()) @db.Uuid
@@ -179,7 +190,11 @@ model Product {
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  balance   InventoryBalance?
+  movements InventoryMovement[]
+  counts    InventoryCount[]
+  dailySales DailySale[]
 
   @@unique([storeId, sku])
   @@unique([storeId, barcode])
@@ -189,7 +204,166 @@ model Product {
   @@map("products")
 }
 
-/* ---------------- Audit & reliability ---------------- */
+/**
+ * ---------------- Inventory ledger (M1, spec §3.1) ----------------
+ */
+
+/// Sign is fixed per type (DB CHECK): OPENING/RECEIPT/CUSTOMER_RETURN add stock,
+/// SALE/SHRINKAGE/SUPPLIER_RETURN remove it, COUNT_ADJUSTMENT/CORRECTION may do either.
+enum MovementType {
+  OPENING
+  RECEIPT
+  SALE
+  SHRINKAGE
+  CUSTOMER_RETURN
+  SUPPLIER_RETURN
+  COUNT_ADJUSTMENT
+  CORRECTION
+}
+
+enum MovementSource {
+  MANUAL
+  COUNT
+  IMPORT
+  DOCUMENT
+}
+
+/// Cached on-hand per product. Always equals the sum of its movements (checked by reconcile).
+model InventoryBalance {
+  storeId       String    @map("store_id") @db.Uuid
+  productId     String    @map("product_id") @db.Uuid
+  onHand        Int       @map("on_hand")
+  version       Int       @default(1)
+  lastCountedAt DateTime? @map("last_counted_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Cascade)
+
+  @@id([productId, storeId])
+  @@index([storeId])
+  @@map("inventory_balances")
+}
+
+/// Append-only stock ledger. A database trigger rejects UPDATE and DELETE.
+model InventoryMovement {
+  id           String         @id @default(uuid()) @db.Uuid
+  storeId      String         @map("store_id") @db.Uuid
+  productId    String         @map("product_id") @db.Uuid
+  type         MovementType
+  delta        Int
+  balanceAfter Int            @map("balance_after")
+  happenedAt   DateTime       @map("happened_at") @db.Timestamptz(6)
+  sourceType   MovementSource @map("source_type")
+  sourceId     String         @map("source_id")
+  sourceLine   Int            @default(0) @map("source_line")
+  actorId      String?        @map("actor_id") @db.Uuid
+  reason       String?
+  /// for CORRECTION: the movement being compensated
+  correctsId   String?        @map("corrects_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([storeId, sourceType, sourceId, sourceLine])
+  @@index([storeId, productId, happenedAt(sort: Desc)])
+  @@map("inventory_movements")
+}
+
+enum CountStatus {
+  APPLIED
+  NO_CHANGE
+}
+
+model InventoryCount {
+  id              String      @id @default(uuid()) @db.Uuid
+  storeId         String      @map("store_id") @db.Uuid
+  productId       String      @map("product_id") @db.Uuid
+  countedQty      Int         @map("counted_qty")
+  expectedQty     Int         @map("expected_qty")
+  expectedVersion Int         @map("expected_version")
+  status          CountStatus
+  countedAt       DateTime    @map("counted_at") @db.Timestamptz(6)
+  actorId         String      @map("actor_id") @db.Uuid
+  movementId      String?     @unique @map("movement_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@index([storeId, productId, countedAt(sort: Desc)])
+  @@map("inventory_counts")
+}
+
+/**
+ * ---------------- Imports & sales history (M1.3, spec §4) ----------------
+ */
+
+enum ImportKind {
+  PRODUCTS
+  SALES
+}
+
+/// One applied CSV file. Append-only; the same file (by SHA-256) cannot be applied twice per kind.
+model ImportBatch {
+  id           String     @id @default(uuid()) @db.Uuid
+  storeId      String     @map("store_id") @db.Uuid
+  kind         ImportKind
+  fileName     String     @map("file_name")
+  fileSha256   String     @map("file_sha256")
+  rowCount     Int        @map("row_count")
+  createdCount Int        @map("created_count")
+  skippedCount Int        @map("skipped_count")
+  actorId      String     @map("actor_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  sales DailySale[]
+
+  @@unique([storeId, kind, fileSha256])
+  @@unique([id, storeId])
+  @@index([storeId, createdAt(sort: Desc)])
+  @@map("import_batches")
+}
+
+enum SalesSource {
+  POS
+  CSV
+  MANUAL
+  INFERRED
+}
+
+/// Daily sales history for forecasting (M2). Does not move stock: the ledger does.
+/// Append-only; a later correction is a new snapshot_version, never an overwrite.
+model DailySale {
+  id              String      @id @default(uuid()) @db.Uuid
+  storeId         String      @map("store_id") @db.Uuid
+  productId       String      @map("product_id") @db.Uuid
+  date            DateTime    @db.Date
+  qty             Int
+  source          SalesSource
+  stockoutFlag    Boolean     @default(false) @map("stockout_flag")
+  missingFlag     Boolean     @default(false) @map("missing_flag")
+  /// where the number came from, e.g. "csv:<file name>:line 12"
+  provenance      String
+  snapshotVersion Int         @default(1) @map("snapshot_version")
+  batchId         String?     @map("batch_id") @db.Uuid
+  actorId         String?     @map("actor_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product Product      @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  batch   ImportBatch? @relation(fields: [batchId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([storeId, productId, date, source, snapshotVersion])
+  @@index([storeId, date])
+  @@map("daily_sales")
+}
+
+/**
+ * ---------------- Audit & reliability ----------------
+ */
 
 enum ActorType {
   USER
