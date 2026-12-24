@@ -30,7 +30,7 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await signIn(page, email);
   await createStore(page, "Tạp hóa E2E");
 
-  await page.getByRole("link", { name: "Sản phẩm" }).first().click();
+  await page.getByRole("link", { name: "Sản phẩm", exact: true }).first().click();
   await expect(page.getByText("Chưa có sản phẩm")).toBeVisible();
   await page.getByRole("button", { name: "Thêm sản phẩm" }).click();
   const dialog = page.getByRole("dialog", { name: "Thêm sản phẩm" });
@@ -41,7 +41,8 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await dialog.getByLabel("Giá bán (₫, không bắt buộc)").fill("10.000");
   await dialog.getByRole("button", { name: "Thêm sản phẩm" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Coca-Cola lon 330ml")).toBeVisible();
+  const productLink = page.getByRole("link", { name: "Coca-Cola lon 330ml" });
+  await expect(productLink).toBeVisible();
 
   // Duplicate SKU shows a clear Vietnamese error and creates nothing.
   await page.getByRole("button", { name: "Thêm sản phẩm" }).click();
@@ -52,16 +53,17 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await expect(dialog.getByRole("alert")).toContainText("Mã SKU này đã được dùng");
   await dialog.getByRole("button", { name: "Đóng" }).click();
 
-  await page.getByText("Coca-Cola lon 330ml").click();
+  await productLink.click();
   await page.getByLabel("Tồn kho an toàn").fill("20");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByText("Phiên bản 2")).toBeVisible();
 
   // Owner sees the audit trail for these actions.
   await page.goto("/app/audit");
-  await expect(page.getByText("Sửa sản phẩm")).toBeVisible();
-  await expect(page.getByText("Thêm sản phẩm", { exact: true })).toBeVisible();
-  await expect(page.getByText("Tạo cửa hàng", { exact: true })).toBeVisible();
+  // desktop table and mobile list both exist in the DOM; check the one that is shown
+  await expect(page.getByText("Sửa sản phẩm", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Thêm sản phẩm", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("Tạo cửa hàng", { exact: true }).filter({ visible: true })).toBeVisible();
 });
 
 test("one tenant cannot reach another tenant's store", async ({ browser }) => {

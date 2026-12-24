@@ -4,7 +4,7 @@ import { HeroBackground } from "@/components/marketing/HeroBackground";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div lang="vi" className="relative min-h-dvh overflow-hidden">
+    <div lang="vi" className="app-ui relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-0 opacity-60">
         <HeroBackground />
       </div>

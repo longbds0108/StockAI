@@ -13,7 +13,7 @@ export default async function OnboardingPage() {
   const stores = await listMyStores(actor);
 
   return (
-    <div lang="vi" className="min-h-dvh bg-surface/60 px-5 py-10">
+    <div lang="vi" className="app-ui min-h-dvh bg-canvas px-5 py-10">
       <div className="mx-auto max-w-[520px]">
         <Logo />
         <div className="app-card mt-8 p-7 sm:p-8">

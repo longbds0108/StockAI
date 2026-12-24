@@ -1,29 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Plus } from "lucide-react";
+import { Drawer } from "@/components/ui/Drawer";
 import { ProductForm } from "./ProductForm";
 
-export function AddProductPanel({ storeId }: { storeId: string }) {
-  const [open, setOpen] = useState(false);
+export function AddProductPanel({ storeId, defaultOpen = false }: { storeId: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const router = useRouter();
+  const path = usePathname();
+  const params = useSearchParams();
+
+  function close() {
+    setOpen(false);
+    if (params.get("new")) {
+      const next = new URLSearchParams(params);
+      next.delete("new");
+      const q = next.toString();
+      router.replace(q ? `${path}?${q}` : path, { scroll: false });
+    }
+  }
+
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn btn-primary btn-sm">
+      <button onClick={() => setOpen(true)} className="btn btn-primary">
         <Plus size={16} /> Thêm sản phẩm
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center" role="dialog" aria-modal="true" aria-label="Thêm sản phẩm">
-          <div className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-[19px] font-[620]">Thêm sản phẩm</h2>
-              <button onClick={() => setOpen(false)} aria-label="Đóng" className="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-surface">
-                <X size={20} />
-              </button>
-            </div>
-            <ProductForm storeId={storeId} canEdit onDone={() => setOpen(false)} />
-          </div>
-        </div>
-      )}
+      <Drawer open={open} onClose={close} title="Thêm sản phẩm" description="Chỉ cần tên, mã SKU và đơn vị bán. Các ô khác có thể bổ sung sau.">
+        <ProductForm storeId={storeId} canEdit stickyActions onDone={close} />
+      </Drawer>
     </>
   );
 }
