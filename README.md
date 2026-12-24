@@ -16,18 +16,24 @@ Current status and actual test results: [`docs/evidence/`](docs/evidence/).
 | Auth | Auth.js v5 (email magic link, optional Google), database sessions |
 | DB | PostgreSQL 16 + Prisma 7 (driver adapter `@prisma/adapter-pg`) |
 | Validation | Zod 4 |
+| Invoice reading (M1) | Tesseract.js 7 + Vietnamese model (offline, free), unpdf for PDF text, sharp for image checks |
+| Background jobs | `apps/worker`: Postgres outbox (`outbox_jobs`, `FOR UPDATE SKIP LOCKED`) |
 | Tests | Vitest (unit + integration on a real Postgres), Playwright (E2E) |
 
 ```
 apps/web            Next.js app: landing page, /app workspace, /api/v1
+apps/worker         OCR worker: reads uploaded invoices into drafts (never touches stock)
 packages/shared     money units (VND, USDC-6, native-18), error codes, API schemas
-packages/domain     roles and permission matrix
+packages/domain     roles and permission matrix, CSV parsing, invoice text parsing, product matching
+packages/documents  file checks, private document storage, OCR providers, job runner
 packages/db         Prisma schema, migrations, synthetic seed
 ```
 
 ## Requirements
 
-Node 22+, pnpm 10.34.10 (`packageManager` field), PostgreSQL 16. Redis and MinIO come later (from M1).
+Node 22+, pnpm 10.34.10 (`packageManager` field), PostgreSQL 16. No OCR API key is needed: invoices are read
+on your machine by Tesseract. Documents are stored on the local disk (`.data/documents`, ignored by Git);
+an S3/MinIO adapter can replace it behind the same `DocumentStorage` interface.
 If you have Docker: `docker compose up -d` starts Postgres, Redis and MinIO on localhost.
 
 ## Setup
@@ -39,8 +45,14 @@ createdb stockai_dev && createdb stockai_test && createdb stockai_e2e
 pnpm install
 pnpm db:migrate
 pnpm db:seed                  # synthetic demo data (APP_ENV=local only)
-pnpm dev                      # http://localhost:3000
+pnpm dev                      # web on http://localhost:3000 + OCR worker
 ```
+
+`pnpm dev` runs the web app and the worker together. `pnpm dev:web` runs only the web app (uploaded
+invoices then stay "Đang chờ đọc" until a worker runs: `pnpm worker`).
+
+Optional variables (see `.env.example`): `STORAGE_LOCAL_DIR` (absolute folder for documents; the web app and
+the worker must use the same one), `WORKER_POLL_MS`, `WORKER_HEALTH_PORT`, `IMPORT_MAX_BYTES`, `IMPORT_MAX_ROWS`.
 
 `.env` must never be committed. It is ignored by Git.
 
@@ -85,14 +97,15 @@ Server `.env` (never commit, never paste in chat):
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` / `pnpm build` / `pnpm start` | Run or build the web app |
+| `pnpm dev` / `pnpm build` / `pnpm start` | Run (web + worker) or build the web app |
+| `pnpm worker` | Run only the OCR worker (`pnpm --filter @stockai/worker once` drains the queue and exits) |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
 | `pnpm db:seed` | Upsert synthetic demo data (idempotent) |
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript in every package |
 | `pnpm test` | Unit + integration tests. Resets the database in `TEST_DATABASE_URL` (name must contain `test`) |
-| `pnpm test:e2e` | Playwright on a dev server at port 3100, using `E2E_DATABASE_URL` (name must contain `e2e`) |
+| `pnpm test:e2e` | Playwright on a dev server at port 3100 plus a real worker (health on 3101), using `E2E_DATABASE_URL` (name must contain `e2e`) |
 
 ## API conventions (`/api/v1`)
 
@@ -107,4 +120,8 @@ Server `.env` (never commit, never paste in chat):
 - Chain ID 5042002 is hard-coded and validated. There is no mainnet setting.
 - Private keys, the Circle entity secret, invoices and credentials never go into Git, logs or chat.
 - Audit events are append-only, enforced by database triggers.
+- Invoices are private: no public URL. The file is served only through
+  `/api/v1/stores/:storeId/documents/:id/file` to store members (`no-store`, `nosniff`, sandboxed CSP).
+- OCR output is untrusted text and only ever becomes a draft. Stock changes only when an owner or manager
+  confirms the draft; one invoice can be confirmed once (file hash + supplier/number checks).
 - CI runs gitleaks secret scanning on every push.

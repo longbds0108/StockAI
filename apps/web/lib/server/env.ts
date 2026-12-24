@@ -29,6 +29,8 @@ const schema = z
     NEXT_PUBLIC_ARC_EXPLORER: z.url().default("https://explorer.testnet.arc.io"),
     // CSV import limits (spec §4: configurable)
     IMPORT_MAX_BYTES: z.coerce.number().int().min(1024).max(10 * 1024 * 1024).default(1024 * 1024),
+    // private document storage (local driver); empty = <repo>/.data/documents
+    STORAGE_LOCAL_DIR: z.string().optional().default(""),
     IMPORT_MAX_ROWS: z.coerce.number().int().min(1).max(20_000).default(2000),
   })
   .superRefine((v, ctx) => {

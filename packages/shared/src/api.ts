@@ -157,3 +157,61 @@ export type ImportFileInput = z.infer<typeof importFileSchema>;
 /** Template headers from spec §4 (order matters for the downloadable template). */
 export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price_vnd"] as const;
 export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "source", "stockout_flag"] as const;
+
+/* ---------------- Documents / OCR review (M1.5) ---------------- */
+
+const moneyVnd = z.string().trim().regex(/^\d{1,15}$/, "Whole dong as digits");
+
+export const documentLineSchema = z.object({
+  /** index into the OCR lines this row came from; null for a row the person added */
+  sourceIndex: z.number().int().min(0).max(500).nullable(),
+  rawName: z.string().trim().min(1).max(200),
+  productId: z.uuid().nullable(),
+  qty: z.number().positive().max(1_000_000),
+  unit: z.string().trim().max(20).nullable(),
+  /** base units (product unit) per invoice unit, e.g. 24 lon per thùng */
+  unitsPerUnit: z.number().int().min(1).max(10_000),
+  unitCostMinor: moneyVnd.nullable(),
+  lineTotalMinor: moneyVnd.nullable(),
+  include: z.boolean(),
+});
+export type DocumentLineInput = z.infer<typeof documentLineSchema>;
+
+export const documentDraftSchema = z.object({
+  supplierName: z.string().trim().max(160).nullable(),
+  invoiceNumber: z.string().trim().max(40).nullable(),
+  documentDate: z.iso.date().nullable(),
+  totalMinor: moneyVnd.nullable(),
+  shippingFeeMinor: moneyVnd.nullable(),
+  lines: z.array(documentLineSchema).max(200),
+});
+export type DocumentDraftInput = z.infer<typeof documentDraftSchema>;
+
+/** Stock changes only through included lines that name a product and come to whole base units. */
+export const confirmDocumentSchema = documentDraftSchema.superRefine((v, ctx) => {
+  const included = v.lines.filter((l) => l.include);
+  if (included.length === 0) ctx.addIssue({ code: "custom", path: ["lines"], message: "Include at least one line" });
+  v.lines.forEach((l, i) => {
+    if (!l.include) return;
+    if (!l.productId) ctx.addIssue({ code: "custom", path: ["lines", i, "productId"], message: "Choose a product" });
+    const base = l.qty * l.unitsPerUnit;
+    if (!Number.isInteger(base)) ctx.addIssue({ code: "custom", path: ["lines", i, "qty"], message: "Quantity must come to whole units" });
+    if (base > 1_000_000) ctx.addIssue({ code: "custom", path: ["lines", i, "qty"], message: "Quantity too large" });
+  });
+});
+
+export const DOCUMENT_SOURCES = ["UPLOAD", "CAMERA"] as const;
+
+/* ---------------- Daily sales without POS (M1) ---------------- */
+
+export const dailySalesSchema = z.object({
+  date: z.iso.date(),
+  /** also record SALE movements so stock goes down (default on in the UI) */
+  deductStock: z.boolean(),
+  lines: z
+    .array(z.object({ productId: z.uuid(), qty: z.number().int().min(0).max(1_000_000) }))
+    .min(1)
+    .max(500)
+    .refine((ls) => new Set(ls.map((l) => l.productId)).size === ls.length, "Each product once"),
+});
+export type DailySalesInput = z.infer<typeof dailySalesSchema>;

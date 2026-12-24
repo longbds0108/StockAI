@@ -16,3 +16,6 @@ playwright-report/
 
 # Internal spec stays local
 StockAI_MVP_Technical_Specification.md
+
+# Private document storage (local driver)
+.data/

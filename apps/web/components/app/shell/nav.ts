@@ -39,7 +39,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/app/suppliers", label: "Nhà cung cấp", icon: Truck, ready: false },
       { href: "/app/orders", label: "Đơn nhập hàng", icon: ClipboardList, ready: false },
-      { href: "/app/documents", label: "Chứng từ", icon: FileText, ready: false },
+      { href: "/app/documents", label: "Chứng từ", icon: FileText, ready: true },
     ],
   },
   {

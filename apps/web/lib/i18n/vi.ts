@@ -41,7 +41,12 @@ export const ERROR_TEXT: Record<string, string> = {
   ALREADY_CORRECTED: "Biến động này đã được điều chỉnh trước đó.",
   IMPORT_DUPLICATE: "File này đã được nhập trước đó. StockAI không nhập lại để tránh trùng dữ liệu.",
   IMPORT_INVALID: "File có dòng lỗi. Sửa các dòng được đánh dấu rồi tải lại.",
-  FILE_TOO_LARGE: "File quá lớn. Hãy chia nhỏ file rồi nhập từng phần.",
+  FILE_TOO_LARGE: "File quá lớn (tối đa 10 MB). Hãy chụp lại hoặc chia nhỏ file.",
+  UNSUPPORTED_FILE: "Chỉ nhận ảnh JPG, PNG, WEBP hoặc file PDF.",
+  DOCUMENT_DUPLICATE: "File này đã được tải lên trước đó.",
+  DUPLICATE_INVOICE: "Hóa đơn cùng nhà cung cấp và số hóa đơn này đã được xác nhận trước đó.",
+  DOCUMENT_STATE: "Chứng từ không còn ở bước này. Tải lại trang để xem trạng thái mới.",
+  DAILY_SALE_EXISTS: "Số bán của ngày này đã được ghi. StockAI không ghi đè.",
   ARC_ONLY: "Ví chỉ dùng cho cửa hàng demo Arc Testnet.",
   PASSKEY_INVALID: "Không xác minh được passkey. Hãy thử lại và dùng đúng passkey của ví.",
   WALLET_ADDRESS_MISMATCH: "Địa chỉ ví Circle trả về không khớp với passkey. Ví chưa được lưu.",
@@ -65,6 +70,13 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "inventory.count": "Kiểm kê",
   "inventory.correct": "Điều chỉnh biến động tồn kho",
   "import.apply": "Nhập dữ liệu từ file CSV",
+  "document.upload": "Tải chứng từ lên",
+  "document.draft_save": "Lưu nháp chứng từ",
+  "document.confirm": "Xác nhận chứng từ, nhập kho",
+  "document.retry": "Đọc lại chứng từ",
+  "document.manual": "Nhập tay chứng từ",
+  "document.discard": "Bỏ chứng từ",
+  "sales.record": "Ghi số bán trong ngày",
 };
 
 export const MOVEMENT_LABEL: Record<string, string> = {
@@ -98,4 +110,43 @@ export function formatDateTime(iso: string) {
 export function formatVndString(v: string | null) {
   if (v == null) return "—";
   return `${v.replace(/\B(?=(\d{3})+(?!\d))/g, ".")} ₫`;
+}
+
+export const DOCUMENT_STATUS_LABEL: Record<string, string> = {
+  QUEUED: "Đang chờ đọc",
+  PROCESSING: "Đang đọc",
+  NEEDS_REVIEW: "Cần xem lại",
+  FAILED: "Không đọc được",
+  CONFIRMED: "Đã nhập kho",
+  DISCARDED: "Đã bỏ",
+};
+
+export const DOCUMENT_ERROR_LABEL: Record<string, string> = {
+  PDF_NO_TEXT: "PDF là bản scan, không có lớp chữ. Hãy chụp ảnh hóa đơn hoặc nhập tay.",
+  NO_TEXT: "Không tìm thấy chữ trong ảnh. Hãy chụp lại rõ hơn hoặc nhập tay.",
+  TIMEOUT: "Đọc chứng từ quá lâu. Thử lại sau.",
+  ENGINE_FAILED: "Bộ đọc chữ gặp lỗi. Thử lại sau.",
+  UNSUPPORTED: "Không đọc được loại file này. Hãy nhập tay.",
+};
+
+export const FILE_REJECT_LABEL: Record<string, string> = {
+  EMPTY: "File trống.",
+  TOO_LARGE: "File quá lớn (tối đa 10 MB).",
+  UNSUPPORTED_TYPE: "Chỉ nhận ảnh JPG, PNG, WEBP hoặc file PDF.",
+  HEIC_UNSUPPORTED: "Ảnh HEIC chưa được hỗ trợ. Trên iPhone, chọn Cài đặt → Camera → Định dạng → Tương thích nhất, hoặc chụp trực tiếp bằng nút Chụp hóa đơn.",
+  CORRUPT: "File bị hỏng hoặc không đúng định dạng.",
+  TOO_MANY_PAGES: "PDF có quá nhiều trang (tối đa 10).",
+  IMAGE_TOO_LARGE: "Ảnh có độ phân giải quá lớn.",
+  ENCRYPTED_PDF: "PDF có mật khẩu. Hãy gỡ mật khẩu hoặc chụp ảnh hóa đơn.",
+};
+
+export function confidenceTier(c: number): { label: string; tone: "success" | "warning" | "danger" } {
+  if (c >= 0.85) return { label: "Cao", tone: "success" };
+  if (c >= 0.6) return { label: "Trung bình", tone: "warning" };
+  return { label: "Thấp", tone: "danger" };
+}
+
+export function formatVnd(minor: string | number | bigint | null | undefined): string {
+  if (minor === null || minor === undefined || minor === "") return "—";
+  return `${new Intl.NumberFormat("vi-VN").format(BigInt(minor))} ₫`;
 }

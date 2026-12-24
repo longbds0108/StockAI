@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  FileSpreadsheet,
   LineChart,
   PackageMinus,
   PackagePlus,
@@ -35,11 +36,13 @@ export default async function DashboardPage() {
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const db = getDb();
-  const [active, inactive, members, withEstimate] = await Promise.all([
+  const [active, inactive, members, withEstimate, salesDays, documents] = await Promise.all([
     db.product.count({ where: { storeId: access.storeId, active: true } }),
     db.product.count({ where: { storeId: access.storeId, active: false } }),
     db.membership.count({ where: { storeId: access.storeId, active: true } }),
     db.product.count({ where: { storeId: access.storeId, active: true, estimatedDailySales: { not: null } } }),
+    db.dailySale.count({ where: { storeId: access.storeId } }),
+    db.document.count({ where: { storeId: access.storeId, status: "CONFIRMED" } }),
   ]);
   const [stock] = await db.$queryRaw<{ counted: number; low: number; unknown: number }[]>`
     SELECT COUNT(b.product_id)::int AS counted,
@@ -70,6 +73,18 @@ export default async function DashboardPage() {
       note: active ? `${counted} / ${active} sản phẩm đã có số tồn` : "Cần có sản phẩm trước",
       href: active ? "/app/inventory?filter=unknown" : undefined,
     },
+    {
+      done: salesDays > 0,
+      label: "Ghi số bán hằng ngày",
+      note: salesDays > 0 ? "Đã có lịch sử bán" : "Không cần POS: ghi tay cuối ngày hoặc nhập CSV",
+      href: active ? "/app/sales" : undefined,
+    },
+    {
+      done: documents > 0,
+      label: "Chụp hóa đơn khi nhận hàng",
+      note: documents > 0 ? `${documents} chứng từ đã nhập kho` : "StockAI đọc thành bản nháp, bạn xác nhận",
+      href: active ? "/app/documents" : undefined,
+    },
     { done: false, label: "Thêm nhà cung cấp và báo giá", note: "Có ở giai đoạn M3", soon: true },
   ];
   const doneCount = steps.filter((s) => s.done).length;
@@ -81,10 +96,22 @@ export default async function DashboardPage() {
         subtitle={<span className="capitalize-first">{TODAY()} · {CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL]}</span>}
       />
 
+      {active === 0 && canCreate && (
+        <section aria-label="Bắt đầu" className="app-card mb-5 p-5">
+          <h2 className="card-title">Bắt đầu với cửa hàng chưa có dữ liệu</h2>
+          <p className="mt-1 text-[13px] text-muted">Chọn một cách để có danh mục sản phẩm. Khoảng 20 sản phẩm bán chạy là đủ để StockAI bắt đầu gợi ý.</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <StartOption icon={PackagePlus} title="Thêm từng sản phẩm" text="Nhập tên, đơn vị và quét mã vạch. Phù hợp khi bắt đầu với ít sản phẩm." href="/app/products?new=1" />
+            <StartOption icon={FileSpreadsheet} title="Nhập danh mục từ CSV" text="Có sẵn danh sách trong Excel? Tải file mẫu, điền và nhập một lần, kèm tồn đầu." href="/app/inventory/import" />
+            <StartOption icon={ScanLine} title="Chụp hóa đơn nhập hàng" text="Sau khi có sản phẩm, chụp hóa đơn để cộng hàng vào kho sau khi bạn xác nhận." href="/app/documents" />
+          </div>
+        </section>
+      )}
+
       {/* Quick actions: big, thumb-friendly tiles on mobile */}
       <section aria-label="Thao tác nhanh" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <QuickAction icon={PackagePlus} label="Thêm sản phẩm" href={canCreate ? "/app/products?new=1" : undefined} />
-        <QuickAction icon={ScanLine} label="Quét hóa đơn" soon="M1" />
+        <QuickAction icon={ScanLine} label="Quét hóa đơn" href={hasPermission(access, "document.upload") ? "/app/documents" : undefined} />
         <QuickAction icon={ClipboardCheck} label="Kiểm kê" href="/app/inventory?filter=stale" />
         <QuickAction icon={ClipboardList} label="Tạo đơn nhập" soon="M3" />
       </section>
@@ -184,6 +211,20 @@ export default async function DashboardPage() {
         </aside>
       </div>
     </>
+  );
+}
+
+function StartOption({ icon: Icon, title, text, href }: { icon: LucideIcon; title: string; text: string; href: string }) {
+  return (
+    <Link href={href} className="flex gap-3 rounded-xl p-4 ring-1 ring-line-soft transition-colors hover:bg-canvas hover:ring-line">
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-light text-primary">
+        <Icon size={18} strokeWidth={1.8} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13.5px] font-[600] text-ink">{title}</span>
+        <span className="mt-0.5 block text-[12.5px] text-muted">{text}</span>
+      </span>
+    </Link>
   );
 }
 

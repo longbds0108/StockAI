@@ -8,11 +8,14 @@ config({ path: path.resolve(process.cwd(), "../../.env"), quiet: true });
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ["@stockai/shared", "@stockai/domain", "@stockai/db"],
+  transpilePackages: ["@stockai/shared", "@stockai/domain", "@stockai/db", "@stockai/documents"],
+  // native/wasm/worker-based libraries stay plain Node requires
+  serverExternalPackages: ["sharp", "unpdf", "tesseract.js"],
   async headers() {
     return [
       {
-        source: "/:path*",
+        // every path except the private document file route, which sets its own framing rules
+        source: "/:path((?!api/v1/stores/[^/]+/documents/[^/]+/file$).*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

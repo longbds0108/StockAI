@@ -104,6 +104,11 @@ export function apiRoute<P extends Record<string, string> = Record<string, never
      * CSRF and session checks still apply.
      */
     storeResponse?: boolean;
+    /**
+     * The handler reads the body itself (multipart upload). Never replayed from storage; the
+     * handler must be idempotent on its own (uploads dedupe by file hash). CSRF/session still apply.
+     */
+    rawBody?: boolean;
   } = {},
 ) {
   return async (req: Request, segment: { params: Promise<P> }): Promise<Response> => {
@@ -132,6 +137,11 @@ export function apiRoute<P extends Record<string, string> = Record<string, never
       };
 
       if (!isWrite) {
+        const r = await run(undefined);
+        return json(r.status, r.body, requestId);
+      }
+
+      if (opts.rawBody) {
         const r = await run(undefined);
         return json(r.status, r.body, requestId);
       }
@@ -168,4 +178,42 @@ export function requireIfMatchVersion(req: Request): number {
     throw new AppError("BAD_REQUEST", "If-Match header with the current version is required");
   }
   return v;
+}
+
+/**
+ * Streams a private file (e.g. an invoice) after the handler's permission check. Errors use the
+ * JSON envelope. Never cached by shared caches; can be framed only by this app (PDF preview).
+ */
+export function fileRoute<P extends Record<string, string>>(
+  handler: (ctx: { actor: Actor; params: P; requestId: string }) => Promise<{ body: Uint8Array; contentType: string; fileName: string }>,
+) {
+  return async (req: Request, segment: { params: Promise<P> }): Promise<Response> => {
+    const incoming = req.headers.get("x-request-id");
+    const requestId = incoming && REQUEST_ID_RE.test(incoming) ? incoming : randomUUID();
+    try {
+      const actor = await getActor();
+      if (!actor) throw new AppError("UNAUTHENTICATED", "Sign in required");
+      const f = await handler({ actor, params: await segment.params, requestId });
+      const ascii = f.fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+      const isPdf = f.contentType === "application/pdf";
+      return new Response(new Uint8Array(f.body), {
+        status: 200,
+        headers: {
+          "content-type": f.contentType,
+          "content-length": String(f.body.byteLength),
+          "content-disposition": `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "SAMEORIGIN",
+          "referrer-policy": "no-referrer",
+          // Chrome's PDF viewer does not run in a sandboxed frame; images get the stricter policy
+          "content-security-policy": isPdf ? "default-src 'none'; frame-ancestors 'self'" : "default-src 'none'; img-src 'self'; frame-ancestors 'self'; sandbox",
+          "x-request-id": requestId,
+        },
+      });
+    } catch (err) {
+      const f = failure(err, requestId);
+      return json(f.status, f.body, requestId);
+    }
+  };
 }

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { CalendarDays, FileSpreadsheet, PackageMinus, ReceiptText, Search, SearchX, TriangleAlert } from "lucide-react";
+import { DailySalesEntry } from "@/components/app/sales/DailySalesEntry";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { storeToday } from "@/lib/server/services/sales";
 import { formatQty } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Bán hàng · StockAI" };
@@ -50,18 +52,34 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   ]);
   const m30 = last30[0] ?? { qty: 0, days: 0, stockout: 0 };
   const canImport = hasPermission(access, "import.run");
-  const importLink = canImport ? (
-    <Link href="/app/inventory/import?kind=SALES" className="btn btn-primary btn-sm">
-      <FileSpreadsheet size={16} /> Nhập số bán từ CSV
-    </Link>
-  ) : undefined;
+  const canRecord = hasPermission(access, "inventory.move");
+  const entryProducts = canRecord
+    ? (
+        await db.product.findMany({
+          where: { storeId: access.storeId, active: true },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, sku: true, baseUnit: true, balance: { select: { onHand: true } } },
+        })
+      ).map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: p.baseUnit, onHand: p.balance?.onHand ?? null }))
+    : [];
+  const actions =
+    canImport || canRecord ? (
+      <div className="flex flex-wrap gap-2">
+        {canRecord && entryProducts.length > 0 && <DailySalesEntry storeId={store.id} products={entryProducts} today={storeToday(store.timezone)} />}
+        {canImport && (
+          <Link href="/app/inventory/import?kind=SALES" className="btn btn-primary btn-sm">
+            <FileSpreadsheet size={16} /> Nhập số bán từ CSV
+          </Link>
+        )}
+      </div>
+    ) : undefined;
 
   return (
     <>
-      <PageHeader title="Bán hàng" subtitle="Lịch sử số bán theo ngày, dùng cho dự báo. Tách riêng với số trừ kho trong sổ kho." action={importLink} />
+      <PageHeader title="Bán hàng" subtitle="Lịch sử số bán theo ngày, dùng cho dự báo. Tách riêng với số trừ kho trong sổ kho." action={history === 0 ? undefined : actions} />
 
       <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tóm tắt bán hàng">
-        <MetricCard icon={ReceiptText} label="Số bán 7 ngày" value={history ? formatQty(last7._sum.qty ?? 0) : "—"} muted={!history} note="từ lịch sử đã nhập" />
+        <MetricCard icon={ReceiptText} label="Số bán 7 ngày" value={history ? formatQty(last7._sum.qty ?? 0) : "—"} muted={!history} note="từ file CSV và số ghi tay" />
         <MetricCard icon={CalendarDays} label="Ngày có số bán (30 ngày)" value={history ? `${m30.days}/30` : "—"} muted={!history} note={history ? `${formatQty(m30.qty)} đơn vị trong 30 ngày` : "Chưa có lịch sử"} />
         <MetricCard icon={TriangleAlert} label="Ngày hết hàng (30 ngày)" value={history ? formatQty(m30.stockout) : "—"} muted={!history} note="đánh dấu stockout trong file" />
         <MetricCard icon={PackageMinus} label="Bán ghi trong kho 7 ngày" value={formatQty(Math.abs(ledger7._sum.delta ?? 0))} note="dòng “Bán hàng” trong sổ kho" />
@@ -69,8 +87,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
       <div className="app-card overflow-hidden">
         {history === 0 ? (
-          <EmptyState icon={ReceiptText} title="Chưa có lịch sử bán" action={importLink}>
-            Nhập file CSV gồm sku, ngày và số lượng bán. Không có máy POS vẫn dùng được: StockAI cũng ước lượng từ các lần kiểm kê (giai đoạn M2).
+          <EmptyState icon={ReceiptText} title="Chưa có lịch sử bán" action={actions}>
+            Không có máy POS vẫn dùng được: cuối ngày bấm “Ghi số bán” và nhập số đã bán, hoặc nhập file CSV gồm sku, ngày và số lượng.
           </EmptyState>
         ) : (
           <>

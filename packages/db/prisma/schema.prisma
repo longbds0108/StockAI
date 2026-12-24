@@ -143,6 +143,8 @@ model Store {
   inventoryCounts    InventoryCount[]
   importBatches      ImportBatch[]
   dailySales         DailySale[]
+  documents          Document[]
+  extractionDrafts   ExtractionDraft[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -260,6 +262,8 @@ model InventoryMovement {
   actorId      String?        @map("actor_id") @db.Uuid
   reason       String?
   /// for CORRECTION: the movement being compensated
+  // FK to inventory_movements(id) is added by migration 20261224081030 and not modelled here on purpose:
+  // `prisma migrate diff` reports it as drift. Do not drop it; keep the migration as the source of truth.
   correctsId   String?        @map("corrects_id") @db.Uuid
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -286,6 +290,7 @@ model InventoryCount {
   status          CountStatus
   countedAt       DateTime    @map("counted_at") @db.Timestamptz(6)
   actorId         String      @map("actor_id") @db.Uuid
+  // FK to inventory_movements(id) lives in migration 20261224081030 (see the note on InventoryMovement.correctsId).
   movementId      String?     @unique @map("movement_id") @db.Uuid
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -441,4 +446,115 @@ model ChainWalletRef {
   @@unique([storeId, role])
   @@index([userId])
   @@map("chain_wallet_refs")
+}
+
+/**
+ * ---------------- Documents & OCR drafts (M1.5, spec §4) ----------------
+ */
+
+enum DocumentStatus {
+  QUEUED
+  PROCESSING
+  NEEDS_REVIEW
+  FAILED
+  CONFIRMED
+  DISCARDED
+}
+
+enum DocumentSource {
+  UPLOAD
+  CAMERA
+}
+
+/// An uploaded invoice (image/PDF). The bytes live in private storage under object_key; never public.
+model Document {
+  id             String         @id @default(uuid()) @db.Uuid
+  storeId        String         @map("store_id") @db.Uuid
+  objectKey      String         @unique @map("object_key")
+  sha256         String
+  contentType    String         @map("content_type")
+  sizeBytes      Int            @map("size_bytes")
+  pageCount      Int?           @map("page_count")
+  width          Int?
+  height         Int?
+  fileName       String         @map("file_name")
+  source         DocumentSource
+  status         DocumentStatus @default(QUEUED)
+  lastError      String?        @map("last_error")
+  uploadedBy     String         @map("uploaded_by") @db.Uuid
+  retentionUntil DateTime?      @map("retention_until") @db.Timestamptz(6)
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  draft ExtractionDraft?
+
+  @@unique([storeId, sha256])
+  @@unique([id, storeId])
+  @@index([storeId, createdAt(sort: Desc)])
+  @@map("documents")
+}
+
+enum DraftStatus {
+  DRAFT
+  CONFIRMED
+  DISCARDED
+}
+
+/// OCR output for one document. raw_json is private recognizer output; validated_json is the
+/// reviewable draft, replaced by the confirmed payload on confirm (then frozen by a trigger).
+model ExtractionDraft {
+  id            String      @id @default(uuid()) @db.Uuid
+  storeId       String      @map("store_id") @db.Uuid
+  documentId    String      @unique @map("document_id") @db.Uuid
+  schemaVersion Int         @default(1) @map("schema_version")
+  provider      String
+  rawJson       Json        @map("raw_json")
+  validatedJson Json        @map("validated_json")
+  status        DraftStatus @default(DRAFT)
+  confidence    Decimal     @db.Decimal(4, 3)
+  errors        Json        @default("[]")
+  /// normalized supplier|invoice number|date|total, set on confirm for duplicate detection
+  invoiceKey    String?     @map("invoice_key")
+  reviewedBy    String?     @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?   @map("reviewed_at") @db.Timestamptz(6)
+  version       Int         @default(1)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  document Document @relation(fields: [documentId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([documentId, storeId])
+  @@index([storeId, status])
+  @@map("extraction_drafts")
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Transactional outbox for background work (spec §2: outbox + worker). Claimed with SKIP LOCKED.
+model OutboxJob {
+  id          String    @id @default(uuid()) @db.Uuid
+  storeId     String?   @map("store_id") @db.Uuid
+  type        String
+  aggregateId String    @map("aggregate_id") @db.Uuid
+  payload     Json      @default("{}")
+  dedupeKey   String    @unique @map("dedupe_key")
+  dueAt       DateTime  @default(now()) @map("due_at") @db.Timestamptz(6)
+  status      JobStatus @default(PENDING)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3) @map("max_attempts")
+  lockedAt    DateTime? @map("locked_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, dueAt])
+  @@map("outbox_jobs")
 }

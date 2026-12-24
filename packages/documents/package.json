@@ -1,0 +1,27 @@
+{
+  "name": "@stockai/documents",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@stockai/db": "workspace:*",
+    "@stockai/domain": "workspace:*",
+    "@tesseract.js-data/vie": "1.0.0",
+    "sharp": "0.35.6",
+    "tesseract.js": "7.0.0",
+    "unpdf": "3.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
