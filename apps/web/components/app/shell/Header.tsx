@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/marketing/Logo";
 import { Menu, menuItemClass } from "@/components/ui/Menu";
 import { ALL_NAV, isActive } from "./nav";
 
-export type ShellStore = { id: string; name: string; mode: "WEB2_VND" | "ARC_TESTNET"; isSynthetic: boolean };
+export type ShellStore = { id: string; name: string; mode: "WEB2_VND" | "ARC_TESTNET"; isSynthetic: boolean; walletAddress?: string | null };
 export type ShellUser = { email: string; roleLabel: string };
 
 type Props = {
@@ -39,11 +39,14 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0">
-          {store.mode === "ARC_TESTNET" && (
-            <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex" title="Chưa có kết nối ví ở phiên bản này">
-              Arc Testnet · chưa kết nối ví
-            </span>
-          )}
+          {store.mode === "ARC_TESTNET" &&
+            (store.walletAddress ? (
+              <Link href="/app/treasury" className="badge badge-success badge-dot hidden xl:inline-flex" title={`Ví chủ cửa hàng: ${store.walletAddress}`}>
+                Arc Testnet · <span className="font-mono">{store.walletAddress.slice(0, 6)}…{store.walletAddress.slice(-4)}</span>
+              </Link>
+            ) : (
+              <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex">Arc Testnet</span>
+            ))}
           <StoreSwitcher stores={stores} store={store} />
           <Notifications />
           <Profile user={user} signOut={signOut} />

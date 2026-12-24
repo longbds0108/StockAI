@@ -22,12 +22,32 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  accounts    Account[]
-  sessions    Session[]
-  memberships Membership[]
+  accounts       Account[]
+  sessions       Session[]
+  authenticators Authenticator[]
+  memberships    Membership[]
+  walletRefs     ChainWalletRef[]
   ownedStores Store[]      @relation("StoreOwner")
 
   @@map("users")
+}
+
+/// Passkey (WebAuthn) credentials. Added only by a signed-in user (see the auth route guard).
+model Authenticator {
+  credentialID         String   @unique @map("credential_id")
+  userId               String   @map("user_id") @db.Uuid
+  providerAccountId    String   @map("provider_account_id")
+  credentialPublicKey  String   @map("credential_public_key")
+  counter              Int
+  credentialDeviceType String   @map("credential_device_type")
+  credentialBackedUp   Boolean  @map("credential_backed_up")
+  transports           String?
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, credentialID])
+  @@map("authenticators")
 }
 
 /// One row per external identity; (provider, providerAccountId) is the auth subject.
@@ -113,6 +133,7 @@ model Store {
   memberships Membership[]
   products    Product[]
   auditEvents AuditEvent[]
+  walletRefs  ChainWalletRef[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -215,4 +236,35 @@ model IdempotencyRecord {
   @@unique([userId, key])
   @@index([createdAt])
   @@map("idempotency_records")
+}
+
+enum WalletRole {
+  OWNER
+}
+
+/// A store's on-chain wallet reference (Arc Testnet only). Never holds keys: the owner's wallet is a
+/// Circle user-controlled wallet that only the owner can sign with (PIN).
+model ChainWalletRef {
+  id               String     @id @default(uuid()) @db.Uuid
+  storeId          String     @map("store_id") @db.Uuid
+  userId           String     @map("user_id") @db.Uuid
+  role             WalletRole
+  provider         String
+  providerWalletId String     @map("provider_wallet_id")
+  address          String
+  chainId          Int        @map("chain_id")
+  accountType      String     @map("account_type")
+  /// WebAuthn credential id (base64url) of the passkey that owns the smart account
+  credentialId     String     @map("credential_id")
+  /// P-256 public key of that passkey (hex); the address is derived from it
+  publicKey        String     @map("public_key")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([storeId, role])
+  @@index([userId])
+  @@map("chain_wallet_refs")
 }

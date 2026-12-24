@@ -44,6 +44,14 @@ pnpm dev                      # http://localhost:3000
 
 `.env` must never be committed. It is ignored by Git.
 
+### Sign-in methods
+
+| Method | How it works |
+|---|---|
+| Email | Magic link, no password. Locally the link is shown on the "check your email" page. |
+| Google | Shown always; works only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env`. Authorized redirect URI: `<APP_URL>/api/auth/callback/google`. |
+| Passkey | Add one in Settings → Security while signed in, then use "Đăng nhập bằng passkey". Signed-out visitors can only *use* a passkey, never register one: that blocks account pre-hijacking with someone else's email. |
+
 ### Signing in locally
 
 There is no email service in local development. After you enter an email on `/login`, the
@@ -52,6 +60,26 @@ in the server log. Outside `APP_ENV=local`, email sign-in fails closed until an 
 
 Seeded synthetic accounts (all data marked synthetic): `demo.owner@stockai.local`,
 `demo.manager@stockai.local`, `demo.staff@stockai.local`, `arc.owner@stockai.local`.
+
+
+### Owner wallet (Arc Testnet stores only)
+
+The owner of an Arc Testnet demo store can create a **Circle Modular Wallet** (an MSCA smart account
+owned by a passkey) under Ngân sách. There is no PIN. Creating it sends no transaction: the address is
+counterfactual. The server does not trust the address the browser sends. It checks a fresh WebAuthn
+signature from the passkey (origin and rpId from `APP_URL`) and recomputes the address from the
+passkey public key. VND stores never see a wallet prompt.
+
+Server `.env` (never commit, never paste in chat):
+
+- `ENABLE_ARC_TESTNET=true`
+- `CIRCLE_CLIENT_KEY`: Circle Console → Keys → Create a key → **Client Key**, with the web domain
+  set to this app's host (e.g. `localhost`).
+- Set the passkey domain under Console → Wallets → Modular Wallets → Passkey to the same host.
+- `ARC_RPC_URL` (optional): a read-only Arc Testnet RPC for balances. The server checks that it
+  reports chain 5042002.
+
+`CIRCLE_API_KEY` is not used by the owner wallet. It is for the M5 executor wallet.
 
 ## Commands
 

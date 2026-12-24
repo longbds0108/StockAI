@@ -36,6 +36,10 @@ export const ERROR_TEXT: Record<string, string> = {
   FEATURE_DISABLED: "Tính năng này chưa được bật trên máy chủ.",
   RATE_LIMITED: "Bạn thao tác quá nhanh, vui lòng thử lại sau.",
   NETWORK: "Không kết nối được máy chủ. Kiểm tra mạng và thử lại.",
+  ARC_ONLY: "Ví chỉ dùng cho cửa hàng demo Arc Testnet.",
+  PASSKEY_INVALID: "Không xác minh được passkey. Hãy thử lại và dùng đúng passkey của ví.",
+  WALLET_ADDRESS_MISMATCH: "Địa chỉ ví Circle trả về không khớp với passkey. Ví chưa được lưu.",
+  UPSTREAM_UNAVAILABLE: "Dịch vụ bên ngoài (Circle hoặc Arc Testnet) tạm thời không phản hồi. Vui lòng thử lại sau.",
   INTERNAL: "Đã có lỗi xảy ra. Vui lòng thử lại.",
 };
 
@@ -43,6 +47,8 @@ export const errorText = (code: string) => ERROR_TEXT[code] ?? ERROR_TEXT.INTERN
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "store.create": "Tạo cửa hàng",
+  "wallet.link": "Liên kết ví chủ cửa hàng",
+  "wallet.relink": "Cập nhật ví chủ cửa hàng",
   "store.update": "Sửa thông tin cửa hàng",
   "member.add": "Thêm thành viên",
   "member.reactivate": "Kích hoạt lại thành viên",

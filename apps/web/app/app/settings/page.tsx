@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Bell, Bot, CircleDashed, Database, KeyRound, LogOut, Plug, Store, Users, type LucideIcon } from "lucide-react";
 import { MembersPanel } from "@/components/app/MembersPanel";
+import { PasskeyManager } from "@/components/app/PasskeyManager";
+import { getDb } from "@/lib/server/db";
+import { getActor } from "@/lib/server/auth/actor";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { signOut } from "@/lib/server/auth/auth";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listMembers } from "@/lib/server/services/members";
-import { googleEnabled } from "@/lib/server/env";
 import { CATEGORY_LABEL, MODE_LABEL, ROLE_LABEL, formatDateTime } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Cài đặt · StockAI" };
@@ -28,6 +30,20 @@ const ROLE_SCOPE: Record<keyof typeof ROLE_LABEL, string> = {
   VIEWER: "Chỉ xem dữ liệu, không thay đổi gì.",
 };
 
+/** Removes one of the signed-in user's own passkeys (never another user's). */
+async function removePasskey(credentialID: string) {
+  "use server";
+  const actor = await getActor();
+  if (!actor) return;
+  const db = getDb();
+  const own = await db.authenticator.findFirst({ where: { credentialID, userId: actor.userId } });
+  if (!own) return;
+  await db.$transaction([
+    db.authenticator.delete({ where: { userId_credentialID: { userId: actor.userId, credentialID } } }),
+    db.account.deleteMany({ where: { userId: actor.userId, provider: "passkey", providerAccountId: own.providerAccountId } }),
+  ]);
+}
+
 async function doSignOut() {
   "use server";
   await signOut({ redirectTo: "/" });
@@ -40,6 +56,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tab = TABS.find((t) => t.key === raw) ?? TABS[0]!;
   const canSeeMembers = hasPermission(access, "members.read");
   const members = tab.key === "team" && canSeeMembers ? await listMembers(access) : [];
+  const [passkeys, accounts] =
+    tab.key === "security"
+      ? await Promise.all([
+          getDb().authenticator.findMany({ where: { userId: actor.userId }, orderBy: { createdAt: "asc" } }),
+          getDb().account.findMany({ where: { userId: actor.userId }, select: { provider: true } }),
+        ])
+      : [[], []];
+  const methods = [
+    "Email",
+    ...(accounts.some((a) => a.provider === "google") ? ["Google"] : []),
+    ...(passkeys.length ? ["Passkey"] : []),
+  ];
 
   return (
     <>
@@ -103,24 +131,44 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       )}
 
       {tab.key === "security" && (
-        <section className="app-card max-w-3xl">
-          <div className="card-head">
-            <h2 className="card-title">Tài khoản và đăng nhập</h2>
-          </div>
-          <dl className="grid gap-x-6 gap-y-5 px-5 py-5 text-[13.5px] sm:grid-cols-2 sm:px-6">
-            <Item label="Email" value={actor.email ?? "—"} />
-            <Item label="Cách đăng nhập" value={googleEnabled() ? "Liên kết qua email hoặc Google, không dùng mật khẩu" : "Liên kết qua email, không dùng mật khẩu"} />
-            <Item label="Thời hạn phiên" value="30 ngày, hết hạn thì cần đăng nhập lại" />
-            <Item label="Ví blockchain" value="Không cần cho cửa hàng VND" />
-          </dl>
-          <div className="flex justify-end border-t border-line-soft px-5 py-3.5 sm:px-6">
-            <form action={doSignOut}>
-              <button className="btn btn-ghost">
-                <LogOut size={16} /> Đăng xuất
-              </button>
-            </form>
-          </div>
-        </section>
+        <div className="max-w-3xl space-y-5">
+          <section className="app-card">
+            <div className="card-head">
+              <h2 className="card-title">Tài khoản và đăng nhập</h2>
+            </div>
+            <dl className="grid gap-x-6 gap-y-5 px-5 py-5 text-[13.5px] sm:grid-cols-2 sm:px-6">
+              <Item label="Email" value={actor.email ?? "—"} />
+              <Item label="Cách đăng nhập đang dùng được" value={methods.join(", ")} />
+              <Item label="Thời hạn phiên" value="30 ngày, hết hạn thì cần đăng nhập lại" />
+              <Item label="Ví blockchain" value="Không cần cho cửa hàng VND" />
+            </dl>
+            <div className="flex justify-end border-t border-line-soft px-5 py-3.5 sm:px-6">
+              <form action={doSignOut}>
+                <button className="btn btn-ghost">
+                  <LogOut size={16} /> Đăng xuất
+                </button>
+              </form>
+            </div>
+          </section>
+          <section className="app-card">
+            <div className="card-head">
+              <h2 className="card-title">Passkey</h2>
+              <span className="text-[12px] text-muted">{passkeys.length} passkey</span>
+            </div>
+            <div className="px-5 py-5 sm:px-6">
+              <PasskeyManager
+                remove={removePasskey}
+                passkeys={passkeys.map((p) => ({
+                  id: p.credentialID,
+                  deviceType: p.credentialDeviceType,
+                  backedUp: p.credentialBackedUp,
+                  createdAt: p.createdAt.toISOString(),
+                  createdLabel: formatDateTime(p.createdAt.toISOString()),
+                }))}
+              />
+            </div>
+          </section>
+        </div>
       )}
 
       {tab.soon && (

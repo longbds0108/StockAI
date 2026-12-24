@@ -13,6 +13,8 @@ export type ModuleInfo = {
   principles?: string[];
   now?: { label: string; href: string };
   notice?: React.ReactNode;
+  /** A working part of the module, shown above the "not built yet" content. */
+  lead?: React.ReactNode;
 };
 
 /**
@@ -28,6 +30,7 @@ export function ModuleUnavailable({ info }: { info: ModuleInfo }) {
         subtitle={info.summary}
         meta={<span className="badge badge-neutral badge-dot h-auto min-h-[1.375rem] whitespace-normal py-0.5">Chưa hoạt động · {info.milestone}</span>}
       />
+      {info.lead && <div className="mb-5">{info.lead}</div>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section className="app-card overflow-hidden">
           <div className="flex flex-col items-center border-b border-line-soft bg-[linear-gradient(180deg,var(--color-canvas),#fff)] px-6 py-12 text-center">

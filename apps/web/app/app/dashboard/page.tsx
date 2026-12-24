@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
 import { CATEGORY_LABEL } from "@/lib/i18n/vi";
 
 export const metadata = { title: "Tổng quan · StockAI" };
@@ -41,6 +42,8 @@ export default async function DashboardPage() {
     db.product.count({ where: { storeId: access.storeId, active: true, estimatedDailySales: { not: null } } }),
   ]);
   const canCreate = hasPermission(access, "product.create");
+  const arcOwner = store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.manage");
+  const ownerWallet = arcOwner ? await getOwnerWallet(access) : null;
 
   const steps: { done: boolean; label: string; note: string; href?: string; soon?: boolean }[] = [
     { done: true, label: "Tạo cửa hàng", note: CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL] },
@@ -51,6 +54,9 @@ export default async function DashboardPage() {
       note: active ? `${withEstimate} / ${active} sản phẩm đã có ước lượng` : "Cần có sản phẩm trước",
       href: active ? "/app/products" : undefined,
     },
+    ...(arcOwner
+      ? [{ done: Boolean(ownerWallet), label: "Tạo ví Arc Testnet (Circle)", note: ownerWallet ? "Đã có ví chủ cửa hàng" : "Dùng passkey, không gửi giao dịch", href: "/app/treasury" }]
+      : []),
     { done: false, label: "Nhập số tồn đầu và kiểm kê nhanh", note: "Có ở giai đoạn M1", soon: true },
     { done: false, label: "Thêm nhà cung cấp và báo giá", note: "Có ở giai đoạn M3", soon: true },
   ];

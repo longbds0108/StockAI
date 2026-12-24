@@ -1,5 +1,6 @@
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
+import Passkey from "next-auth/providers/passkey";
 import type { EmailConfig } from "next-auth/providers/email";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { getDb } from "../db";
@@ -38,8 +39,11 @@ const config = (): NextAuthConfig => {
     trustHost: env.APP_ENV === "local",
     session: { strategy: "database", maxAge: 30 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     pages: { signIn: "/login", verifyRequest: "/login/verify", error: "/login" },
+    // Passkeys: sign-in for anyone, registration only for signed-in users (enforced in the auth route).
+    experimental: { enableWebAuthn: true },
     providers: [
       emailProvider(),
+      Passkey({}),
       ...(googleEnabled() ? [Google({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })] : []),
     ],
     callbacks: {

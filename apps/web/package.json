@@ -12,20 +12,26 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "geist": "1.10.0",
-    "lucide-react": "1.96.0",
-    "next": "16.5.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "@auth/prisma-adapter": "2.11.3",
+    "@circle-fin/modular-wallets-core": "1.0.16",
+    "@simplewebauthn/browser": "9.0.1",
+    "@simplewebauthn/server": "9.0.3",
     "@stockai/db": "workspace:*",
     "@stockai/domain": "workspace:*",
     "@stockai/shared": "workspace:*",
+    "dotenv": "18.0.10",
+    "geist": "1.10.0",
+    "lucide-react": "1.96.0",
+    "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
-    "zod": "4.6.7",
-    "dotenv": "18.0.10"
+    "ox": "0.14.33",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.55.11",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.57.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
@@ -34,7 +40,6 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vitest": "5.1.2",
-    "@playwright/test": "1.57.0"
+    "vitest": "5.1.2"
   }
 }

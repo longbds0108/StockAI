@@ -97,6 +97,14 @@ async function readJson(req: Request, raw: string): Promise<unknown> {
  */
 export function apiRoute<P extends Record<string, string> = Record<string, never>>(
   handler: (ctx: RouteContext<P>) => Promise<RouteResult>,
+  opts: {
+    /**
+     * Set false only for writes that must not be replayed from storage (e.g. a fresh, short-lived
+     * challenge) and that change no data: the response is then never persisted in idempotency_records.
+     * CSRF and session checks still apply.
+     */
+    storeResponse?: boolean;
+  } = {},
 ) {
   return async (req: Request, segment: { params: Promise<P> }): Promise<Response> => {
     const incoming = req.headers.get("x-request-id");
@@ -125,6 +133,12 @@ export function apiRoute<P extends Record<string, string> = Record<string, never
 
       if (!isWrite) {
         const r = await run(undefined);
+        return json(r.status, r.body, requestId);
+      }
+
+      if (opts.storeResponse === false) {
+        const raw = await req.text();
+        const r = await run(await readJson(req, raw));
         return json(r.status, r.body, requestId);
       }
 
