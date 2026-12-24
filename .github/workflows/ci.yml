@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    name: Lint, typecheck, test, build, E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stockai
+          POSTGRES_PASSWORD: stockai
+          POSTGRES_DB: stockai_dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U stockai" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      APP_ENV: local
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://stockai:stockai@localhost:5432/stockai_dev
+      TEST_DATABASE_URL: postgresql://stockai:stockai@localhost:5432/stockai_test
+      E2E_DATABASE_URL: postgresql://stockai:stockai@localhost:5432/stockai_e2e
+      # CI-only throwaway value; not a real secret.
+      AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else-000
+      CHAIN_MODE: disabled
+      ENABLE_ARC_TESTNET: "false"
+      ARC_CHAIN_ID: "5042002"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create test databases
+        run: |
+          for db in stockai_test stockai_e2e; do
+            PGPASSWORD=stockai psql -h localhost -U stockai -d stockai_dev -c "CREATE DATABASE $db"
+          done
+      - run: pnpm db:migrate
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm --filter @stockai/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+          retention-days: 7

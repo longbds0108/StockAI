@@ -1,0 +1,157 @@
+import { randomUUID } from "node:crypto";
+import { AppError, type ApiFailure } from "@stockai/shared";
+import { ZodError } from "zod";
+import { getActor, type Actor } from "../auth/actor";
+import { getEnv } from "../env";
+import { sha256 } from "../hash";
+import { isUuid } from "../permissions/access";
+import { withIdempotency } from "./idempotency";
+
+export type RouteContext<P> = {
+  req: Request;
+  url: URL;
+  params: P;
+  requestId: string;
+  actor: Actor;
+  /** Parsed JSON body for writes (undefined for GET). */
+  body: unknown;
+};
+
+export type RouteResult = { status?: number; data: unknown; nextCursor?: string | null };
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+
+/** JSON with bigint → string (money and quantities are never sent as JS numbers). */
+export const toJson = (value: unknown) =>
+  JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+
+function json(status: number, body: unknown, requestId: string, extra?: Record<string, string>) {
+  return new Response(toJson(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-request-id": requestId,
+      ...extra,
+    },
+  });
+}
+
+function failure(err: unknown, requestId: string): { status: number; body: ApiFailure } {
+  if (err instanceof AppError) {
+    return {
+      status: err.status,
+      body: { error: { code: err.code, message: err.message, details: err.details, requestId } },
+    };
+  }
+  if (err instanceof ZodError) {
+    return {
+      status: 422,
+      body: {
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "Some fields are invalid",
+          details: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+          requestId,
+        },
+      },
+    };
+  }
+  // Unexpected: log server-side without request bodies; never return internals.
+  console.error(`[api] ${requestId} unhandled error:`, err instanceof Error ? err.message : "unknown");
+  return { status: 500, body: { error: { code: "INTERNAL", message: "Something went wrong", requestId } } };
+}
+
+/**
+ * Cookie-authenticated writes must come from our own origin.
+ * Browsers always send Origin on cross-site POST/PATCH; Sec-Fetch-Site is a second signal.
+ */
+export function assertSameOrigin(req: Request) {
+  const allowed = new URL(getEnv().APP_URL).origin;
+  const origin = req.headers.get("origin");
+  if (origin) {
+    if (origin !== allowed) throw new AppError("CSRF_REJECTED", "Cross-site request rejected");
+    return;
+  }
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") {
+    throw new AppError("CSRF_REJECTED", "Cross-site request rejected");
+  }
+}
+
+async function readJson(req: Request, raw: string): Promise<unknown> {
+  if (!raw) return {};
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.includes("application/json")) throw new AppError("BAD_REQUEST", "Expected application/json");
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new AppError("BAD_REQUEST", "Malformed JSON body");
+  }
+}
+
+/**
+ * Wraps an authenticated /api/v1 handler: request id, CSRF, session, Idempotency-Key
+ * on writes, and the {data, meta} / {error} envelopes.
+ */
+export function apiRoute<P extends Record<string, string> = Record<string, never>>(
+  handler: (ctx: RouteContext<P>) => Promise<RouteResult>,
+) {
+  return async (req: Request, segment: { params: Promise<P> }): Promise<Response> => {
+    const incoming = req.headers.get("x-request-id");
+    const requestId = incoming && REQUEST_ID_RE.test(incoming) ? incoming : randomUUID();
+    try {
+      const isWrite = WRITE_METHODS.has(req.method);
+      if (isWrite) assertSameOrigin(req);
+
+      const actor = await getActor();
+      if (!actor) throw new AppError("UNAUTHENTICATED", "Sign in required");
+
+      const params = (await segment.params) ?? ({} as P);
+      const url = new URL(req.url);
+
+      const run = async (body: unknown) => {
+        try {
+          const r = await handler({ req, url, params, requestId, actor, body });
+          return {
+            status: r.status ?? 200,
+            body: { data: r.data, meta: { requestId, ...(r.nextCursor !== undefined ? { nextCursor: r.nextCursor } : {}) } },
+          };
+        } catch (err) {
+          return failure(err, requestId);
+        }
+      };
+
+      if (!isWrite) {
+        const r = await run(undefined);
+        return json(r.status, r.body, requestId);
+      }
+
+      const key = req.headers.get("idempotency-key");
+      if (!key || !isUuid(key)) {
+        throw new AppError("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header (UUID) is required for writes");
+      }
+      const raw = await req.text();
+      const body = await readJson(req, raw);
+      const scope = `${req.method} ${url.pathname}`;
+      const ifMatch = req.headers.get("if-match") ?? "";
+      const requestHash = sha256(`${scope}\n${ifMatch}\n${raw}`);
+      const stored = await withIdempotency(actor.userId, key, scope, requestHash, () => run(body));
+      return json(stored.status, stored.body, requestId, stored.replayed ? { "idempotency-replayed": "true" } : undefined);
+    } catch (err) {
+      const f = failure(err, requestId);
+      return json(f.status, f.body, requestId);
+    }
+  };
+}
+
+/** Reads `If-Match: <version>` as a positive integer, or fails with 428-style 400. */
+export function requireIfMatchVersion(req: Request): number {
+  const raw = (req.headers.get("if-match") ?? "").replace(/^W\//, "").replace(/"/g, "").trim();
+  const v = Number(raw);
+  if (!raw || !Number.isInteger(v) || v < 1) {
+    throw new AppError("BAD_REQUEST", "If-Match header with the current version is required");
+  }
+  return v;
+}

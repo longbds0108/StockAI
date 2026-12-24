@@ -1,0 +1,218 @@
+// StockAI database schema. Milestone M0: identity, tenancy, RBAC, products (metadata),
+// audit log and idempotency. Later milestones add ledger, suppliers, orders, chain tables.
+// Conventions: UUID ids, timestamptz (UTC), snake_case tables/columns, money VND as BIGINT.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ---------------- Identity (Auth.js models) ---------------- */
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String?   @map("display_name")
+  email         String?   @unique
+  emailVerified DateTime? @map("email_verified") @db.Timestamptz(6)
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  accounts    Account[]
+  sessions    Session[]
+  memberships Membership[]
+  ownedStores Store[]      @relation("StoreOwner")
+
+  @@map("users")
+}
+
+/// One row per external identity; (provider, providerAccountId) is the auth subject.
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @map("user_id") @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime @db.Timestamptz(6)
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+/* ---------------- Tenancy ---------------- */
+
+enum StoreMode {
+  WEB2_VND
+  ARC_TESTNET
+}
+
+enum StoreCategory {
+  GROCERY
+  PHARMACY
+  CAFE_BAKERY
+  BEAUTY
+  STATIONERY
+  HOUSEHOLD
+  OTHER
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+  VIEWER
+}
+
+model Store {
+  id          String        @id @default(uuid()) @db.Uuid
+  ownerUserId String        @map("owner_user_id") @db.Uuid
+  name        String
+  category    StoreCategory
+  timezone    String        @default("Asia/Ho_Chi_Minh")
+  mode        StoreMode     @default(WEB2_VND)
+  /// true for seeded demo stores; UI must label their data as sample data
+  isSynthetic Boolean       @default(false) @map("is_synthetic")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner       User         @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  memberships Membership[]
+  products    Product[]
+  auditEvents AuditEvent[]
+
+  @@index([ownerUserId])
+  @@map("stores")
+}
+
+model Membership {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      Role
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/* ---------------- Catalog ---------------- */
+
+model Product {
+  id                  String   @id @default(uuid()) @db.Uuid
+  storeId             String   @map("store_id") @db.Uuid
+  sku                 String
+  barcode             String?
+  name                String
+  baseUnit            String   @map("base_unit")
+  packSize            Int      @default(1) @map("pack_size")
+  /// owner estimate, units per day; null when unknown
+  estimatedDailySales Decimal? @map("estimated_daily_sales") @db.Decimal(12, 3)
+  safetyStock         Int      @default(0) @map("safety_stock")
+  leadDays            Int      @default(1) @map("lead_days")
+  minQty              Int?     @map("min_qty")
+  maxQty              Int?     @map("max_qty")
+  /// shelf price in whole dong
+  priceVnd            BigInt?  @map("price_vnd")
+  active              Boolean  @default(true)
+  version             Int      @default(1)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, sku])
+  @@unique([storeId, barcode])
+  /// lets later tables use a composite (store_id, product_id) foreign key
+  @@unique([id, storeId])
+  @@index([storeId, active])
+  @@map("products")
+}
+
+/* ---------------- Audit & reliability ---------------- */
+
+enum ActorType {
+  USER
+  SYSTEM
+}
+
+/// Append-only. A database trigger rejects UPDATE and DELETE.
+model AuditEvent {
+  id         String    @id @default(uuid()) @db.Uuid
+  storeId    String?   @map("store_id") @db.Uuid
+  actorType  ActorType @map("actor_type")
+  actorId    String?   @map("actor_id") @db.Uuid
+  action     String
+  resource   String
+  resourceId String?   @map("resource_id")
+  beforeHash String?   @map("before_hash")
+  afterHash  String?   @map("after_hash")
+  requestId  String?   @map("request_id")
+  at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  store Store? @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([storeId, at(sort: Desc)])
+  @@map("audit_events")
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+/// Stored result of a write request, keyed by (user, Idempotency-Key).
+model IdempotencyRecord {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  key            String            @db.Uuid
+  scope          String
+  requestHash    String            @map("request_hash")
+  status         IdempotencyStatus
+  responseStatus Int?              @map("response_status")
+  responseBody   Json?             @map("response_body")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_records")
+}
