@@ -15,7 +15,7 @@ from the OCR invoice, once from the goods receipt); (5) cancel was allowed after
 ## Decision
 
 1. **Order states.** The status set is the spec's, plus `NEEDS_REVIEW` from the spec. No other state is added.
-   - `flag_review`: `PARTIALLY_RECEIVED` → `NEEDS_REVIEW`. Requires `order.cancel` (owner, manager) and
+   - `flag_review`: `PARTIALLY_RECEIVED` → `NEEDS_REVIEW`. Requires `order.cancel` (owner only) and
      `If-Match` version. Receiving is blocked while the order is `NEEDS_REVIEW`.
    - `resume_review`: `NEEDS_REVIEW` → `PARTIALLY_RECEIVED`. Same permission and version check.
    - `close`: allowed from `RECEIVED` and `NEEDS_REVIEW` only. A partly received order is never completed
@@ -44,8 +44,9 @@ from the OCR invoice, once from the goods receipt); (5) cancel was allowed after
    invoice needs `goodsAlreadyStockedByInvoice = true`, and then the good quantity must equal the invoice
    units exactly. An invoice is used by at most one receipt.
 6. **Supplier link claim.** The public answer has no `Idempotency-Key`. Instead: the link row is claimed
-   with one conditional update (`WHERE answered_at IS NULL AND revoked_at IS NULL AND expires_at > now()
-   AND order revision = link revision AND order status = APPROVED`). A second request returns the first
+   with one conditional update (`SET used_at = now() WHERE used_at IS NULL AND revoked_at IS NULL AND
+   expires_at > now()`). The same transaction then checks that the order revision equals the link revision
+   and the status is `APPROVED`; if not, it rolls back, including the claim. A second request returns the first
    answer with `replayed: true`. Stale, expired and revoked links return distinct codes
    (`LINK_STALE`, `LINK_EXPIRED`, `LINK_REVOKED`). `GET` never changes state; `viewCount` was removed.
    Rate limit: 60 requests per hour per token hash (in-memory; see limitations).

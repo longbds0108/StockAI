@@ -16,7 +16,7 @@ Scope kept: no contract, no USDC movement, no Arc transaction, no mainnet, no pa
 | 2. Record fields: kind, tracking, note, creator, time, SHA-256 per file | done; `delivery_proofs.document_sha256`, `recorded_by`, `created_at` | "a proof hash is reproducible from the stored row" |
 | 2. Deterministic versioned manifest (evidenceHash, proofHash) | done: `EVIDENCE_MANIFEST_VERSION = 1`, canonical JSON, sorted by proof hash | 3 pure tests in `procurement-pure.test.ts` |
 | 2. No silent replacement of evidence in a dispute; additional evidence = new record + audit | done: evidence documents immutable (trigger), proofs append-only (trigger), dispute snapshot frozen | "evidence files are immutable"; "delivery proofs are append-only"; "a dispute freezes the evidence" |
-| 3. Spec state names, no new state beyond NEEDS_REVIEW | done; the transitions out of NEEDS_REVIEW are documented in ADR-003 | 15 pure tests (state table, all 10 statuses x 10 actions) |
+| 3. Spec state names, no new state beyond NEEDS_REVIEW | done; the transitions out of NEEDS_REVIEW are documented in ADR-003 | 15 pure tests (state table, every status against every action) |
 | 3. Approval bound to revision and hash; content change invalidates; supplier link invalid after revision change | done | "approval re-checks the content hash"; "the link is stale once the order has moved on" |
 | 3. No direct edit of a confirmed order | done: draft edit requires status DRAFT | "a confirmed order cannot be edited directly" (added in this pass) |
 | 3. No automatic completion of partly received orders | done | "a partially received order is never completed by itself" |
@@ -30,7 +30,7 @@ Scope kept: no contract, no USDC movement, no Arc transaction, no mainnet, no pa
 | 5. Previews and crawlers do not confirm; GET read-only; POST changes state | done | "GET is read-only" |
 | 5. Link ownership is not proof of identity | done: phone or Zalo answers recorded by the owner are stored apart and labelled | "an owner-recorded phone answer is kept apart" |
 | 6. Investigate P2028 and store locks; measure; no transaction with network work; do not just raise timeouts | done (section 3); Prisma defaults kept | section 3 and 4 |
-| 7. M4 interface: data model only | done: `supplier_wallets` (VERIFIED before escrow), `order_escrow_terms` (append-only, USDC 6 decimals as integer units, chain 5042002) | escrow tests (5) |
+| 7. M4 interface: data model only | done: `supplier_wallets` (VERIFIED before escrow), `order_escrow_terms` (append-only, USDC 6 decimals as integer units, chain 5042002) | 2 escrow tests in `procurement-hardening.test.ts` |
 | 8. Gate and reliability harness; evidence docs | done (section 5) | — |
 
 ## 2. What changed (short)
@@ -80,12 +80,12 @@ Each run: one store (or many stores), C concurrent requests, 30 lines per order 
 | baseline (`before-hardening.json`) | multi store receipts | 20 | 2 | OK 20 each | 89–112 | 109–133 |
 
 Reading the table honestly:
-- Same-store receipts: before the fix 5–37 of 60 requests failed in three of four rounds; after the fix 60 of 60 succeeded in all four rounds.
+- Same-store receipts: before the fix 5–37 of 60 requests failed in every one of the four rounds; after the fix 60 of 60 succeeded in all four rounds.
 - Multi-store receipts: latency rose from 433–546 ms to 742–1063 ms p50. This is the extra per-receipt checks. It did not fail.
 - The "before" sales number is not available (see section 3).
 - These are local measurements, not a capacity claim.
 
-## 5. Gates (final run, after the last change to any file)
+## 5. Gates (final run, after the last code and test change; only documents changed afterwards)
 
 | Command | Result |
 |---|---|
@@ -98,7 +98,7 @@ Reading the table honestly:
 | `pnpm test` web | 212 passed, 1 skipped (20 files passed, 1 file skipped; skipped file is `contention.test.ts`, env-gated by `STOCKAI_CONTENTION=1`) |
 | `pnpm build` | exit 0 |
 | `pnpm test:e2e` | 37 passed, 1 skipped, exit 0 (desktop and mobile) |
-| reliability harness `pnpm --filter @stockai/worker reliability` | 18/18 checks passed, exit 0; run without `--write`, so `docs/evidence/M2-reliability.json` was not overwritten |
+| reliability harness `pnpm --filter @stockai/worker reliability` | 18/18 checks passed, exit 0; run before the last test-only change (no worker or forecast code changed after it) and without `--write`, so `docs/evidence/M2-reliability.json` was not overwritten |
 
 Reliability checks (S1–S4): two workers, every product written once, no double claim; `kill -9` mid-run, the second worker took over after the stale window and the result has 3 000 rows, one per product; a change during a run marks that run SUPERSEDED and the next run includes it; five simultaneous requests leave one queued run.
 
@@ -126,7 +126,7 @@ Test counts per new M3 file: `procurement.test.ts` 33 (from M3), `procurement-pu
 
 ## 7. Evidence scan before commit
 
-Scan over all changed and new files (103 paths) for private-key headers, `sk-` and `AKIA` tokens, 64-hex values that look like keys, `password`/`secret`/`token` assignments, and the owner's email: no matches. No `.env`, keystore, recovery or entity-secret file. No binary fixtures (the E2E evidence images are generated at runtime). `.gitignore` covers `.env*`, `test-results/`, `playwright-report/`, `.data/`. The worker reliability harness refuses any database name without `test` or that ends in `stockai_dev`; the test helpers use the same rule.
+Scan over all changed and new files (104 paths) for private-key headers, `sk-` and `AKIA` tokens, 64-hex values that look like keys, `password`/`secret`/`token` assignments, and the owner's email: no matches. No `.env`, keystore, recovery or entity-secret file. No binary fixtures (the E2E evidence images are generated at runtime). `.gitignore` covers `.env*`, `test-results/`, `playwright-report/`, `.data/`. The worker reliability harness refuses any database name without `test` or that ends in `stockai_dev`; the test helpers use the same rule.
 
 ## 8. Remaining limitations (P1 and below)
 
