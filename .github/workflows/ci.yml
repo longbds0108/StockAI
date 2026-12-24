@@ -26,7 +26,9 @@ jobs:
 
   verify:
     name: Lint, typecheck, test, build, E2E
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.57 ships browsers/deps only up to Ubuntu 24.04; on a newer
+    # ubuntu-latest image `playwright install --with-deps` fails ("does not support chromium").
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
