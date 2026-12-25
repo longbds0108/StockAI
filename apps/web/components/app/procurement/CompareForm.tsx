@@ -1,5 +1,6 @@
 "use client";
 
+import { Form } from "@/components/ui/Form";
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { TRUST_LABEL } from "@/lib/i18n/procurement";
@@ -54,7 +55,7 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
 
   return (
     <div className="space-y-5">
-      <form onSubmit={compare} noValidate className="space-y-4">
+      <Form onSubmit={compare} noValidate className="space-y-4">
         <fieldset>
           <legend className="fieldset-title">{t("orders.productsToCompare")}</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -87,7 +88,7 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
             {error}
           </p>
         ) : null}
-      </form>
+      </Form>
 
       {results === null ? null : results.length === 0 ? (
         <p className="text-[13px] text-muted">{t("orders.thereAreNoConfirmedQuotesFor")}</p>

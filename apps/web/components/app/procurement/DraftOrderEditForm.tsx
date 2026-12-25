@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { ErrorBox, Labeled } from "./shared";
 
@@ -52,7 +53,7 @@ export function DraftOrderEditForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <Form onSubmit={onSubmit} noValidate className="space-y-4">
       <ErrorBox error={error} />
       <div className="overflow-x-auto">
         <table className="data-table">
@@ -89,6 +90,6 @@ export function DraftOrderEditForm({
       <button type="submit" disabled={pending} className="btn btn-ghost">
         {pending ? t("common.saving") : t("orders.saveDraftOrder")}
       </button>
-    </form>
+    </Form>
   );
 }

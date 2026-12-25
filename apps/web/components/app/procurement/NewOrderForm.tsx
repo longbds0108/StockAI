@@ -3,6 +3,7 @@
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Form } from "@/components/ui/Form";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { ErrorBox, Labeled } from "./shared";
 
@@ -100,7 +101,7 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
               </tbody>
             </table>
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void send("draft", e.currentTarget); }} noValidate className="grid gap-4 sm:grid-cols-2">
+          <Form onSubmit={(e) => { e.preventDefault(); void send("draft", e.currentTarget); }} noValidate className="grid gap-4 sm:grid-cols-2">
             <Labeled id="o-date" label={t("common.expectedDeliveryDate")}>
               <input id="o-date" name="expectedDeliveryDate" type="date" defaultValue={defaultDate} className="input" />
             </Labeled>
@@ -120,7 +121,7 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
                 {pending === "forecast" ? t("common.creating") : t("orders.createFromForecastSuggestions")}
               </button>
             </div>
-          </form>
+          </Form>
         </>
       ) : null}
     </div>

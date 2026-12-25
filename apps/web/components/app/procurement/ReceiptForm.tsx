@@ -5,6 +5,7 @@ import { useState } from "react";
 import { zonedTime } from "@stockai/shared";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { ErrorBox, Labeled } from "./shared";
 
@@ -60,7 +61,7 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <Form onSubmit={onSubmit} noValidate className="space-y-5">
       <ErrorBox error={error} />
       {error?.code === "INVOICE_ALREADY_IN_STOCK" ? (
         <div className="rounded-lg border border-line-soft bg-canvas/60 p-4 text-[13px]">
@@ -121,6 +122,6 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
       <button type="submit" disabled={busy} className="btn btn-primary w-full sm:w-auto">
         {busy ? t("orders.recording") : t("common.receiveGoods")}
       </button>
-    </form>
+    </Form>
   );
 }

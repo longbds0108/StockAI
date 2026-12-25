@@ -7,6 +7,7 @@ import { UserPlus } from "lucide-react";
 import { ASSIGNABLE_ROLES } from "@stockai/shared";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { ROLE_LABEL } from "@/lib/i18n/labels";
+import { Form } from "@/components/ui/Form";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import type { MemberDto } from "@/lib/server/services/members";
@@ -80,7 +81,7 @@ export function MembersPanel({ storeId, members, canManage }: { storeId: string;
         ))}
       </ul>
       {canManage && (
-        <form onSubmit={add} className="mt-2 grid gap-3 rounded-xl bg-canvas p-4 ring-1 ring-line-soft sm:grid-cols-[1fr_160px_auto] sm:items-end" noValidate>
+        <Form onSubmit={add} className="mt-2 grid gap-3 rounded-xl bg-canvas p-4 ring-1 ring-line-soft sm:grid-cols-[1fr_160px_auto] sm:items-end" noValidate>
           <div>
             <label htmlFor="m-email" className="label">{t("common.addAMemberByEmail")}</label>
             <input id="m-email" name="email" type="email" required className="input" placeholder={t("common.staffYourstoreCom")} />
@@ -94,7 +95,7 @@ export function MembersPanel({ storeId, members, canManage }: { storeId: string;
           <button type="submit" disabled={pending} className="btn btn-dark">
             <UserPlus size={16} />{" "}{t("common.add")}
           </button>
-        </form>
+        </Form>
       )}
       <ConfirmDialog
         open={!!confirm}

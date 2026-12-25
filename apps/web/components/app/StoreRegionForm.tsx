@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { countryProfile, languageOf } from "@stockai/shared";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/client";
 import { CountrySelect, CurrencyOptions, LanguageOptions, TimeZoneSelect } from "./RegionFields";
@@ -41,7 +42,7 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 border-t border-line-soft px-5 py-5 sm:grid-cols-2 sm:px-6">
+    <Form onSubmit={onSubmit} noValidate className="grid gap-4 border-t border-line-soft px-5 py-5 sm:grid-cols-2 sm:px-6">
       {error && (
         <p role="alert" className="alert-error sm:col-span-2">
           {fmt.error(error.code)}
@@ -91,6 +92,6 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
           </button>
         </div>
       )}
-    </form>
+    </Form>
   );
 }

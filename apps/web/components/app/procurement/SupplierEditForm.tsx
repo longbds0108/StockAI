@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { CHANNEL_LABEL } from "@/lib/i18n/procurement";
 import { INCOTERMS } from "@stockai/shared";
@@ -70,7 +71,7 @@ export function SupplierEditForm({ storeId, supplier }: { storeId: string; suppl
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       <ErrorBox error={error} />
       <Labeled id="se-name" label={t("common.supplierName")}>
         <input id="se-name" name="name" required maxLength={120} defaultValue={supplier.name} className="input" />
@@ -139,6 +140,6 @@ export function SupplierEditForm({ storeId, supplier }: { storeId: string; suppl
           {pending ? t("common.saving") : t("orders.saveDetails")}
         </button>
       </div>
-    </form>
+    </Form>
   );
 }

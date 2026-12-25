@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { ErrorBox, Labeled } from "./shared";
 
@@ -121,7 +122,7 @@ export function OwnerAnswerForm({ storeId, orderId }: { storeId: string; orderId
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       <ErrorBox error={error} />
       <Labeled id="oa-decision" label={t("orders.supplierSAnswer")}>
         <select id="oa-decision" name="decision" className="input" defaultValue="CONFIRMED">
@@ -137,6 +138,6 @@ export function OwnerAnswerForm({ storeId, orderId }: { storeId: string; orderId
           {busy ? t("common.recording") : t("orders.recordAnswer")}
         </button>
       </div>
-    </form>
+    </Form>
   );
 }

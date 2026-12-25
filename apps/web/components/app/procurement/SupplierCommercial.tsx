@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { zonedTime } from "@stockai/shared";
 import { CurrencyOptions } from "../RegionFields";
@@ -45,7 +46,7 @@ export function CatalogForm({ storeId, supplierId, products, currency: initial }
 
   if (products.length === 0) return <p className="text-[13px] text-muted">{t("orders.addProductsBeforeEnteringPrices")}</p>;
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       <ErrorBox error={error} />
       <div className="sm:col-span-2">
         <Labeled id="c-product" label={t("common.products")}>
@@ -77,7 +78,7 @@ export function CatalogForm({ storeId, supplierId, products, currency: initial }
           {pending ? t("common.saving") : t("orders.savePrice")}
         </button>
       </div>
-    </form>
+    </Form>
   );
 }
 
@@ -142,7 +143,7 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <Form onSubmit={onSubmit} noValidate className="space-y-4">
       <ErrorBox error={error} />
       <div className="sm:w-72">
         <Labeled id="q-currency" label={t("region.quoteCurrency")} hint={t("region.quoteCurrencyHint")}>
@@ -209,7 +210,7 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
       <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
         {pending ? t("common.saving") : t("orders.createDraftQuote")}
       </button>
-    </form>
+    </Form>
   );
 }
 

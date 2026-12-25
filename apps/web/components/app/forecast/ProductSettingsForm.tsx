@@ -3,6 +3,7 @@
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Form } from "@/components/ui/Form";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 
 export type ForecastSettings = {
@@ -69,7 +70,7 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
 
   const field = "input";
   return (
-    <form onSubmit={save} className="grid grid-cols-2 gap-3 sm:grid-cols-4" noValidate>
+    <Form onSubmit={save} className="grid grid-cols-2 gap-3 sm:grid-cols-4" noValidate>
       <label className="flex flex-col gap-1 text-[13px]">
         <span className="text-muted">{t("forecast.deliveryTimeDays")}</span>
         <input className={field} inputMode="numeric" value={vals.leadDays} onChange={(e) => setVals({ ...vals, leadDays: e.target.value })} aria-invalid={!!fe.leadDays} />
@@ -91,6 +92,6 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
         {saved && <span role="status" className="badge badge-success">{t("forecast.savedPressRecalculateForecastToApply")}</span>}
         {error && <span className="alert-error text-[13px]">{error.message}</span>}
       </div>
-    </form>
+    </Form>
   );
 }

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, PackagePlus, RotateCcw, Trash2, Undo2 } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 
@@ -98,7 +99,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5" noValidate>
+    <Form onSubmit={submit} className="space-y-5" noValidate>
       <fieldset>
         <legend className="label">{t("inventory.movementType")}</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -129,7 +130,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
       <button type="submit" className="btn btn-primary w-full" disabled={pending}>
         {pending ? t("common.recording") : t("inventory.recordType", { value: t(chosen.label).toLowerCase() })}
       </button>
-    </form>
+    </Form>
   );
 }
 
@@ -167,7 +168,7 @@ function CountForm({ storeId, item, onDone }: { storeId: string; item: StockItem
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5" noValidate>
+    <Form onSubmit={submit} className="space-y-5" noValidate>
       <div className="rounded-lg bg-canvas p-4 ring-1 ring-line-soft">
         <p className="text-[12.5px] text-muted">{t("inventory.stockInTheSystem")}</p>
         <p className="num mt-0.5 text-[22px] font-[640] text-ink">{item.onHand === null ? t("common.none2") : `${fmt.qty(item.onHand)} ${fmt.unit(item.baseUnit)}`}</p>
@@ -186,6 +187,6 @@ function CountForm({ storeId, item, onDone }: { storeId: string; item: StockItem
       <button type="submit" className="btn btn-primary w-full" disabled={pending}>
         <ClipboardCheck size={16} /> {pending ? t("common.saving") : t("inventory.saveCount")}
       </button>
-    </form>
+    </Form>
   );
 }

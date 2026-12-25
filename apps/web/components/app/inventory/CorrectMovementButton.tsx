@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Undo2 } from "lucide-react";
+import { Form } from "@/components/ui/Form";
 import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
@@ -39,7 +40,7 @@ export function CorrectMovementButton({ storeId, movementId, label, delta, unit 
         <Undo2 size={14} />{" "}{t("common.correct")}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={t("inventory.correctAMovement")} description={t("inventory.recordsAReversingLineTheOriginal")} width="max-w-[440px]">
-        <form onSubmit={submit} className="space-y-5" noValidate>
+        <Form onSubmit={submit} className="space-y-5" noValidate>
           <div className="rounded-lg bg-canvas p-4 text-[13px] ring-1 ring-line-soft">
             <p className="text-muted">{t("inventory.lineToReverse")}</p>
             <p className="mt-0.5 font-[600] text-ink">
@@ -55,7 +56,7 @@ export function CorrectMovementButton({ storeId, movementId, label, delta, unit 
           </div>
           {error && <p className="alert-error" role="alert">{error}</p>}
           <button type="submit" className="btn btn-primary w-full" disabled={pending}>{pending ? t("common.saving") : t("inventory.recordCorrection")}</button>
-        </form>
+        </Form>
       </Drawer>
     </>
   );

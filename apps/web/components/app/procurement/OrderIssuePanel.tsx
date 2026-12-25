@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { DISPUTE_REASON_LABEL } from "@/lib/i18n/procurement";
 import { ErrorBox, Labeled } from "./shared";
@@ -32,7 +33,7 @@ export function OpenDisputeForm({ storeId, orderId }: { storeId: string; orderId
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
+    <Form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       <ErrorBox error={error} />
       <Labeled id="d-reason" label={t("common.reason")}>
         <select id="d-reason" name="reason" className="input" defaultValue="SHORT_DELIVERY">
@@ -51,6 +52,6 @@ export function OpenDisputeForm({ storeId, orderId }: { storeId: string; orderId
           {busy ? t("orders.opening") : t("common.openADispute")}
         </button>
       </div>
-    </form>
+    </Form>
   );
 }

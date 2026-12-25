@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PencilLine, Search } from "lucide-react";
+import { Form } from "@/components/ui/Form";
 import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
@@ -69,7 +70,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
         description={t("sales.noPosNeededBlankNotRecorded")}
         width="max-w-[520px]"
       >
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        <Form onSubmit={submit} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="ds-date" className="label">{t("sales.date")}</label>
@@ -110,7 +111,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
           <button type="submit" className="btn btn-primary w-full" disabled={pending}>
             {pending ? t("common.recording") : t("sales.recordSalesProducts", { count: lines.length })}
           </button>
-        </form>
+        </Form>
       </Drawer>
     </>
   );

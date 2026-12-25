@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { INCOTERMS } from "@stockai/shared";
 import { CountrySelect, CurrencyOptions, LanguageOptions } from "../RegionFields";
@@ -47,7 +48,7 @@ export function SupplierForm({ storeId }: { storeId: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <Form onSubmit={onSubmit} noValidate className="space-y-4">
       <ErrorBox error={error} />
       <Labeled id="s-name" label={t("common.supplierName")}>
         <input id="s-name" name="name" required maxLength={120} className="input" placeholder={t("orders.exampleRiversideWholesale")} />
@@ -109,6 +110,6 @@ export function SupplierForm({ storeId }: { storeId: string }) {
       <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
         {pending ? t("common.saving") : t("common.addSupplier")}
       </button>
-    </form>
+    </Form>
   );
 }

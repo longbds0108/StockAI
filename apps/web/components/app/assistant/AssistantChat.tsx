@@ -1,5 +1,6 @@
 "use client";
 
+import { Form } from "@/components/ui/Form";
 import { useI18n } from "@/lib/i18n/client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -144,7 +145,7 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
           {error}
         </p>
       )}
-      <form
+      <Form
         className="mt-4 flex items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
@@ -168,7 +169,7 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
         <button type="submit" className="btn btn-primary" disabled={pending || draft.trim().length < 2}>
           <Send size={16} aria-hidden />{" "}{t("assistant.send")}
         </button>
-      </form>
+      </Form>
       <p className="hint mt-3">{t("assistant.yourQuestionAndTheRelatedFigures2")}</p>
     </section>
   );

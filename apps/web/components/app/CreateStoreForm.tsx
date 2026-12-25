@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { countryProfile, DEFAULT_CURRENCY, STORE_CATEGORIES } from "@stockai/shared";
+import { Form } from "@/components/ui/Form";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 import { CountrySelect, CurrencyOptions, TimeZoneSelect, useDeviceTimeZone } from "./RegionFields";
@@ -41,7 +42,7 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
 
   const fe = fieldErrors(error ?? undefined);
   return (
-    <form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
+    <Form onSubmit={onSubmit} className="mt-6 space-y-5" noValidate>
       {error && (
         <p role="alert" className="alert-error">
           {fmt.error(error.code)}
@@ -115,6 +116,6 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
       <button type="submit" disabled={pending} className="btn btn-primary w-full disabled:opacity-60">
         {pending ? t("common.creating") : t("common.createAStore")}
       </button>
-    </form>
+    </Form>
   );
 }

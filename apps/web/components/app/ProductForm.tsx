@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { suggestedUnits } from "@stockai/shared";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import type { ProductDto } from "@/lib/server/services/products";
 import { BarcodeScanButton } from "./BarcodeScanButton";
@@ -80,7 +81,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
   );
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-6">
+    <Form onSubmit={onSubmit} noValidate className="space-y-6">
       {error && (
         <p role="alert" className="alert-error">
           {fmt.error(error.code)}
@@ -159,7 +160,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
           </button>
         </div>
       )}
-    </form>
+    </Form>
   );
 }
 

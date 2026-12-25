@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiUpload, apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { PROOF_KIND_LABEL } from "@/lib/i18n/procurement";
 import { ErrorBox, Labeled } from "./shared";
@@ -111,7 +112,7 @@ export function EvidencePanel({
               {t("orders.selectedPreview", { fileName: file.fileName })}{" "}<a href={fileUrl(file.id)} target="_blank" rel="noopener" className="underline">{t("orders.openFile")}</a>
             </p>
           ) : null}
-          <form onSubmit={onRecord} noValidate className="grid gap-4 sm:grid-cols-3">
+          <Form onSubmit={onRecord} noValidate className="grid gap-4 sm:grid-cols-3">
             <Labeled id="ev-kind" label={t("orders.evidenceType")}>
               <select id="ev-kind" name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
                 {Object.entries(PROOF_KIND_LABEL).map(([k, label]) => (
@@ -135,7 +136,7 @@ export function EvidencePanel({
               </button>
               {FILE_KINDS.includes(kind) && !file ? <p className="mt-2 text-[12px] text-subtle">{t("orders.chooseAFileBeforeAddingThis")}</p> : null}
             </div>
-          </form>
+          </Form>
         </div>
       ) : null}
 
