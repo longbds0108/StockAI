@@ -14,7 +14,6 @@ async function createStore(page: Page, name: string) {
   await expect(page).toHaveURL(/\/onboarding/);
   await page.getByLabel("Tên cửa hàng").fill(name);
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -40,7 +39,7 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await dialog.getByLabel("Mã SKU").fill("COCA-330");
   await dialog.getByLabel("Đơn vị bán").fill("lon");
   await dialog.getByLabel("Số đơn vị mỗi thùng/lốc").fill("24");
-  await dialog.getByLabel("Giá bán (₫, không bắt buộc)").fill("10.000");
+  await dialog.getByLabel("Giá bán (USDC, không bắt buộc)").fill("0,45");
   await dialog.getByRole("button", { name: "Thêm sản phẩm" }).click();
   await expect(dialog).toBeHidden();
   const productLink = page.getByRole("link", { name: "Coca-Cola lon 330ml" });

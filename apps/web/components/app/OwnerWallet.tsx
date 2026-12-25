@@ -3,7 +3,7 @@
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ExternalLink, Fingerprint, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { Fingerprint, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { apiWrite } from "@/lib/client/api";
 import { useToast } from "@/components/ui/Toast";
 
@@ -126,31 +126,6 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-export function WalletAddress({ address, explorer }: { address: string; explorer: string }) {
-  const { t } = useI18n();
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard blocked: the address is still selectable */
-    }
-  }
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <code className="num min-w-0 break-all rounded-md bg-canvas px-2 py-1 text-[12.5px] text-ink ring-1 ring-line-soft">{address}</code>
-      <button type="button" className="icon-btn" onClick={copy} aria-label={t("common.copyWalletAddress")} data-tip={copied ? t("common.copied") : t("common.copy")}>
-        {copied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
-      </button>
-      <a className="icon-btn" href={`${explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" aria-label={t("common.viewOnTheArcTestnetExplorer")} data-tip="Explorer">
-        <ExternalLink size={16} />
-      </a>
     </div>
   );
 }

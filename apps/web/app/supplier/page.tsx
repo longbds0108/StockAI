@@ -1,16 +1,8 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { UI_LANGUAGES } from "@stockai/shared";
 import { SupplierOrderView } from "@/components/app/procurement/SupplierOrderView";
 import { I18nProvider } from "@/lib/i18n/client";
 import { DEFAULT_REGION, translate } from "@/lib/i18n/core";
-import { chosenLanguage } from "@/lib/server/text";
-
-/** Before the order is loaded we only know the browser: its chosen language, then Accept-Language, then English. */
-async function visitorLanguage() {
-  const wanted = ((await headers()).get("accept-language") ?? "").split(",").map((x) => x.trim().slice(0, 2).toLowerCase());
-  return (await chosenLanguage()) ?? UI_LANGUAGES.find((l) => l === wanted.find((w) => (UI_LANGUAGES as readonly string[]).includes(w))) ?? DEFAULT_REGION.language;
-}
+import { visitorLanguage } from "@/lib/server/visitor";
 
 /**
  * Public confirmation page for a supplier. No account, no app navigation, not indexed, and it sends no referrer.
@@ -30,7 +22,7 @@ export default async function SupplierConfirmPage() {
   const language = await visitorLanguage();
   return (
     <I18nProvider region={{ ...DEFAULT_REGION, language, locale: language }}>
-      <SupplierOrderView />
+      <div className="app-ui"><SupplierOrderView /></div>
     </I18nProvider>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CURRENCY_CODES, DEFAULT_CURRENCY, LEGACY_CURRENCY } from "./currency";
+import { DEFAULT_CURRENCY } from "./currency";
 import { countryProfile, isCountryCode, isLocaleTag, isTimeZone, UNIT_SYSTEMS } from "./region";
 
 /* ---------- Envelopes ---------- */
@@ -30,7 +30,8 @@ export const paginationSchema = z.object({
 });
 
 /* ---------- Stores ---------- */
-export const currencySchema = z.enum(CURRENCY_CODES);
+/** New amounts are in USDC only (ADR-008). */
+export const currencySchema = z.literal(DEFAULT_CURRENCY, { error: "USDC only" });
 const countrySchema = z.string().refine(isCountryCode, "Unknown country");
 const regionFields = {
   country: countrySchema,
@@ -41,31 +42,30 @@ const regionFields = {
 };
 
 /**
- * A new store: English and USDC unless the owner chooses otherwise; the country suggests the rest. A request with
- * the Vietnamese time zone and no country comes from a client older than ADR-005 and keeps what it always got:
- * Vietnam, Vietnamese, VND.
+ * A new store counts in USDC and starts in English; the country suggests language, time zone and units, and the owner
+ * can choose each one. Without a mode the server decides (Arc Testnet when it is switched on).
  */
 export const createStoreSchema = z
-  .object({ name: trimmed(1, 80), category: z.enum(STORE_CATEGORIES), mode: z.enum(STORE_MODES).default("WEB2_VND") })
+  .object({ name: trimmed(1, 80), category: z.enum(STORE_CATEGORIES), mode: z.enum(STORE_MODES).optional() })
   .extend(z.object(regionFields).partial().shape)
   .transform((v) => {
-    const legacy = v.country === undefined && v.timezone === "Asia/Ho_Chi_Minh";
-    const profile = countryProfile(legacy ? "VN" : v.country);
+    const country = v.country ?? null;
+    const profile = countryProfile(country);
     return {
       name: v.name,
       category: v.category,
       mode: v.mode,
-      country: v.country ?? (legacy ? "VN" : null),
+      country,
       locale: v.locale ?? profile.locale,
       timezone: v.timezone ?? profile.timezone,
-      currency: v.currency ?? (legacy ? LEGACY_CURRENCY : DEFAULT_CURRENCY),
+      currency: DEFAULT_CURRENCY,
       unitSystem: v.unitSystem ?? profile.unitSystem,
     };
   });
 export type CreateStoreInput = z.output<typeof createStoreSchema>;
 
 export const updateStoreSchema = z
-  .object({ name: trimmed(1, 80), category: z.enum(STORE_CATEGORIES), ...regionFields })
+  .object({ name: trimmed(1, 80), category: z.enum(STORE_CATEGORIES), ...regionFields, /** a fast-selling product counted longer ago than this is out of date */ staleCountHours: z.number().int().min(24).max(720) })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
@@ -111,16 +111,11 @@ const productFields = {
   moq: nonNegInt().nullable().optional(),
   /** Days between two orders (review period), used by the order-up-to level. */
   reviewDays: z.number().int().min(1).max(90).optional(),
-  /** Minor units of priceCurrency as a digit string; the currency defaults to the store's. */
+  /** USDC in minor units (6 decimals) as a digit string. */
   priceMinor: z.string().trim().regex(/^\d{1,18}$/).nullable().optional(),
   priceCurrency: currencySchema.optional(),
-  /** Whole dong as a digit string (the key before ADR-005; sets the price currency to VND). */
-  priceVnd: z.string().trim().regex(/^\d{1,15}$/).nullable().optional(),
 };
 
-const onePrice = (v: { priceMinor?: string | null; priceVnd?: string | null; priceCurrency?: string }) =>
-  v.priceVnd == null || (v.priceMinor == null && (v.priceCurrency === undefined || v.priceCurrency === LEGACY_CURRENCY));
-const ONE_PRICE = { message: "Send one price; priceVnd is only for VND", path: ["priceVnd"] };
 const minMaxOk = (v: { minQty?: number | null; maxQty?: number | null }) =>
   v.minQty == null || v.maxQty == null || v.minQty <= v.maxQty;
 
@@ -132,16 +127,14 @@ export const createProductSchema = z
     packSize: productFields.packSize.default(1),
     reviewDays: z.number().int().min(1).max(90).default(7),
   })
-  .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] })
-  .refine(onePrice, ONE_PRICE);
+  .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] });
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 
 export const updateProductSchema = z
   .object({ ...productFields, active: z.boolean() })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update")
-  .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] })
-  .refine(onePrice, ONE_PRICE);
+  .refine(minMaxOk, { message: "Min must not exceed max", path: ["minQty"] });
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 
 /* ---------------- Inventory (M1) ---------------- */
@@ -202,10 +195,8 @@ export const importFileSchema = z.object({
 export type ImportFileInput = z.infer<typeof importFileSchema>;
 
 /** Template headers from spec §4 (order matters for the downloadable template). */
-export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price", "price_currency"] as const;
-/** Same file with the column stores in Vietnam already use. Both are accepted everywhere. */
-export const PRODUCT_CSV_COLUMNS_VND = [...PRODUCT_CSV_COLUMNS.slice(0, -2), "price_vnd"] as const;
-export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "unit_price", "discount", "currency", "source", "stockout_flag"] as const;
+export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price_usdc"] as const;
+export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "unit_price_usdc", "discount_usdc", "source", "stockout_flag"] as const;
 
 /* ---------------- Documents / OCR review (M1.5) ---------------- */
 
@@ -228,7 +219,7 @@ export const documentDraftSchema = z.object({
   supplierName: z.string().trim().max(160).nullable(),
   invoiceNumber: z.string().trim().max(40).nullable(),
   documentDate: z.iso.date().nullable(),
-  /** the invoice's own currency; left out = as read from the document */
+  /** amounts of an invoice in another currency are never relabelled: the person types them in USDC or leaves them out */
   currency: currencySchema.optional(),
   totalMinor: moneyMinor.nullable(),
   shippingFeeMinor: moneyMinor.nullable(),
@@ -274,8 +265,7 @@ export const dailySalesSchema = z.object({
         currency: currencySchema.optional(),
         /** total discount on this product that day */
         discountMinor: moneyMinor.optional(),
-      }).refine((l) => (l.unitPriceMinor == null) || l.currency !== undefined, { message: "Name the currency of the price", path: ["currency"] })
-        .refine((l) => l.discountMinor === undefined || l.unitPriceMinor != null, { message: "A discount needs a price", path: ["discountMinor"] }),
+      }).refine((l) => l.discountMinor === undefined || l.unitPriceMinor != null, { message: "A discount needs a price", path: ["discountMinor"] }),
     )
     .min(1)
     .max(500)
@@ -321,6 +311,14 @@ export const productCostSchema = z.object({
   reason: amountReason,
 });
 export type ProductCostInput = z.infer<typeof productCostSchema>;
+
+/** What the owner says can be spent on stock, and what must stay untouched. */
+export const budgetSchema = z.object({
+  availableMinor: moneyMinor,
+  reserveMinor: moneyMinor,
+  note: z.string().trim().max(300).optional(),
+  expectedVersion: z.number().int().min(0),
+});
 
 /* ---------- Assistant (read-only) ---------- */
 export const ASSISTANT_QUESTION_MAX = 500;

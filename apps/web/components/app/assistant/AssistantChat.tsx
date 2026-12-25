@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, Loader2, Send } from "lucide-react";
 import { ASSISTANT_QUESTION_MAX, type ASSISTANT_PAGES } from "@stockai/shared";
+import { OrderProposals } from "@/components/app/procurement/OrderProposals";
 import { apiWrite } from "@/lib/client/api";
 import type { AssistantAnswer } from "@/lib/server/services/assistant";
 
@@ -117,6 +118,13 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
                   <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden />
                   <span>{t("assistant.theNumberWasNotFoundIn", { value: turn.info.unverifiedNumbers.slice(0, 5).join(", ") })}</span>
                 </p>
+              )}
+              {turn.info.proposals.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-[13.5px] font-[620]">{t("proposal.title")}</p>
+                  <p className="hint mb-2">{t("proposal.hint")}</p>
+                  <OrderProposals items={turn.info.proposals} />
+                </div>
               )}
               {turn.info.pages.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">

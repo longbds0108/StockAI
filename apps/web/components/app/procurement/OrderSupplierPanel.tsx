@@ -10,8 +10,8 @@ import { ErrorBox, Labeled } from "./shared";
 
 type LinkInfo = { url: string; zaloText: string; expiresAt: string } | null;
 
-/** Creates a one-time confirmation link (valid for chosen hours) and the Zalo text to copy. No paid API is used. */
-export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, flags }: { storeId: string; orderId: string; hasLiveLink: boolean; flags: { create: boolean; revoke: boolean } }) {
+/** Creates a one-time confirmation link (valid for chosen hours) and the message to copy or open in the mail or SMS app. No paid API is used. */
+export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subject, flags }: { storeId: string; orderId: string; hasLiveLink: boolean; contact: { email: string | null; phone: string | null }; subject: string; flags: { create: boolean; revoke: boolean } }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -77,9 +77,14 @@ export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, flags }: { st
           <Labeled id="link-zalo" label={t("orders.messageToSend")}>
             <textarea id="link-zalo" readOnly rows={8} value={info.zaloText} className="input font-mono text-[12.5px]" />
           </Labeled>
+          <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(info.zaloText).then(() => toast(t("orders.messageCopied")))}>
             {t("orders.copyMessage")}
           </button>
+          {/* the device's own mail and message apps; StockAI sends nothing itself */}
+          <a className="btn btn-ghost btn-sm" href={`mailto:${encodeURIComponent(contact.email ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(info.zaloText)}`}>{t("orders.openInEmail")}</a>
+          <a className="btn btn-ghost btn-sm" href={`sms:${(contact.phone ?? "").replace(/[^+\d]/g, "")}?&body=${encodeURIComponent(info.zaloText)}`}>{t("orders.openInSms")}</a>
+          </div>
         </div>
       ) : null}
       {flags.revoke && hasLiveLink ? (

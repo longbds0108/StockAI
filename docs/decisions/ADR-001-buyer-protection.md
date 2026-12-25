@@ -36,6 +36,8 @@ Modules that need no blockchain continue even while Circle credentials are missi
 
 ### D3. Order state machine (supersedes the enum in spec §8.2)
 
+> Note, 2026-12-25 ([ADR-006](ADR-006-m4-escrow-vault.md) C10 and section 4.1): the supplier may propose a cancellation as well as the owner. Only the other side can accept it, and the money goes to the vault's free balance only. The state list of ADR-006 4.1 is the one that is built.
+
 ```text
 None ─authorize(owner)→ Authorized ─fund(executor, policy re-checked)→ Funded
 Authorized ─revoke(owner) or authExpiry passed→ Revoked            (no funds moved)

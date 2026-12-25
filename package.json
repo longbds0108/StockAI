@@ -12,11 +12,13 @@
     "db:generate": "pnpm --filter @stockai/db generate",
     "db:migrate": "pnpm --filter @stockai/db migrate:deploy",
     "db:migrate:dev": "pnpm --filter @stockai/db migrate:dev",
-    "db:seed": "pnpm --filter @stockai/db seed",
+    "db:seed": "pnpm --filter @stockai/web seed:demo",
     "lint": "pnpm --filter @stockai/web lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @stockai/web test:e2e",
+    "proof": "pnpm --filter @stockai/chain proof",
+    "test:e2e:arc": "pnpm --filter @stockai/web test:e2e:arc",
     "worker": "pnpm --filter @stockai/worker start",
     "dev:web": "pnpm --filter @stockai/web dev"
   }

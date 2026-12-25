@@ -3,19 +3,19 @@
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { apiUpload, apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { FILE_REJECT_LABEL } from "@/lib/i18n/labels";
+import { QUOTE_WARNING } from "@/lib/i18n/procurement";
 import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { zonedTime } from "@stockai/shared";
-import { CurrencyOptions } from "../RegionFields";
 import { ErrorBox, INVALID_AMOUNT, Labeled } from "./shared";
 
 type Product = { id: string; name: string; sku: string; baseUnit: string };
 
 /** Adds or updates a catalog price. Each change is recorded in the price history on the server. */
-export function CatalogForm({ storeId, supplierId, products, currency: initial }: { storeId: string; supplierId: string; products: Product[]; currency: string }) {
-  const { t, fmt } = useI18n();
-  const [currency, setCurrency] = useState(initial);
+export function CatalogForm({ storeId, supplierId, products }: { storeId: string; supplierId: string; products: Product[] }) {
+  const { t, fmt, currency } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -62,11 +62,6 @@ export function CatalogForm({ storeId, supplierId, products, currency: initial }
       <Labeled id="c-price" label={t("orders.purchasePricePerUnit", { currency: fmt.symbol(currency) })}>
         <input id="c-price" name="unitPrice" inputMode="decimal" required className="input" />
       </Labeled>
-      <Labeled id="c-currency" label={t("region.priceCurrency")}>
-        <select id="c-currency" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          <CurrencyOptions />
-        </select>
-      </Labeled>
       <Labeled id="c-moq" label={t("orders.minimumOrderQuantity")}>
         <input id="c-moq" name="moqUnits" inputMode="numeric" defaultValue="1" className="input" />
       </Labeled>
@@ -91,19 +86,120 @@ const endOfDay = (ymd: string, timeZone: string) => {
 type CatalogLine = { productId: string; productName: string; sku: string; baseUnit: string; unitPriceMinor: string; currency: string; moqUnits: number; leadDays: number };
 type RowState = { on: boolean; price: string; moq: string; lead: string };
 
-/** A draft quote from the supplier's catalog. Only a confirmed quote can price an order. */
-export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currency: initial }: { storeId: string; supplierId: string; catalog: CatalogLine[]; defaultExpiry: string; currency: string }) {
-  const { t, fmt, timezone } = useI18n();
-  // one quote has one currency; a catalog price in another currency is not carried over
-  const [currency, setCurrency] = useState(() => (catalog.some((c) => c.currency === initial) ? initial : (catalog[0]?.currency ?? initial)));
-  const priceIn = (c: CatalogLine, cur: string) => (c.currency === cur ? fmt.moneyInput(c.unitPriceMinor, cur) : "");
+type ReadLine = { productId: string; productName: string; sku: string; baseUnit: string; text: string; unitPriceMinor: string | null; moqUnits: number | null; leadDays: number | null; warnings: string[] };
+type ReadQuote = { lines: ReadLine[]; shippingFeeMinor: string | null; validUntil: string | null; unmatched: string[] };
+type Reading = { quote: ReadQuote; source: "MESSAGE" | "DOCUMENT"; documentId: string | null };
+
+/** A draft quote: typed in, or filled from a supplier's message or photo and checked by a person. */
+export function QuoteDraft({ storeId, supplierId, catalog, defaultExpiry }: { storeId: string; supplierId: string; catalog: CatalogLine[]; defaultExpiry: string }) {
+  const { t } = useI18n();
+  const [reading, setReading] = useState<{ n: number; value: Reading } | null>(null);
+  return (
+    <div className="space-y-5">
+      <QuoteReader storeId={storeId} onRead={(value) => setReading((r) => ({ n: (r?.n ?? 0) + 1, value }))} />
+      {catalog.length > 0 || (reading && reading.value.quote.lines.length > 0) ? (
+        <QuoteForm key={reading?.n ?? 0} storeId={storeId} supplierId={supplierId} catalog={catalog} defaultExpiry={defaultExpiry} reading={reading?.value ?? null} onSaved={() => setReading(null)} />
+      ) : (
+        <p className="text-[13px] text-muted">{t("qread.orPrices")}</p>
+      )}
+    </div>
+  );
+}
+
+const PHOTO_WAIT_MS = 120_000;
+
+/** Reads a pasted message, or a photo through the same recognition as invoices. Only fills in the form. */
+function QuoteReader({ storeId, onRead }: { storeId: string; onRead: (r: Reading) => void }) {
+  const { t, fmt } = useI18n();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState<"" | "text" | "photo">("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function read(body: { text: string } | { documentId: string }) {
+    const r = await apiWrite<ReadQuote>("POST", `/api/v1/stores/${storeId}/quotes/read`, body, { key: crypto.randomUUID() });
+    if (!r.ok) return setProblem(fmt.error(r.error.code));
+    if (r.data.lines.length === 0) return setProblem(t("qread.nothing"));
+    const documentId = "documentId" in body ? body.documentId : null;
+    onRead({ quote: r.data, source: documentId ? "DOCUMENT" : "MESSAGE", documentId });
+  }
+
+  async function readText() {
+    setBusy("text");
+    setProblem(null);
+    await read({ text });
+    setBusy("");
+  }
+
+  async function readPhoto(file: File | undefined) {
+    if (!file) return;
+    setBusy("photo");
+    setProblem(null);
+    const up = await apiUpload<{ id: string }>(storeId, file, { purpose: "INVOICE", key: crypto.randomUUID(), fields: { source: "UPLOAD" } });
+    const details = up.ok || Array.isArray(up.error.details) ? undefined : up.error.details;
+    const id = up.ok ? up.data.id : details?.documentId;
+    if (!id) {
+      setProblem(up.ok ? null : details?.reason && FILE_REJECT_LABEL[details.reason] ? t(FILE_REJECT_LABEL[details.reason]!) : fmt.error(up.error.code));
+      return setBusy("");
+    }
+    const until = Date.now() + PHOTO_WAIT_MS;
+    let status = "QUEUED";
+    while (status === "QUEUED" || status === "PROCESSING") {
+      if (Date.now() > until) {
+        setProblem(t("qread.photoSlow"));
+        return setBusy("");
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+      const res = await fetch(`/api/v1/stores/${storeId}/documents/${id}`, { credentials: "same-origin" }).then((r) => r.json()).catch(() => null);
+      status = res?.data?.status ?? status;
+    }
+    if (status === "NEEDS_REVIEW") await read({ documentId: id });
+    else setProblem(t(status === "FAILED" ? "qread.photoFailed" : "qread.photoUsed"));
+    setBusy("");
+  }
+
+  return (
+    <div className="rounded-[14px] border border-line-soft p-4">
+      <Labeled id="qr-text" label={t("qread.title")} hint={t("qread.hint")}>
+        <textarea id="qr-text" className="input min-h-24" maxLength={10_000} value={text} placeholder={t("qread.placeholder")} onChange={(e) => setText(e.target.value)} />
+      </Labeled>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== "" || !text.trim()} onClick={readText}>
+          {t(busy === "text" ? "qread.reading" : "qread.readMessage")}
+        </button>
+        <label className={`btn btn-ghost btn-sm ${busy !== "" ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
+          {t(busy === "photo" ? "qread.reading" : "qread.readPhoto")}
+          <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy !== ""} onChange={(e) => { void readPhoto(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      </div>
+      {problem ? <p role="alert" className="field-error mt-3">{problem}</p> : null}
+    </div>
+  );
+}
+
+/** Lines from the supplier's catalog, and products found by the reader. Only a confirmed quote can price an order. */
+function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading, onSaved }: { storeId: string; supplierId: string; catalog: CatalogLine[]; defaultExpiry: string; reading: Reading | null; onSaved: () => void }) {
+  const { t, fmt, timezone, currency } = useI18n();
+  // a catalog price from before USDC is not carried over
+  const priceOf = (c: CatalogLine) => (c.currency === currency ? fmt.moneyInput(c.unitPriceMinor, currency) : "");
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const found = new Map((reading?.quote.lines ?? []).map((l) => [l.productId, l]));
+  const catalog: CatalogLine[] = [
+    ...known,
+    ...[...found.values()].filter((l) => !known.some((c) => c.productId === l.productId)).map((l) => ({ ...l, unitPriceMinor: l.unitPriceMinor ?? "0", currency: l.unitPriceMinor ? currency : "", moqUnits: 1, leadDays: 2 })),
+  ];
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
-    Object.fromEntries(catalog.map((c) => [c.productId, { on: c.currency === currency, price: priceIn(c, currency), moq: String(c.moqUnits), lead: String(c.leadDays) }])),
+    Object.fromEntries(
+      catalog.map((c) => {
+        const l = found.get(c.productId);
+        // after a reading only what it found is ticked; a price it could not read stays empty and is never the old one
+        const price = reading ? (l?.unitPriceMinor ? fmt.moneyInput(l.unitPriceMinor, currency) : l ? "" : priceOf(c)) : priceOf(c);
+        return [c.productId, { on: reading ? l !== undefined : c.currency === currency, price, moq: String(l?.moqUnits ?? c.moqUnits), lead: String(l?.leadDays ?? c.leadDays) }];
+      }),
+    ),
   );
 
   const set = (id: string, patch: Partial<RowState>) => setRows((r) => ({ ...r, [id]: { ...r[id]!, ...patch } }));
@@ -130,6 +226,8 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
       shippingFeeMinor,
       deliveryTerms: String(fd.get("deliveryTerms") ?? "").trim() || null,
       note: String(fd.get("note") ?? "").trim() || null,
+      source: reading?.source ?? "MANUAL",
+      sourceDocumentId: reading?.documentId ?? null,
       lines,
     };
     setPending(true);
@@ -139,28 +237,19 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
     if (!r.ok) return setError(r.error);
     idem.reset();
     toast(t("orders.draftQuoteCreatedCheckItAnd"));
+    onSaved();
     router.refresh();
   }
 
   return (
     <Form onSubmit={onSubmit} noValidate className="space-y-4">
       <ErrorBox error={error} />
-      <div className="sm:w-72">
-        <Labeled id="q-currency" label={t("region.quoteCurrency")} hint={t("region.quoteCurrencyHint")}>
-          <select
-            id="q-currency"
-            className="input"
-            value={currency}
-            onChange={(e) => {
-              const next = e.target.value;
-              setCurrency(next);
-              setRows((r) => Object.fromEntries(catalog.map((c) => [c.productId, { ...r[c.productId]!, price: priceIn(c, next) }])));
-            }}
-          >
-            <CurrencyOptions />
-          </select>
-        </Labeled>
-      </div>
+      {reading ? (
+        <div className="alert-info" role="status">
+          <p className="font-[580]">{t("qread.check")}</p>
+          {reading.quote.unmatched.length > 0 ? <p className="mt-1">{t("qread.unmatched", { lines: reading.quote.unmatched.join(" · ") })}</p> : null}
+        </div>
+      ) : null}
       <div className="overflow-x-auto">
         <table className="data-table">
           <thead>
@@ -180,7 +269,11 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
                   <td>
                     <input type="checkbox" aria-label={t("orders.includeInTheQuote", { productName: c.productName })} checked={r.on} onChange={(e) => set(c.productId, { on: e.target.checked })} />
                   </td>
-                  <td>{c.productName}</td>
+                  <td>
+                    {c.productName}
+                    {found.has(c.productId) ? <p className="mt-0.5 max-w-80 text-[12px] text-muted">“{found.get(c.productId)!.text}”</p> : null}
+                    {found.get(c.productId)?.warnings.map((w) => <p key={w} className="text-[12px] text-warning-ink">{t(QUOTE_WARNING[w] ?? w)}</p>)}
+                  </td>
                   <td className="text-right">
                     <input aria-label={t("orders.priceOf", { productName: c.productName })} inputMode="decimal" className="input w-32 text-right" value={r.price} onChange={(e) => set(c.productId, { price: e.target.value })} />
                   </td>
@@ -198,10 +291,10 @@ export function QuoteForm({ storeId, supplierId, catalog, defaultExpiry, currenc
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <Labeled id="q-expiry" label={t("common.quoteValidUntil")} hint={t("orders.atMost180Days")}>
-          <input id="q-expiry" name="expiry" type="date" required defaultValue={defaultExpiry} className="input" />
+          <input id="q-expiry" name="expiry" type="date" required defaultValue={reading?.quote.validUntil ?? defaultExpiry} className="input" />
         </Labeled>
         <Labeled id="q-ship" label={t("common.shippingFee", { currency: fmt.symbol(currency) })}>
-          <input id="q-ship" name="shippingFee" inputMode="decimal" defaultValue="0" className="input" />
+          <input id="q-ship" name="shippingFee" inputMode="decimal" defaultValue={reading?.quote.shippingFeeMinor ? fmt.moneyInput(reading.quote.shippingFeeMinor, currency) : "0"} className="input" />
         </Labeled>
         <Labeled id="q-terms" label={t("orders.deliveryTerms")}>
           <input id="q-terms" name="deliveryTerms" maxLength={300} className="input" />

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileUp, RotateCcw, Upload } from "lucide-react";
 import { toCsv } from "@stockai/domain";
-import { PRODUCT_CSV_COLUMNS, PRODUCT_CSV_COLUMNS_VND, SALES_CSV_COLUMNS } from "@stockai/shared";
+import { PRODUCT_CSV_COLUMNS, SALES_CSV_COLUMNS } from "@stockai/shared";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 import type { ImportPreview } from "@/lib/server/services/imports";
@@ -49,7 +49,7 @@ const FILE_ERROR: Record<string, string> = {
 type FileErrorDetails = { fileError?: string; line?: number; missing?: string[]; field?: string; maxRows?: number; maxBytes?: number };
 
 export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialKind }: { storeId: string; maxBytes: number; maxRows: number; canProducts: boolean; initialKind?: Kind }) {
-  const { t, fmt, currency } = useI18n();
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -60,8 +60,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"preview" | "apply" | null>(null);
   const [show, setShow] = useState<"all" | "ERROR" | "SKIP">("all");
-  // stores in VND keep the template they already use; every file format stays accepted
-  const info = kind === "PRODUCTS" && currency === "VND" ? { ...KIND_INFO.PRODUCTS, columns: PRODUCT_CSV_COLUMNS_VND } : KIND_INFO[kind];
+  const info = KIND_INFO[kind];
 
   // A file chosen before hydration fires no React onChange: pick it up once mounted.
   useEffect(() => {

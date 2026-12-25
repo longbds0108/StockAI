@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AlertTriangle, ChevronRight, ClipboardCheck, FileSpreadsheet, Package, PackagePlus, Plus, Search, SearchX } from "lucide-react";
 import { ProductAvatar } from "@/components/app/ProductAvatar";
 import { BarcodeLookup } from "@/components/app/inventory/BarcodeLookup";
+import { StockCheckNotice } from "@/components/app/inventory/StockCheckNotice";
 import { StockActionDrawer } from "@/components/app/inventory/StockActionDrawer";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/ui/MetricCard";
@@ -10,7 +11,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { INVENTORY_FILTERS, listInventory, type InventoryFilter, type InventoryRowDto } from "@/lib/server/services/inventory";
+import { getStockCheck, INVENTORY_FILTERS, listInventory, type InventoryFilter, type InventoryRowDto } from "@/lib/server/services/inventory";
 import { STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
 
 export const generateMetadata = pageTitle("inventory.inventoryPageTitle");
@@ -45,6 +46,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
        WHERE p.store_id = ${access.storeId}::uuid AND p.active`,
   ]);
   const c = counts[0] ?? { out: 0, low: 0, unknown: 0, stale: 0 };
+  const check = hasPermission(access, "inventory.correct") ? await getStockCheck(access) : null;
   const canMove = hasPermission(access, "inventory.move");
   const canCount = hasPermission(access, "inventory.count");
   const href = (patch: Partial<SearchParams>) => {
@@ -69,6 +71,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           ) : undefined
         }
       />
+
+      {check && productCount > 0 && <StockCheckNotice check={check} />}
 
       {productCount === 0 ? (
         <div className="app-card">

@@ -20,9 +20,11 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { mainAndRest, percent } from "@/components/app/finance/MoneyText";
 import { RevenueTrend } from "@/components/app/finance/RevenueTrend";
 import { trendDays } from "@/components/app/finance/trend-days";
+import { StockCheckNotice } from "@/components/app/inventory/StockCheckNotice";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
@@ -30,6 +32,7 @@ import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { inventoryValuation, purchasesSummary, resolvePeriod, revenueSummary } from "@/lib/server/services/finance";
 import { getForecastOverview } from "@/lib/server/services/forecast";
+import { getStockCheck } from "@/lib/server/services/inventory";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 
@@ -68,6 +71,7 @@ export default async function DashboardPage() {
            COUNT(*) FILTER (WHERE b.product_id IS NULL)::int AS unknown
       FROM products p LEFT JOIN inventory_balances b ON b.product_id = p.id AND b.store_id = p.store_id
      WHERE p.store_id = ${access.storeId}::uuid AND p.active`;
+  const stockCheck = hasPermission(access, "inventory.correct") ? await getStockCheck(access) : null;
   const counted = stock?.counted ?? 0;
   const canCreate = hasPermission(access, "product.create");
   const arcOwner = store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.manage");
@@ -114,6 +118,8 @@ export default async function DashboardPage() {
         subtitle={<span className="capitalize-first">{fmt.date(new Date(), { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })} · {t(CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL])}</span>}
       />
 
+      {stockCheck && <StockCheckNotice check={stockCheck} quiet />}
+
       {active === 0 && canCreate && (
         <section aria-label={t("dashboard.getStarted")} className="app-card mb-5 p-5">
           <h2 className="card-title">{t("dashboard.gettingStartedWithAnEmptyStore")}</h2>
@@ -153,6 +159,7 @@ export default async function DashboardPage() {
           <section aria-label={t("dashboard.charts")} className="grid gap-5 md:grid-cols-2">
             {finance && <TrendCard sales={finance.sales} />}
             {finance && <StockBreakdown stock={finance.stock} bought={finance.bought} />}
+            {finance && <BudgetCard access={access} />}
             {!fc && <ChartPlaceholder icon={LineChart} title={t("common.demandForecast")} need={t("dashboard.needsStockAndSales")} />}
           </section>
         </div>

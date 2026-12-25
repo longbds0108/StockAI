@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getForecastOverview, listForecastItems } from "@/lib/server/services/forecast";
-import { CONFIDENCE_LABEL, OUTCOME_LABEL, RISK_LABEL, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
+import { CONFIDENCE_LABEL, INFERRED_LABEL, OUTCOME_LABEL, RISK_LABEL, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
 
 export const generateMetadata = pageTitle("forecast.demandForecastPageTitle");
 
@@ -117,7 +117,7 @@ export default async function ForecastPage() {
           <section className="app-card mt-4 p-4 sm:p-5">
             <h2 className="card-title">{t("forecast.howToReadTheResults")}</h2>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] text-muted">
-              <li>{t("forecast.eachProductHasAForecastSource", { value: Object.values(OUTCOME_LABEL).map((k) => t(k)).join(" · ") })}</li>
+              <li>{t("forecast.eachProductHasAForecastSource", { value: Object.values(OUTCOME_LABEL).map((k) => t(k)).join(" · ") + ` · ${t(INFERRED_LABEL)}` })}</li>
               <li>{t("forecast.confidenceLowMeansYouShouldCheck", { value: Object.values(CONFIDENCE_LABEL).map((k) => t(k)).join(" · ") })}</li>
               <li>{t("forecast.riskLevel", { value: Object.values(RISK_LABEL).map((k) => t(k)).join(" · ") })}</li>
               <li>{t("forecast.dataComesFromRecordedSalesStock")}</li>

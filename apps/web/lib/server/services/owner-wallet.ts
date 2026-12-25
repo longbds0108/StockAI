@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
 import { ARC_TESTNET_CHAIN_ID, circleWalletsConfigured } from "../env";
+import { onChain } from "../chain/config";
 import { hitRateLimit } from "../rate-limit";
 import type { StoreAccess } from "../permissions/access";
 import {
@@ -9,6 +10,7 @@ import {
   issueLinkChallenge,
   normalizePublicKey,
   readUsdcBalance,
+  recoveryOwners,
   verifyPasskeyProof,
 } from "../circle/modular";
 import { recordAudit } from "./audit";
@@ -74,6 +76,8 @@ export async function linkOwnerWallet(access: StoreAccess, input: LinkOwnerWalle
   const row = await getDb().$transaction(async (tx) => {
     const before = await tx.chainWalletRef.findUnique({ where: { storeId_role: { storeId: access.storeId, role: "OWNER" } } });
     if (before && before.address === address && before.credentialId === input.credentialId && before.userId === access.userId) return before;
+    // the owner of a vault never changes: another wallet here would leave its money out of reach
+    if (await tx.chainVault.findUnique({ where: { storeId: access.storeId }, select: { id: true } })) throw new AppError("VAULT_EXISTS", "This store's vault belongs to the wallet already linked");
     const data = {
       userId: access.userId,
       provider: "CIRCLE_MODULAR",
@@ -83,6 +87,9 @@ export async function linkOwnerWallet(access: StoreAccess, input: LinkOwnerWalle
       accountType: "MSCA",
       credentialId: input.credentialId,
       publicKey,
+      recoveryAddress: null,
+      recoveryRegisteredAt: null,
+      recoveryTestedAt: null,
     };
     const saved = await tx.chainWalletRef.upsert({
       where: { storeId_role: { storeId: access.storeId, role: "OWNER" } },
@@ -102,6 +109,49 @@ export async function linkOwnerWallet(access: StoreAccess, input: LinkOwnerWalle
     return saved;
   });
   return toDto(row);
+}
+
+/**
+ * Records that the recovery key made from the 12 words is an owner of the wallet, as the chain says. The words stay
+ * in the browser; only the public address arrives here (ADR-006 section 4.4).
+ */
+export async function confirmRecoveryKey(access: StoreAccess, input: { recoveryAddress: unknown }, requestId?: string) {
+  const row = await requireWallet(access);
+  const address = typeof input.recoveryAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(input.recoveryAddress) ? input.recoveryAddress.toLowerCase() : null;
+  if (!address) throw new AppError("VALIDATION_FAILED", "The recovery address is missing", [{ path: "recoveryAddress", message: "Required" }]);
+  const owners = await onChain((c) => recoveryOwners(c, row.address as `0x${string}`));
+  if (!owners.addresses.includes(address)) throw new AppError("RECOVERY_REQUIRED", "The recovery key is not registered on the chain yet");
+  await getDb().$transaction(async (tx) => {
+    const same = row.recoveryAddress === address;
+    await tx.chainWalletRef.update({ where: { id: row.id }, data: { recoveryAddress: address, recoveryRegisteredAt: same ? row.recoveryRegisteredAt : new Date(), ...(same ? {} : { recoveryTestedAt: null }) } });
+    await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "wallet.recovery_registered", resource: "chain_wallet_ref", resourceId: row.id, after: { recoveryAddress: address }, requestId });
+  });
+}
+
+/**
+ * The drill: a second passkey, added with the recovery key, signs a fresh challenge, and the chain lists it as an
+ * owner. That proves the words on paper really give the wallet back.
+ */
+export async function confirmRecoveryDrill(access: StoreAccess, input: Omit<LinkOwnerWalletInput, "address">, requestId?: string) {
+  const row = await requireWallet(access);
+  if (!row.recoveryAddress) throw new AppError("RECOVERY_REQUIRED", "Register the recovery key first");
+  const publicKey = normalizePublicKey(input.publicKey);
+  verifyPasskeyProof(access.userId, access.storeId, { ...input, publicKey });
+  if (publicKey.toLowerCase() === row.publicKey.toLowerCase()) throw new AppError("PASSKEY_INVALID", "Use the new passkey, not the one the wallet was made with");
+  const owners = await onChain((c) => recoveryOwners(c, row.address as `0x${string}`));
+  if (!owners.addresses.includes(row.recoveryAddress)) throw new AppError("RECOVERY_REQUIRED", "The recovery key is not registered on the chain");
+  if (!owners.passkeys.includes(publicKey)) throw new AppError("PASSKEY_INVALID", "The new passkey is not an owner of this wallet yet");
+  await getDb().$transaction(async (tx) => {
+    await tx.chainWalletRef.update({ where: { id: row.id }, data: { recoveryTestedAt: new Date() } });
+    await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "wallet.recovery_tested", resource: "chain_wallet_ref", resourceId: row.id, after: { credentialId: input.credentialId }, requestId });
+  });
+}
+
+async function requireWallet(access: StoreAccess) {
+  await requireArcStore(access);
+  const row = await getDb().chainWalletRef.findUnique({ where: { storeId_role: { storeId: access.storeId, role: "OWNER" } } });
+  if (!row) throw new AppError("NOT_FOUND", "Create the owner wallet first");
+  return row;
 }
 
 export async function getOwnerWallet(access: StoreAccess): Promise<OwnerWalletDto | null> {

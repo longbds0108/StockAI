@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertMinor, crossRate, CURRENCY_CODES, CurrencyError, formatMoney, fromMinor, moneyInputText, parseMoneyInput, toMinor } from "./currency";
+import { CURRENCY_CODES, divRound, CurrencyError, formatMoney, fromMinor, moneyInputText, parseMoneyInput, toMinor } from "./currency";
 import { convertMeasure, countryProfile, formatLocale, isLocaleTag, isTimeZone, suggestedUnits, unitLabel, zonedTime } from "./region";
 import { createProductSchema, createStoreSchema } from "./api";
 
@@ -33,11 +33,9 @@ describe("money in minor units", () => {
     expect(formatMoney(null, "USD", "en")).toBe("—");
     expect(moneyInputText(1_250n, "EUR", "vi-VN")).toBe("12,5");
   });
-  it("converts with integer arithmetic, rounded half away from zero", () => {
-    expect(convertMinor(100_000n, "VND", "USD", crossRate("25000", "1"))).toBe(400n);
-    expect(convertMinor(4_000_000n, "USDC", "VND", "25000")).toBe(100_000n);
-    expect(convertMinor(1n, "JPY", "USD", "0.005")).toBe(1n);
-    expect(() => convertMinor(1n, "USD", "VND", "0")).toThrow(CurrencyError);
+  it("divides whole amounts, rounded half away from zero", () => {
+    expect([divRound(5n, 2n), divRound(-5n, 2n), divRound(4n, 3n)]).toEqual([3n, -3n, 1n]);
+    expect(() => divRound(1n, 0n)).toThrow(CurrencyError);
   });
 });
 
@@ -71,17 +69,16 @@ describe("countries, time zones and units", () => {
 
 describe("requests", () => {
   const base = { name: "Shop", category: "GROCERY" as const };
-  it("a new store is USDC and English; the old Vietnamese request still gives a VND store", () => {
+  it("a new store counts in USDC, in English, everywhere; the country suggests language and time zone", () => {
     expect(createStoreSchema.parse(base)).toMatchObject({ currency: "USDC", locale: "en", timezone: "UTC", country: null, unitSystem: "METRIC" });
     expect(createStoreSchema.parse({ ...base, country: "US" })).toMatchObject({ currency: "USDC", locale: "en-US", timezone: "America/New_York", unitSystem: "US" });
-    expect(createStoreSchema.parse({ ...base, timezone: "Asia/Ho_Chi_Minh" })).toMatchObject({ currency: "VND", locale: "vi-VN", country: "VN" });
-    for (const bad of [{ country: "XX" }, { currency: "BTC" }, { timezone: "Mars/Base" }, { locale: "xx" }]) expect(createStoreSchema.safeParse({ ...base, ...bad }).success).toBe(false);
+    expect(createStoreSchema.parse({ ...base, country: "VN" })).toMatchObject({ currency: "USDC", timezone: "Asia/Ho_Chi_Minh" });
+    expect(createStoreSchema.parse({ ...base, country: "SG", locale: "vi-SG", timezone: "Asia/Tokyo" })).toMatchObject({ currency: "USDC", locale: "vi-SG", timezone: "Asia/Tokyo" });
+    for (const bad of [{ country: "XX" }, { currency: "BTC" }, { currency: "VND" }, { timezone: "Mars/Base" }, { locale: "xx" }]) expect(createStoreSchema.safeParse({ ...base, ...bad }).success).toBe(false);
   });
-  it("one price per product: priceVnd is VND only", () => {
+  it("a price is in USDC; another currency is refused", () => {
     const p = { sku: "A", name: "A", baseUnit: "can" };
     expect(createProductSchema.safeParse({ ...p, priceMinor: "1250000", priceCurrency: "USDC" }).success).toBe(true);
-    expect(createProductSchema.safeParse({ ...p, priceVnd: "10000" }).success).toBe(true);
-    expect(createProductSchema.safeParse({ ...p, priceVnd: "10000", priceCurrency: "USDC" }).success).toBe(false);
-    expect(createProductSchema.safeParse({ ...p, priceVnd: "10000", priceMinor: "1" }).success).toBe(false);
+    expect(createProductSchema.safeParse({ ...p, priceMinor: "10000", priceCurrency: "VND" }).success).toBe(false);
   });
 });

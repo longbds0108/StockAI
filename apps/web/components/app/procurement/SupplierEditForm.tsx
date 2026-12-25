@@ -8,7 +8,7 @@ import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { CHANNEL_LABEL } from "@/lib/i18n/procurement";
 import { INCOTERMS } from "@stockai/shared";
-import { CountrySelect, CurrencyOptions, LanguageOptions } from "../RegionFields";
+import { CountrySelect, LanguageOptions } from "../RegionFields";
 import { ErrorBox, Labeled } from "./shared";
 
 export type SupplierEditable = {
@@ -18,7 +18,6 @@ export type SupplierEditable = {
   zalo: string | null;
   email: string | null;
   country: string | null;
-  currency: string | null;
   language: string | null;
   incoterm: string | null;
   preferredChannel: string;
@@ -48,7 +47,6 @@ export function SupplierEditForm({ storeId, supplier }: { storeId: string; suppl
       zalo: str("zalo"),
       email: str("email"),
       country: str("country"),
-      currency: str("currency"),
       language: str("language"),
       incoterm: str("incoterm"),
       preferredChannel: String(fd.get("preferredChannel") ?? "PHONE"),
@@ -99,12 +97,6 @@ export function SupplierEditForm({ storeId, supplier }: { storeId: string; suppl
       </Labeled>
       <Labeled id="se-country" label={t("region.country")}>
         <CountrySelect id="se-country" name="country" emptyLabel={t("region.notSet")} defaultValue={supplier.country ?? ""} />
-      </Labeled>
-      <Labeled id="se-currency" label={t("region.usualCurrency")}>
-        <select id="se-currency" name="currency" className="input" defaultValue={supplier.currency ?? ""}>
-          <option value="">{t("region.sameAsStore")}</option>
-          <CurrencyOptions />
-        </select>
       </Labeled>
       <Labeled id="se-language" label={t("region.messageLanguage")}>
         <select id="se-language" name="language" className="input" defaultValue={supplier.language ?? ""}>

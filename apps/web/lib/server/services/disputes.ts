@@ -3,8 +3,10 @@ import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
+import { latestTerm } from "./escrow";
 import { withStoreLock } from "./procurement-common";
 import { loadOrder } from "./orders";
+import { seesPayments } from "./payments";
 import { getStorage, storeVerified } from "./uploads";
 import { commitUpload, inspectFile } from "@stockai/documents/web";
 import { isUniqueViolation } from "@stockai/db";
@@ -67,8 +69,9 @@ export async function uploadEvidence(access: StoreAccess, input: { bytes: Uint8A
 /** Private evidence file, for a member with order access (served by the file route). */
 export async function readEvidence(access: StoreAccess, documentId: string) {
   if (!isUuid(documentId)) throw new AppError("NOT_FOUND", "Document not found");
-  const doc = await getDb().document.findFirst({ where: { id: documentId, storeId: access.storeId, source: "EVIDENCE" } });
-  if (!doc) throw new AppError("NOT_FOUND", "Document not found");
+  const doc = await getDb().document.findFirst({ where: { id: documentId, storeId: access.storeId, source: "EVIDENCE" }, include: { _count: { select: { paymentEntries: true, deliveryProofs: true } } } });
+  // proof of a payment (a bank transfer, a cash receipt) is for the people who may see payments
+  if (!doc || (doc._count.paymentEntries > 0 && doc._count.deliveryProofs === 0 && !seesPayments(access))) throw new AppError("NOT_FOUND", "Document not found");
   const bytes = await getStorage().get(doc.objectKey);
   if (createHash("sha256").update(bytes).digest("hex") !== doc.sha256) throw new AppError("INTERNAL", "Stored file failed its integrity check");
   return { bytes, contentType: doc.contentType, fileName: doc.fileName };
@@ -179,6 +182,8 @@ export async function resolveDispute(access: StoreAccess, disputeId: string, inp
     const d = await tx.dispute.findFirst({ where: { id: disputeId, storeId: access.storeId } });
     if (!d) throw new AppError("NOT_FOUND", "Dispute not found");
     if (d.status !== "OPEN") throw new AppError("DISPUTE_NOT_OPEN", "This dispute is already resolved");
+    // the record stays open as long as its money is: closing it would also end the resolver's link
+    if ((await latestTerm(tx, access.storeId, d.orderId))?.escrowOrder?.state === "Disputed") throw new AppError("ESCROW_OPEN", "The dispute is still open on the chain");
     const res = await tx.dispute.updateMany({ where: { id: d.id, status: "OPEN" }, data: { status: "RESOLVED", resolutionNote: note, resolvedBy: access.userId, resolvedAt: new Date(), version: { increment: 1 } } });
     if (res.count !== 1) throw new AppError("DISPUTE_NOT_OPEN", "This dispute is already resolved");
     await tx.disputeEvent.create({ data: { storeId: access.storeId, disputeId: d.id, action: "resolve", actorId: access.userId, note } });

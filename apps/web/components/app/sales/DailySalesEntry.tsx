@@ -17,7 +17,7 @@ type P = { id: string; name: string; sku: string; baseUnit: string; onHand: numb
  * Optionally also takes the units out of stock (SALE movements, all or nothing).
  */
 export function DailySalesEntry({ storeId, products, today }: { storeId: string; products: P[]; today: string }) {
-  const { t, fmt, currency: storeCurrency } = useI18n();
+  const { t, fmt, currency } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -35,12 +35,12 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
     const k = q.trim().toLowerCase();
     return k ? products.filter((p) => p.name.toLowerCase().includes(k) || p.sku.toLowerCase().includes(k)) : products;
   }, [products, q]);
-  const currencyOf = (p: P) => (p.priceMinor ? p.priceCurrency : storeCurrency);
-  const priceText = (p: P) => price[p.id] ?? (p.priceMinor && p.priceSince <= date ? fmt.moneyInput(p.priceMinor, p.priceCurrency) : "");
+  // a shelf price from before USDC is not filled in: the person types what was charged in USDC
+  const inUsdc = (p: P) => p.priceMinor !== null && p.priceCurrency === currency;
+  const priceText = (p: P) => price[p.id] ?? (inUsdc(p) && p.priceSince <= date ? fmt.moneyInput(p.priceMinor, currency) : "");
   const lines = products.flatMap((p) => {
     const q = qty[p.id];
     if (!q) return [];
-    const currency = currencyOf(p);
     const parse = (text: string) => (text.trim() ? fmt.parseMoney(text, currency) : undefined);
     return [{ p, productId: p.id, qty: Number(q), currency, unit: parse(priceText(p)), off: parse(discount[p.id] ?? "") }];
   });
@@ -123,7 +123,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
                {Number(qty[p.id] ?? 0) > 0 && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <label className="text-[11.5px] text-muted">
-                    {t("sales.priceEach", { currency: currencyOf(p) })}
+                    {t("sales.priceEach", { currency })}
                     <input inputMode="decimal" className="input num mt-1 h-10 text-right" placeholder={t("sales.notKnown")} value={priceText(p)} onChange={(e) => setPrice((s) => ({ ...s, [p.id]: e.target.value }))} />
                   </label>
                   <label className="text-[11.5px] text-muted">

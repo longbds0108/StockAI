@@ -16,7 +16,6 @@ async function newStore(page: Page) {
   await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
   await page.getByLabel("Tên cửa hàng").fill("Nhập hàng E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
@@ -44,8 +43,8 @@ test("procurement (M3, SYNTHETIC): supplier without an account confirms through 
   const quote = await call(req, origin, "POST", `/api/v1/stores/${storeId}/quotes`, {
     supplierId: supplier.data.id,
     expiresAt: `${plusDays(30)}T23:59:59+07:00`,
-    shippingFeeVnd: "0",
-    lines: [{ productId: product.data.id, unitPriceVnd: "9000", moqUnits: 1, leadDays: 2 }],
+    shippingFeeMinor: "0",
+    lines: [{ productId: product.data.id, unitPriceMinor: "900000", moqUnits: 1, leadDays: 2 }],
   });
   expect(quote.status).toBe(201);
   const quoteDetail = await call(req, origin, "GET", `/api/v1/stores/${storeId}/quotes/${quote.data.id}`);

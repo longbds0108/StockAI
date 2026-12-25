@@ -1,20 +1,24 @@
 # StockAI
 
-AI procurement assistant for small stores. USDC-first, in English and Vietnamese, with prices kept in their original
-currency (USDC, USD, EUR, SGD, THB, JPY, VND). Two separate modes:
+AI procurement assistant for small stores: it reads invoices, keeps stock, forecasts demand, proposes what to order, and
+pays suppliers through an escrow vault that the owner controls. English and Vietnamese. One currency: USDC.
 
-- **Store**: Web2 workflow for real pilot stores, in any supported currency. No wallet needed.
-- **Arc Testnet demo**: test USDC on Arc Testnet (chain 5042002) only. No mainnet, no real funds.
+**Payments run on Arc Testnet (chain 5042002) with test USDC only.** There is no mainnet setting and no real money.
+
+From invoice to payment: a photo or PDF becomes a draft → a person confirms it into stock → daily sales → forecast →
+draft order at the best quote, inside the budget → the owner approves → the supplier answers through a link, without an
+account → the owner authorizes the payment with a passkey → the payment worker locks the money in the vault → the goods are
+counted in → the owner releases the payment, or an independent resolver divides it after a dispute.
+
+| Part | Status |
+|---|---|
+| Stock, invoices, forecast, suppliers, orders, finance (M0 to M3.2) | Live at the version before the USDC change |
+| USDC only, budget, quote reading, order proposals, vault, escrow, payment worker (M4, M5, M6) | Built and tested on local chains. **Not deployed.** See [the final report](docs/evidence/MVP-FINAL.md) |
+| Contract on Arc Testnet, real transactions, pilot with stores, independent audit | Not done |
 
 Specification: `StockAI_MVP_Technical_Specification.md` (internal, not in this repository), as changed by the
-[decisions](docs/decisions/). Built milestone by milestone (M0–M7).
-
-| Milestone | Status |
-|---|---|
-| M0 to M3.2 | Built and live, **but not complete**: required (P0) parts of the specification are missing, see [the backlog](docs/backlog.md#missing-p0-parts) |
-| M4 to M7 | Not started. No contract exists |
-
-Test results: [`docs/evidence/`](docs/evidence/). Known limits and open maintenance: [`docs/backlog.md`](docs/backlog.md).
+[decisions](docs/decisions/). Every requirement and its status: [P0 traceability](docs/evidence/P0-traceability.md).
+[Known limitations](docs/known-limitations.md) · [threat model](docs/security/M4-threat-model.md) · [deployment guide](docs/deployment.md) · [backlog](docs/backlog.md)
 
 ## Stack
 
@@ -25,25 +29,31 @@ Test results: [`docs/evidence/`](docs/evidence/). Known limits and open maintena
 | DB | PostgreSQL 16 + Prisma 7 (driver adapter `@prisma/adapter-pg`) |
 | Validation | Zod 4 |
 | Invoice reading (M1) | Tesseract.js 7 + Vietnamese model (offline, free), unpdf for PDF text, sharp for image checks |
-| Background jobs | `apps/worker`: Postgres outbox (`outbox_jobs`, `FOR UPDATE SKIP LOCKED`) |
-| Hosting | Vercel (web, API), Neon (database), Cloudflare R2 (documents), Railway (worker). Guide: [`docs/deployment.md`](docs/deployment.md) |
-| Tests | Vitest (unit + integration on a real Postgres), Playwright (E2E) |
+| Background jobs | `apps/worker`, `apps/payment-worker`: Postgres outbox (`outbox_jobs`, `FOR UPDATE SKIP LOCKED`) |
+| Contracts | Solidity 0.8.30, Foundry, OpenZeppelin 5.7: `MerchantVaultFactory`, `MerchantVault` |
+| Wallets | Owner: Circle Modular Wallet (passkey). Executor: Circle Developer-Controlled Wallet. Supplier: any browser wallet |
+| Chain access | viem over HTTPS. The app believes the chain, never a transaction hash or an API answer |
+| Hosting | Vercel (web, API), Neon (database), Cloudflare R2 (documents), Railway (two workers). Guide: [`docs/deployment.md`](docs/deployment.md) |
+| Tests | Vitest (unit + integration on a real Postgres), Playwright (E2E), Foundry (unit, fuzz, invariant) |
 
 ```
 apps/web            Next.js app: landing page, /app workspace, /api/v1
-apps/worker         worker: reads uploaded invoices into drafts and computes forecasts (never touches stock)
+apps/worker         worker: reads uploaded invoices into drafts and computes forecasts, compares stock with the ledger once a day (never changes stock)
+apps/payment-worker funds the orders an owner authorized, reads the chain, compares it with the database. Holds the executor's credentials and nothing else
+contracts           the vault and its factory, with tests and the deployment script
+packages/chain      the vault's ABI, allowed calls, order terms, and the check of every payment against the chain
 packages/shared     currencies and money units, countries and time zones, error codes, API schemas
 packages/domain     roles and permission matrix, CSV parsing, invoice text parsing, product matching
 packages/documents  file checks, private document storage (local disk or R2), OCR providers, job runner
-packages/db         Prisma schema, migrations, synthetic seed
+packages/db         Prisma schema, migrations, database roles, backup and migration scripts
 ```
 
 ## Requirements
 
-Node 22+, pnpm 10.34.10 (`packageManager` field), PostgreSQL 16. No OCR API key is needed: invoices are read
+Node 22.18+, pnpm 10.34.10 (`packageManager` field), PostgreSQL 16. No OCR API key is needed: invoices are read
 on your machine by Tesseract. In development, documents are stored on the local disk (`.data/documents`, ignored by
 Git). Staging and production use Cloudflare R2 (`STORAGE_DRIVER=r2`).
-If you have Docker: `docker compose up -d postgres` starts the database. Redis and MinIO in that file are not used.
+If you have Docker: `docker compose up -d postgres` starts the database. Redis and MinIO in that file are not used. For the contracts and the payment tests: [Foundry](https://getfoundry.sh) 1.8.4.
 
 ## Setup
 
@@ -53,7 +63,7 @@ openssl rand -base64 32       # use as AUTH_SECRET
 createdb stockai_dev && createdb stockai_test && createdb stockai_e2e
 pnpm install
 pnpm db:migrate
-pnpm db:seed                  # synthetic demo data (APP_ENV=local only)
+pnpm db:seed                  # "USDC Demo Store", synthetic, for a database on this computer only
 pnpm dev                      # web on http://localhost:3000 + OCR worker
 ```
 
@@ -80,28 +90,37 @@ There is no email service in local development. After you enter an email on `/lo
 in the server log. Outside `APP_ENV=local`, email sign-in is off, and the login page says so, until
 `EMAIL_PROVIDER=resend` is configured.
 
-Seeded synthetic accounts (all data marked synthetic): `demo.owner@stockai.local`,
-`demo.manager@stockai.local`, `demo.staff@stockai.local`, `arc.owner@stockai.local`.
+### Demo data
 
+`pnpm db:seed` makes one **SYNTHETIC** store through the same services as the app: 20 products, 45 days of sales, three
+suppliers with quotes, orders in four states, a part delivery, a dispute, a budget that is too small for the whole plan, and
+products that are sold out, overstocked, never sold or new. Accounts: `demo.owner@stockai.local`,
+`demo.manager@stockai.local`, `demo.staff@stockai.local`. It never runs against a remote database and stores no transaction.
 
-### Owner wallet (Arc Testnet stores only)
+### The vault, on your computer
 
-The owner of an Arc Testnet demo store can create a **Circle Modular Wallet** (an MSCA smart account
-owned by a passkey) under Ngân sách. There is no PIN. Creating it sends no transaction: the address is
-counterfactual. The server does not trust the address the browser sends. It checks a fresh WebAuthn
-signature from the passkey (origin and rpId from `APP_URL`) and recomputes the address from the
-passkey public key. VND stores never see a wallet prompt.
+The whole purchase and payment, with the real contracts on a local chain and simulated wallet services. No network, no money:
 
-Server `.env` (never commit, never paste in chat):
+```bash
+(cd contracts && forge build)
+pnpm test:e2e:arc
+```
 
-- `ENABLE_ARC_TESTNET=true`
-- `CIRCLE_CLIENT_KEY`: Circle Console → Keys → Create a key → **Client Key**, with the web domain
-  set to this app's host (e.g. `localhost`).
-- Set the passkey domain under Console → Wallets → Modular Wallets → Passkey to the same host.
-- `ARC_RPC_URL` (optional): a read-only Arc Testnet RPC for balances. The server checks that it
-  reports chain 5042002.
+Against the real Arc Testnet but read-only, with Arc's own USDC: `cd contracts && forge build simulation && node scripts/simulate-arc.mjs`.
+Real transactions: [deployment guide, section 5](docs/deployment.md#5-arc-testnet-payments).
 
-`CIRCLE_API_KEY` is not used by the owner wallet. It is for the M5 executor wallet.
+### Who can move money
+
+| Who | Can | Cannot |
+|---|---|---|
+| Owner (passkey) | Create the vault, deposit, withdraw free money, set limits, allow suppliers, authorize an order, release, dispute, freeze | Raise a limit above the ceiling of the contract; take back money locked for an order alone |
+| Payment worker (Circle wallet) | Lock the exact amount of an order the owner authorized | Choose the supplier, the amount or the terms; withdraw |
+| Supplier (own wallet) | Confirm, decline, mark as shipped, agree to a cancellation or a settlement | Take money before the owner releases it |
+| Resolver (somebody independent) | Divide the money of one disputed order | Touch anything else |
+| Assistant, OCR and forecast | Propose | Sign, order, pay. They hold no wallet credential |
+
+Losing the passkey means losing the wallet unless the twelve recovery words were written down: the app asks for them, and tests
+them, before the first deposit.
 
 ## Commands
 
@@ -119,7 +138,7 @@ Server `.env` (never commit, never paste in chat):
 | `packages/db/scripts/backup.sh`, `restore.sh`, `drill.sh` | Database backup, restore into an empty database, and a drill on test databases |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
-| `pnpm db:seed` | Upsert synthetic demo data (idempotent) |
+| `pnpm db:seed` | Synthetic demo store, local database only. Does nothing when it exists (`pnpm db:seed --new` makes another) |
 | `pnpm --filter @stockai/forecast test` | Forecast engine unit tests (pure functions, no database) |
 | `pnpm --filter @stockai/forecast benchmark -- --write` | Synthetic-data benchmark; writes `docs/evidence/M2-benchmark.json`. Not an accuracy claim |
 | `pnpm --filter @stockai/worker reliability -- --write` | Real worker processes on `stockai_reliability_test`: two workers, kill -9 and takeover, data change during a run, simultaneous requests. Writes `docs/evidence/M2-reliability.json` |
@@ -128,6 +147,13 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm typecheck` | TypeScript in every package |
 | `pnpm test` | Unit + integration tests. Resets the database in `TEST_DATABASE_URL` (name must contain `test`) |
 | `pnpm test:e2e` | Playwright on a dev server at port 3100 plus a real worker (health on 3101), using `E2E_DATABASE_URL` (name must contain `e2e`) |
+| `pnpm test:e2e:arc` | The purchase and payment in a browser: golden flow, refusal and refund, dispute and split. Local chain, simulated wallet services |
+| `cd contracts && forge test` | Contract tests. `FOUNDRY_PROFILE=gate` runs the longer fuzz and invariant tests |
+| `node contracts/scripts/simulate-arc.mjs` | The vault with Arc's own USDC, one read-only call. After `forge build simulation` |
+| `bash contracts/scripts/deploy-testnet.sh` | Simulates the deployment; `--broadcast` sends it, after the word `deploy` |
+| `pnpm --filter @stockai/payment-worker setup:executor` | Creates the executor's wallet at Circle, once. Sends no transaction |
+| `packages/db/scripts/setup-payments.sh` | Creates the database role of the payment worker |
+| `pnpm proof <vault>` | Writes `docs/evidence/arc-proof.json` from what is on Arc Testnet |
 
 ## Revenue, inventory value and gross profit
 
@@ -139,18 +165,15 @@ Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to orde
 
 - The worker computes a run; the web app only queues it. Runs are scheduled once a day per store and again after new sales, counts or stock movements (cooldown 10 minutes). Changing a product setting that feeds the forecast (estimated daily sales, safety stock, lead time, MOQ, review days, pack size, active) queues a refresh in the same transaction; several changes while one run is still queued become one run. A user can also press "Tính lại dự báo" (rate limit 12 per hour per store).
 - Worker environment: `FORECAST_JOB_STALE_MS` (default 600000) is how long a claimed job may stay silent before another worker takes it over. `FORECAST_SCHEDULER=off` turns off automatic runs (the harnesses use it).
-- No paid AI API and no LLM is used for forecasts. Calculations are deterministic and the method and parameters are saved with each run (`algorithmVersion` `m2.0.0`).
+- No paid AI API and no LLM is used for forecasts. Calculations are deterministic and the method and parameters are saved with each run (`algorithmVersion`, now `m2.2.0`).
 - Missing days are not zero sales. Receipts are never sales. Sales history, CSV and the inventory ledger are not counted twice.
+- Without enough recorded sales, the forecast may use sales inferred from two stock counts. They are marked as inferred, always have low confidence, and never become a sale, revenue or a stock movement.
 - Design and limits: [docs/evidence/M2.md](docs/evidence/M2.md). Algorithm decision: [docs/decisions/ADR-002-postgres-job-queue.md](docs/decisions/ADR-002-postgres-job-queue.md).
 
-## Currencies, exchange rates and languages
+## Currency and languages
 
-Design and reasons: [ADR-005](docs/decisions/ADR-005-global-currency-and-language.md).
-
-- New stores default to USDC and English. Country, language, currency, time zone and units are set per store under Settings. Existing VND stores are unchanged.
-- An amount always stays in its original currency. A converted amount is an estimate, marked "≈" with its date and source. Only an order quoted in USDC has a settlement amount. Nothing is paid yet.
-- `FX_PROVIDER`: empty = Frankfurter, then ExchangeRate-API (no key needed); `mock` = fixed DEMO rates; `off` = no estimates.
-- **Add a currency:** one entry in `packages/shared/src/currency.ts`. **Add a country's defaults:** one line in `packages/shared/src/region.ts`.
+- Everything new is in USDC, 6 decimals ([ADR-008](docs/decisions/ADR-008-usdc-only.md)). Amounts recorded earlier in another currency stay exactly as they were, are labelled as older records, and are never converted or added to USDC.
+- Language, country, time zone and units are set per store under Settings. English is the default.
 - **Add a language:** a new file in `apps/web/lib/i18n/messages/`, its code in `UI_LANGUAGES`, and its import in `lib/i18n/core.ts`. A test lists missing keys.
 - Screen text is never written in a component: use `t("namespace.key")`, and `fmt` for dates, numbers and money.
 
@@ -160,11 +183,12 @@ Design and reasons: [ADR-005](docs/decisions/ADR-005-global-currency-and-languag
 - Every write needs an `Idempotency-Key` (UUID) header and a same-origin request. A repeated key with the same body replays the first response.
 - Updates use `If-Match: <version>`; a stale version returns `409 VERSION_CONFLICT`.
 - Store access comes from database membership. A store you are not a member of returns `404`; a missing permission returns `403`.
-- Money is sent as strings in minor units with its currency (`priceMinor: "1250000", priceCurrency: "USDC"` is 1.25 USDC), never floats. The older `priceVnd: "10000"` still works and always means VND.
+- Money is sent as strings in minor units with its currency (`priceMinor: "1250000", priceCurrency: "USDC"` is 1.25 USDC), never floats.
 
 ## Security notes
 
 - Chain ID 5042002 is hard-coded and validated. There is no mainnet setting.
+- The owner signs in the browser with a passkey; the server never sees a key. What was signed is checked against the chain, event by event, before the app calls it paid.
 - Private keys, the Circle entity secret, invoices and credentials never go into Git, logs or chat.
 - Audit events are append-only, enforced by database triggers.
 - Invoices are private: no public URL. The file is served only through

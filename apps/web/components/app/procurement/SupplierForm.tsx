@@ -7,7 +7,7 @@ import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { INCOTERMS } from "@stockai/shared";
-import { CountrySelect, CurrencyOptions, LanguageOptions } from "../RegionFields";
+import { CountrySelect, LanguageOptions } from "../RegionFields";
 import { ErrorBox, Labeled } from "./shared";
 
 export function SupplierForm({ storeId }: { storeId: string }) {
@@ -29,7 +29,6 @@ export function SupplierForm({ storeId }: { storeId: string }) {
       zalo: str("zalo"),
       email: str("email"),
       country: str("country"),
-      currency: str("currency"),
       language: str("language"),
       incoterm: str("incoterm"),
       preferredChannel: String(fd.get("preferredChannel") ?? "PHONE"),
@@ -76,12 +75,6 @@ export function SupplierForm({ storeId }: { storeId: string }) {
           </Labeled>
       <Labeled id="s-country" label={t("region.country")}>
         <CountrySelect id="s-country" name="country" emptyLabel={t("region.notSet")} />
-      </Labeled>
-      <Labeled id="s-currency" label={t("region.usualCurrency")}>
-        <select id="s-currency" name="currency" className="input">
-          <option value="">{t("region.sameAsStore")}</option>
-          <CurrencyOptions />
-        </select>
       </Labeled>
       <Labeled id="s-language" label={t("region.messageLanguage")}>
         <select id="s-language" name="language" className="input">

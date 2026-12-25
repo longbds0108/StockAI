@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { newObjectKey } from "@stockai/documents";
@@ -6,6 +7,7 @@ import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { createOrder, submitOrder, approveOrder, cancelOrder, closeOrder, flagOrderForReview, resumeOrderReview, getOrder, updateDraft } from "@/lib/server/services/orders";
 import { createQuote, confirmQuote, getQuote } from "@/lib/server/services/quotes";
 import { createSupplier } from "@/lib/server/services/suppliers";
+import { recordCreditTerms } from "@/lib/server/services/payments";
 import { receiveGoods, listIncoming } from "@/lib/server/services/receipts";
 import { createSupplierLink, revokeSupplierLinks, viewSupplierLink, respondSupplierLink } from "@/lib/server/services/supplier-links";
 import { addDeliveryProof, openDispute, uploadEvidence } from "@/lib/server/services/disputes";
@@ -39,7 +41,7 @@ type Ctx = Awaited<ReturnType<typeof setup>>;
  */
 async function approvedOrder(ctx: Ctx, qty = 10, price = 10000, confirmed = true) {
   const product = await makeProduct(ctx.owner, ctx.store.id, { baseUnit: "lon", packSize: 1 });
-  const q = await createQuote(ctx.ownerAccess, { supplierId: ctx.supplierId, expiresAt: future(30), shippingFeeVnd: 0, lines: [{ productId: product.id, unitPriceVnd: price, moqUnits: 1, leadDays: 2 }] });
+  const q = await createQuote(ctx.ownerAccess, { supplierId: ctx.supplierId, expiresAt: future(30), shippingFeeMinor: 0, lines: [{ productId: product.id, unitPriceMinor: price, moqUnits: 1, leadDays: 2 }] });
   await confirmQuote(ctx.ownerAccess, q.id, (await getQuote(ctx.ownerAccess, q.id)).version);
   let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId: q.id, lines: [{ productId: product.id, qtyOrdered: qty }] });
   o = await submitOrder(ctx.ownerAccess, o.id, o.version);
@@ -307,6 +309,9 @@ describe("goods receipt under contention and partial delivery", () => {
     const resumed = await resumeOrderReview(ctx.ownerAccess, order.id, reviewed.version);
     expect(resumed.status).toBe("PARTIALLY_RECEIVED");
     await flagOrderForReview(ctx.ownerAccess, order.id, "Vẫn thiếu 5 lon", resumed.version);
+    await expect(closeOrder(ctx.ownerAccess, order.id, "Đã thống nhất nhận 5 lon")).rejects.toMatchObject({ code: "ORDER_NOT_SETTLED" });
+    const due = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    await recordCreditTerms(ctx.ownerAccess, order.id, (await getOrder(ctx.ownerAccess, order.id)).version, { dueOn: due, note: "Trả sau 10 ngày" });
     const closed = await closeOrder(ctx.ownerAccess, order.id, "Đã thống nhất nhận 5 lon");
     expect(closed.status).toBe("CLOSED");
     expect(closed.lines[0]!.qtyShort).toBe(5);
@@ -326,7 +331,7 @@ describe("goods receipt under contention and partial delivery", () => {
   it("approval re-checks the content hash: a stale read is refused and a double approve cannot run twice", async () => {
     const ctx = await setup();
     const product = await makeProduct(ctx.owner, ctx.store.id, { baseUnit: "lon", packSize: 1 });
-    const q = await createQuote(ctx.ownerAccess, { supplierId: ctx.supplierId, expiresAt: future(30), shippingFeeVnd: 0, lines: [{ productId: product.id, unitPriceVnd: 10000, moqUnits: 1, leadDays: 2 }] });
+    const q = await createQuote(ctx.ownerAccess, { supplierId: ctx.supplierId, expiresAt: future(30), shippingFeeMinor: 0, lines: [{ productId: product.id, unitPriceMinor: 10000, moqUnits: 1, leadDays: 2 }] });
     await confirmQuote(ctx.ownerAccess, q.id, (await getQuote(ctx.ownerAccess, q.id)).version);
     let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId: q.id, lines: [{ productId: product.id, qtyOrdered: 5 }] });
     const readAt = o;
@@ -360,9 +365,10 @@ describe("supplier confirmation link security", () => {
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
     const view = await viewSupplierLink(link.url.split("#").pop()!);
-    expect(Object.keys(view).sort()).toEqual(["answer", "order", "region", "state"]);
+    expect(Object.keys(view).sort()).toEqual(["answer", "escrow", "order", "region", "state"]);
+    expect(view.escrow).toBeNull(); // this store pays outside the chain
     expect(Object.keys(view.order).sort()).toEqual(
-      ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "currency", "revision", "shippingFeeMinor", "subtotalMinor", "totalMinor", "shippingFeeVnd", "status", "storeName", "subtotalVnd", "supplierName", "totalVnd"].sort(),
+      ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "currency", "revision", "shippingFeeMinor", "status", "storeName", "subtotalMinor", "supplierName", "totalMinor"].sort(),
     );
     expect(Object.keys(view.region).sort()).toEqual(["currency", "language", "locale", "timezone", "unitSystem"]);
     expect(JSON.stringify(view)).not.toMatch(/budget|member|userId|onHand|customer/i);
@@ -538,7 +544,20 @@ describe("M4 interface: data model only (no contract, no transaction)", () => {
       },
     });
   }
-  const escrowInput = (ctx: Ctx, order: { id: string; number: string; revision: number; contentHash: string }, walletId: string, amount: bigint) => ({
+  const vaultOf = async (ctx: Ctx) => {
+    const a = () => "0x" + randomUUID().replaceAll("-", "").padEnd(40, "0");
+    return (
+      (await getDb().chainVault.findUnique({ where: { storeId: ctx.store.id } })) ??
+      getDb().chainVault.create({ data: { storeId: ctx.store.id, chainId: 5042002, address: a(), factory: a(), owner: a(), executor: a(), resolver: a(), deploymentTx: "0x" + "0".repeat(64), deployBlock: 1n, nextBlock: 1n } })
+    );
+  };
+  const hash32 = () => "0x" + (randomUUID() + randomUUID()).replaceAll("-", "");
+  const escrowInput = async (ctx: Ctx, order: { id: string; number: string; revision: number; contentHash: string }, walletId: string, amount: bigint) => ({
+    vaultId: (await vaultOf(ctx)).id,
+    chainOrderId: hash32(),
+    salt: hash32(),
+    termsHash: hash32(),
+    authorizationExpiry: new Date(Date.now() + DAY),
     storeId: ctx.store.id,
     orderId: order.id,
     orderNumber: order.number,
@@ -560,12 +579,12 @@ describe("M4 interface: data model only (no contract, no transaction)", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10);
     const unverified = await verifiedWallet(ctx, false);
-    await expect(getDb().orderEscrowTerm.create({ data: escrowInput(ctx, order, unverified.id, 1_000_000n) })).rejects.toThrow(/not verified/);
+    await expect(getDb().escrowTerm.create({ data: await escrowInput(ctx, order, unverified.id, 1_000_000n) })).rejects.toThrow(/not verified/);
     const wallet = await verifiedWallet(ctx, true);
-    await expect(getDb().orderEscrowTerm.create({ data: { ...escrowInput(ctx, order, wallet.id, 1_000_000n), chainId: 1 } })).rejects.toThrow();
-    await expect(getDb().orderEscrowTerm.create({ data: { ...escrowInput(ctx, order, wallet.id, 1_000_000n), paymentAsset: "ETH" } })).rejects.toThrow();
-    await expect(getDb().orderEscrowTerm.create({ data: escrowInput(ctx, order, wallet.id, 0n) })).rejects.toThrow();
-    const ok = await getDb().orderEscrowTerm.create({ data: escrowInput(ctx, order, wallet.id, 1_000_000n) });
+    await expect(getDb().escrowTerm.create({ data: { ...(await escrowInput(ctx, order, wallet.id, 1_000_000n)), chainId: 1 } })).rejects.toThrow();
+    await expect(getDb().escrowTerm.create({ data: { ...(await escrowInput(ctx, order, wallet.id, 1_000_000n)), paymentAsset: "ETH" } })).rejects.toThrow();
+    await expect(getDb().escrowTerm.create({ data: await escrowInput(ctx, order, wallet.id, 0n) })).rejects.toThrow();
+    const ok = await getDb().escrowTerm.create({ data: await escrowInput(ctx, order, wallet.id, 1_000_000n) });
     expect(ok.paymentAmountUnits).toBe(1_000_000n);
   });
 
@@ -573,11 +592,11 @@ describe("M4 interface: data model only (no contract, no transaction)", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10);
     const wallet = await verifiedWallet(ctx, true);
-    const terms = await getDb().orderEscrowTerm.create({ data: escrowInput(ctx, order, wallet.id, 2_500_000n) });
+    const terms = await getDb().escrowTerm.create({ data: await escrowInput(ctx, order, wallet.id, 2_500_000n) });
     await expect(getDb().purchaseOrder.update({ where: { id: order.id }, data: { totalMinor: 1n } })).rejects.toThrow(/locked by escrow/);
     await expect(getDb().purchaseOrderLine.update({ where: { id: order.lines[0]!.id }, data: { qtyOrdered: 99 } })).rejects.toThrow(/locked by escrow/);
-    await expect(getDb().orderEscrowTerm.update({ where: { id: terms.id }, data: { paymentAmountUnits: 1n } })).rejects.toThrow(/append-only/);
-    await expect(getDb().orderEscrowTerm.delete({ where: { id: terms.id } })).rejects.toThrow(/append-only/);
+    await expect(getDb().escrowTerm.update({ where: { id: terms.id }, data: { paymentAmountUnits: 1n } })).rejects.toThrow(/append-only/);
+    await expect(getDb().escrowTerm.delete({ where: { id: terms.id } })).rejects.toThrow(/append-only/);
   });
 });
 

@@ -1,6 +1,6 @@
-# Deploying StockAI (Vercel + Neon + R2 + Railway)
+# Deploying StockAI (Vercel + Neon + R2 + Railway + Arc Testnet)
 
-For the person who owns the cloud accounts. Architecture and reasons: [ADR-004](decisions/ADR-004-cloud-infrastructure.md). What has been tested: [M3.1 evidence](evidence/M3.1.md).
+For the person who owns the cloud accounts. Architecture and reasons: [ADR-004](decisions/ADR-004-cloud-infrastructure.md) and, for payments, [ADR-006](decisions/ADR-006-m4-escrow-vault.md). What has been tested: [M3.1 evidence](evidence/M3.1.md).
 
 Do the whole guide for **staging** first. Repeat it for production with new resources and new passwords. Secrets are typed into the provider dashboards or your own shell only: never into Git, chat or a ticket.
 
@@ -24,6 +24,7 @@ Tests refuse any database whose name does not contain `test` or `e2e`. Do not po
 4. The services use these roles, never the owner:
    - web (Vercel): `stockai_web`, pooled host
    - worker (Railway): `stockai_worker`, host without `-pooler`
+   - payment worker (Railway): `stockai_payments`, host without `-pooler`; created in section 5
 
 If you use Vercel's Neon integration, it adds the **owner's** credentials to the project, for Preview too. Remove that connection (not the database) and set `DATABASE_URL` yourself, for Production only.
 
@@ -67,11 +68,13 @@ After a release, check production without changing it: `bash packages/db/scripts
 | `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | bucket and the **web** token |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Redirect URI: `<APP_URL>/api/auth/callback/google` |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | optional: `resend`, a sender on a domain verified there, and its key |
-| `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the read-only assistant on; empty model = `deepseek-flash`. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
-| `FX_PROVIDER` | optional. Empty = Frankfurter, then ExchangeRate-API, both without a key. `off` = no converted amounts. `mock` is refused outside local development |
-| `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY`, `ARC_RPC_URL` | optional, Arc Testnet demo stores only |
+| `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the assistant on; empty model = `deepseek-flash`. It explains, and shows draft orders that the app calculated; it cannot order, sign or pay. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
+| `ENABLE_ARC_TESTNET` | `true` only after section 5 is done. New stores are then Arc Testnet stores with a vault |
+| `CIRCLE_CLIENT_KEY` | Circle **Client Key** for exactly this domain: the owner's passkey wallet |
+| `ARC_RPC_URL` | optional, default `https://rpc.testnet.arc.io` |
+| `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `ARC_RESOLVER_ADDRESS` | three different public addresses, section 5 |
 
-Set up Google or email before the first sign-in: a passkey can only be added by someone who is already signed in. Do **not** set `DIRECT_URL`, `CIRCLE_API_KEY` or `CIRCLE_ENTITY_SECRET` here in M3.1. Passkeys belong to the host in `APP_URL`; changing the domain later means adding them again.
+Set up Google or email before the first sign-in: a passkey can only be added by someone who is already signed in. Do **not** set `DIRECT_URL`, `CIRCLE_API_KEY` or `CIRCLE_ENTITY_SECRET` here: the web app must not be able to use the executor. Passkeys belong to the host in `APP_URL`. The owner's wallet is a passkey too: **choose the final domain before the first vault is made**. After a change of domain a wallet can be reached only with its recovery words.
 
 ## 4. Railway (worker)
 
@@ -97,7 +100,39 @@ The Free plan allows one project, 0.5 GB of memory and puts idle services to sle
 
 If the log shows `worker.config`, the message names the setting that is missing or must be removed.
 
-## 5. Check after every deployment
+## 5. Arc Testnet payments
+
+Test USDC only. There is no setting for another network. Nothing here runs by itself: each step is one command or one page, and steps 3 and 7 send real testnet transactions.
+
+| # | Who | Step |
+|---|---|---|
+| 1 | Owner | **Database.** Apply the migration (section 1), then `bash packages/db/scripts/setup-payments.sh`. It creates the role `stockai_payments`, which can read and write payments only, and puts its connection string on the clipboard |
+| 2 | Anyone | **Check before deploying.** `cd contracts && forge build simulation && node scripts/simulate-arc.mjs`. Runs a whole vault with Arc's own USDC in a read-only call. No key, no transaction. It must end with `"ok": true` |
+| 3 | Owner | **Contract.** The code in `contracts/src` must be committed. Make a key once: `~/.foundry/bin/cast wallet new ~/.foundry/keystores stockai-deployer`, and send it 1 test USDC from https://faucet.circle.com (Arc Testnet). Then `bash contracts/scripts/deploy-testnet.sh` (simulation), and the same with `--broadcast` (asks for the word `deploy`). The address is checked against the build and recorded in `contracts/deployments/arc-testnet.json`. The factory has no owner and holds no money: the deployer key has no power afterwards |
+| 4 | Owner | **Executor.** `CIRCLE_API_KEY` (a `TEST_API_KEY:…`) in `.env`, then `pnpm --filter @stockai/payment-worker setup:executor`. It makes the entity secret, registers it once and creates the wallet. Copy the recovery file from `.data/circle` to a safe place outside the computer. Send the executor address 1 test USDC for network fees |
+| 5 | Owner | **Resolver.** The address of a wallet that belongs to somebody other than the store owner and other than the executor |
+| 6 | Owner | **Settings.** Vercel: `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY` and the three `ARC_*_ADDRESS`. Railway service `payment-worker`: `DATABASE_URL` (step 1), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID`; then `railway config plan` and `railway config apply`. Circle Console: passkey domain and Client Key domain = the host of `APP_URL` |
+| 7 | Owner | **First use**, in the app: create a wallet, write down the recovery words and test them, create the vault, deposit a small amount, set the limits, allow a supplier. Each is one passkey signature after a review. A new vault has limits of 0 and pays nothing |
+
+`ENABLE_ARC_TESTNET=true` decides what kind of store is **new**. Existing stores keep working without a vault.
+
+**Payment worker.** Its log must show `payments.start` and `/health` must answer. It refuses to start with a sign-in secret, a storage key, a language model key or a Circle key that is not a testnet key. Without the three Circle values it still reads the chain, and funds nothing. On Railway it is a service of its own; the OCR and forecast worker refuses to start if it is given a Circle credential.
+
+**Record what happened.** After the first order is paid: `pnpm proof <vault address>` reads every event of the vault from the network and writes `docs/evidence/arc-proof.json`.
+
+**When something is wrong**
+
+| What you see | Do |
+|---|---|
+| Treasury page: the payment worker was not seen for some time | Look at the Railway service. Nothing is lost: an authorized order waits, and expires by itself |
+| "Needs review" on an operation | Open the order and press "Read from the chain now". Never sign the same thing again before it says failed or canceled |
+| A difference between the app and the chain | The chain is right. The app shows the difference and repairs nothing by itself. Do not approve new orders for that vault until it is explained |
+| The executor has no test USDC left | Send some from the faucet. Payments continue at the next round |
+| A key of the executor may be known to somebody | Freeze the vault, or choose another executor on the Treasury page. The executor can only fund orders the owner has already authorized: it cannot send money anywhere else |
+
+**Going back.** Set `ENABLE_ARC_TESTNET=false` and stop the payment worker. Vaults stay on the chain and belong to their owners. Money in them can be taken out only while the app is on, or with the recovery words in any tool that can use the wallet: withdraw first.
+
+## 6. Check after every deployment
 
 1. `/api/health/ready` returns 200.
 2. Sign in. Upload one small photo and one photo above 5 MB (the second tests CORS and the signed upload).
@@ -106,7 +141,7 @@ If the log shows `worker.config`, the message names the setting that is missing 
 5. In the Vercel logs, search for the text after `#` in that link. There must be no result.
 6. Redeploy the worker while a photo is being read. The draft must still appear, once.
 
-## 6. Moving existing local documents to R2
+## 7. Moving existing local documents to R2
 
 ```bash
 export DATABASE_URL=…  STORAGE_ENDPOINT=…  STORAGE_BUCKET=…  STORAGE_ACCESS_KEY=…  STORAGE_SECRET_KEY=…
@@ -116,7 +151,7 @@ pnpm --filter @stockai/worker storage:migrate -- --from "$PWD/.data/documents" -
 
 `DATABASE_URL` is the database that lists these documents. Every file is compared with the SHA-256 in the database, before and after the copy. Switch `STORAGE_DRIVER` only when the command exits with 0 (`problems` is empty). It never deletes the local files; keep them until a backup of the bucket exists.
 
-## 7. Backup and restore
+## 8. Backup and restore
 
 | What | How | Limit |
 |---|---|---|
@@ -133,9 +168,11 @@ psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -v web_password=… -v worker_password=�
 ```
 Then point both services at it, worker first stopped, web app second. Practise with `packages/db/scripts/drill.sh` (test databases only).
 
-**Rolling back a release.** Code: promote the previous Vercel deployment and redeploy the previous Railway one. The ADR-005 migration only adds columns and tables, so M3.1 code runs on it, but that code reads every amount as dong: once a store has saved an amount in another currency, do not go back to M3.1 code. Fix forward instead. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
+**Worker settings for the stock check.** `WORKER_JOBS` (default `ocr,forecast,reconcile`) chooses what one worker does. `.railway/railway.ts` sets all three.
 
-## 8. Monitoring
+**Rolling back a release.** The migration of the payments (`20261226120000_usdc_budget_chain`) only adds tables and columns, so the previous code runs on it. Undo it only if you must, and never when a vault exists: `packages/db/prisma/rollback/20261226120000_usdc_budget_chain.down.sql`. Code: promote the previous Vercel deployment and redeploy the previous Railway one. The ADR-005 migration only adds columns and tables, so M3.1 code runs on it, but that code reads every amount as dong: once a store has saved an amount in another currency, do not go back to M3.1 code. Fix forward instead. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
+
+## 9. Monitoring
 
 | Watch | Where | Act when |
 |---|---|---|
@@ -143,9 +180,11 @@ Then point both services at it, worker first stopped, web app second. Practise w
 | `"worker"` in that response | same | `stale` or `none`: the Railway service is down |
 | Logs with `"level":"error"` | Vercel, Railway | `worker.loop_error` repeats, or `ocr.exhausted_failed` appears |
 | Queue age | `SELECT type, status, count(*), min(due_at) FROM outbox_jobs WHERE status IN ('PENDING','RUNNING') GROUP BY 1,2` | oldest `due_at` more than 10 minutes ago |
+| Daily stock check | Dashboard and inventory page of the store; log `reconcile.mismatch` | A product is listed. Stock was changed outside the app, or there is a bug. Do not count the product again to hide it: compare its ledger lines first |
+| Payment worker | Treasury page; Railway log `chain.one_failed`, `chain.reconcile_failed` | The same vault or operation is named for more than an hour |
 | Files waiting for deletion | `SELECT status, count(*) FROM storage_uploads GROUP BY 1` | `DELETING` keeps growing |
 
-## 9. Cost control
+## 10. Cost control
 
 Prices from the providers' pages in December 2026; check them before you decide.
 

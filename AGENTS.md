@@ -1,7 +1,7 @@
 # AGENTS.md — rules for coding agents in this repo
 
-Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: currencies, languages, regions). Build in milestone order (M0 → M7).
-Finish and test each milestone before starting the next. Do not add features outside the spec without approval.
+Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: languages, regions; ADR-006: vault and payments; ADR-008: USDC only).
+Do not add features outside the spec without approval.
 
 ## Hard rules
 
@@ -11,7 +11,11 @@ Finish and test each milestone before starting the next. Do not add features out
 - Never commit `.env`, private keys, the Circle entity secret or recovery file, invoices or test credentials.
   Never ask for credentials in chat or put them in an LLM prompt.
 - Label mock and synthetic data clearly (`isSynthetic`, "DEMO" badges). A mock adapter never produces a tx hash.
-- No arbitrary `execute`/wallet-call endpoints. Payments go through the restricted adapter only (M5).
+- USDC is the only currency for new business. Older amounts keep their own currency; never convert or relabel them.
+- No arbitrary `execute`/wallet-call endpoints. A payment is one of the fixed actions in `packages/chain/src/calls.ts`.
+- Executor credentials exist in `apps/payment-worker` only. OCR, forecast and the assistant never sign and never pay.
+- A transaction hash or an API answer proves nothing. Only `verifyAction()` and the events on the chain change a payment state.
+- A tested contract in `contracts/src` changes only together with its tests, the ABI (`pnpm --filter @stockai/contracts abi`) and ADR-006.
 - OCR/LLM output is a draft that a person confirms. Inventory and forecast logic stays deterministic.
 
 ## Server patterns (apps/web/lib/server)
@@ -23,8 +27,8 @@ Finish and test each milestone before starting the next. Do not add features out
 - Every query on store data filters by `storeId`. Cross-tenant reads return 404.
 - Every state change writes an audit event in the same transaction (`recordAudit`).
 - Money: `bigint` / decimal strings only. USDC uses 6 decimals, native gas 18; never mix them.
-- An amount is minor units plus its own currency (ADR-005). Never convert an original amount in place, never add two
-  currencies. `*_vnd` columns hold minor units of the currency column in the same row. Exchange rates are for display only.
+- An amount is minor units plus its own currency. Never convert an original amount in place, never add two currencies.
+  Old `*_vnd` columns hold minor units of the currency column in the same row.
 - Screen and message texts live in `apps/web/lib/i18n/messages/{en,vi}.json`, always in both languages.
 - Optimistic concurrency: `version` column + `If-Match`.
 
@@ -32,9 +36,11 @@ Finish and test each milestone before starting the next. Do not add features out
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e
+pnpm test:e2e:arc                       # payments; needs Foundry and `forge build` in contracts
+(cd contracts && forge test)            # contracts
 ```
 
-Record actual pass/fail/skip counts in `docs/evidence/M<n>.md`, with the date, the commit, and known limitations.
+Record actual pass/fail/skip counts in `docs/evidence/`, with the date, the commit, and known limitations.
 
 ## Tooling notes
 

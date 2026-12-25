@@ -1,11 +1,15 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
-import { CatalogForm, QuoteConfirmButton, QuoteForm } from "@/components/app/procurement/SupplierCommercial";
+import { CatalogForm, QuoteConfirmButton, QuoteDraft } from "@/components/app/procurement/SupplierCommercial";
 import { SupplierEditForm } from "@/components/app/procurement/SupplierEditForm";
+import { SupplierWallets } from "@/components/app/procurement/SupplierWallets";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CHANNEL_LABEL, TRUST_LABEL } from "@/lib/i18n/procurement";
+import { ownerSigner } from "@/lib/server/chain/signer";
+import { chainConfig } from "@/lib/server/chain/config";
+import { getDb } from "@/lib/server/db";
 import { getAppContext } from "@/lib/server/active-store";
 import { orNotFound } from "@/lib/server/procurement/not-found";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
@@ -29,6 +33,9 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
   const catalog = detail.catalog;
   const s = detail.supplier;
   const trust = detail.trust;
+  const arc = store.mode === "ARC_TESTNET" && hasPermission(access, "supplier.verifyPayout");
+  const wallets = arc ? await getDb().supplierWallet.findMany({ where: { storeId: access.storeId, supplierId: s.id }, orderBy: { createdAt: "desc" }, select: { id: true, address: true, status: true, allowedOnChain: true } }) : [];
+  const hasVault = arc && chainConfig() !== null && (await getDb().chainVault.count({ where: { storeId: access.storeId } })) > 0;
 
   return (
     <>
@@ -87,11 +94,19 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           {canManage ? (
             <div className="mt-5 border-t border-line-soft pt-5">
               <h3 className="mb-3 text-[14px] font-[620]">{t("orders.updateAPurchasePrice")}</h3>
-              <CatalogForm storeId={store.id} supplierId={s.id} currency={s.currency ?? store.currency} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
+              <CatalogForm storeId={store.id} supplierId={s.id} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
             </div>
           ) : null}
         </section>
       </div>
+
+      {arc ? (
+        <section className="app-card mt-6 p-5">
+          <h2 className="mb-3 text-[15px] font-[620]">{t("swallet.title")}</h2>
+          <SupplierWallets storeId={store.id} supplierId={s.id} wallets={wallets.map((w) => ({ id: w.id, address: w.address, status: w.status, allowed: w.allowedOnChain }))} signer={hasVault ? await ownerSigner(access) : null} canRequest={chainConfig() !== null} />
+          {!hasVault ? <p className="hint mt-3">{t(chainConfig() ? "escrow.noVault" : "error.chainNotConfigured")}</p> : null}
+        </section>
+      ) : null}
 
       {canManage ? (
         <section className="app-card mt-6 p-5">
@@ -127,7 +142,14 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                       {q.expired && q.status !== "SUPERSEDED" ? <span className="badge badge-danger ml-2">{t("common.expired")}</span> : null}
                     </td>
                     <td>{fmt.day(q.expiresAt)}</td>
-                    <td className="text-right">{q.lineCount}</td>
+                    <td className="text-right">
+                      <details open={q.status === "DRAFT"}>
+                        <summary className="cursor-pointer">{q.lineCount}</summary>
+                        <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">
+                          {q.lines.map((l) => <li key={l.id}>{t("qread.line", { name: l.productName, price: fmt.money(l.unitPriceMinor, q.currency), moq: l.moqUnits, days: l.leadDays })}</li>)}
+                        </ul>
+                      </details>
+                    </td>
                     <td className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
                     <td className="text-right">
                       {q.status === "DRAFT" && canConfirm ? <QuoteConfirmButton storeId={store.id} quoteId={q.id} version={q.version} /> : null}
@@ -138,11 +160,10 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
             </table>
           </div>
         )}
-        {canQuote && catalog.length > 0 ? (
+        {canQuote && products.length > 0 ? (
           <div className="mt-5 border-t border-line-soft pt-5">
-            <h3 className="mb-3 text-[14px] font-[620]">{t("orders.createADraftQuoteFromPurchase")}</h3>
-            <QuoteForm
-              currency={s.currency ?? store.currency}
+            <h3 className="mb-3 text-[14px] font-[620]">{t("qread.newDraft")}</h3>
+            <QuoteDraft
               storeId={store.id}
               supplierId={s.id}
               defaultExpiry={ymdFromNow(30, store.timezone)}

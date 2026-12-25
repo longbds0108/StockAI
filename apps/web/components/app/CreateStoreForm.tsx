@@ -3,19 +3,24 @@
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { countryProfile, DEFAULT_CURRENCY, STORE_CATEGORIES } from "@stockai/shared";
+import { countryProfile, languageOf, STORE_CATEGORIES } from "@stockai/shared";
 import { Form } from "@/components/ui/Form";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
-import { CountrySelect, CurrencyOptions, TimeZoneSelect, useDeviceTimeZone } from "./RegionFields";
+import { CountrySelect, LanguageOptions, TimeZoneSelect, useDeviceTimeZone } from "./RegionFields";
 
+/**
+ * Every store counts in USDC (ADR-008). It starts in the reader's language and the device's time zone; choosing a
+ * country suggests the time zone, and a field the person has set themselves is left alone.
+ */
 export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
   const { t, fmt, language } = useI18n();
   const [country, setCountry] = useState("");
   const deviceZone = useDeviceTimeZone();
   const [chosenZone, setTimezone] = useState<string | null>(null);
-  const timezone = chosenZone ?? deviceZone;
-  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
+  const profile = countryProfile(country);
+  const timezone = chosenZone ?? (profile.timezone === "UTC" ? deviceZone : profile.timezone);
+  const [storeLanguage, setLanguage] = useState<string>(languageOf(language));
   const router = useRouter();
   const idem = useIdempotencyKey();
   const [pending, setPending] = useState(false);
@@ -24,7 +29,7 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const body = { name: String(f.get("name") ?? ""), category: String(f.get("category")), mode: String(f.get("mode") ?? "WEB2_VND"), ...(country ? { country } : {}), locale: country ? `${language}-${country}` : language, timezone, currency };
+    const body = { name: String(f.get("name") ?? ""), category: String(f.get("category")), ...(country ? { country } : {}), locale: country ? `${storeLanguage}-${country}` : storeLanguage, timezone };
     setPending(true);
     setError(null);
     const res = await apiWrite<{ id: string }>("POST", "/api/v1/stores", body, { key: idem.keyFor(JSON.stringify(body)) });
@@ -76,43 +81,25 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
             value={country}
             onChange={(e) => {
               setCountry(e.target.value);
-              const zone = countryProfile(e.target.value).timezone;
-              if (zone !== "UTC") setTimezone(zone);
+              if (countryProfile(e.target.value).timezone !== "UTC") setTimezone(null); // follow the new country
             }}
           />
         </div>
         <div>
-          <label htmlFor="currency" className="label">{t("region.storeCurrency")}</label>
-          <select id="currency" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            <CurrencyOptions />
+          <label htmlFor="storeLanguage" className="label">{t("region.storeLanguage")}</label>
+          <select id="storeLanguage" className="input" value={storeLanguage} onChange={(e) => setLanguage(e.target.value)}>
+            <LanguageOptions />
           </select>
         </div>
-        <div className="sm:col-span-2">
+        <div>
           <label htmlFor="timezone" className="label">{t("settings.timeZone")}</label>
           <TimeZoneSelect id="timezone" current={timezone} value={timezone} onChange={(e) => setTimezone(e.target.value)} />
         </div>
       </div>
-      <fieldset>
-        <legend className="label">{t("common.mode")}</legend>
-        <div className="space-y-2">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3.5 has-[:checked]:border-primary has-[:checked]:bg-blush/50">
-            <input type="radio" name="mode" value="WEB2_VND" defaultChecked className="mt-1 accent-[#f4512c]" />
-            <span>
-              <span className="block text-[15px] font-[550]">{t("common.storeNoBlockchain")}</span>
-              <span className="block text-[13px] text-muted">{t("common.manageStockPurchaseOrdersAndPayables")}</span>
-            </span>
-          </label>
-          {arcEnabled && (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3.5 has-[:checked]:border-primary has-[:checked]:bg-blush/50">
-              <input type="radio" name="mode" value="ARC_TESTNET" className="mt-1 accent-[#f4512c]" />
-              <span>
-                <span className="block text-[15px] font-[550]">{t("common.arcTestnetDemo")}</span>
-                <span className="block text-[13px] text-muted">{t("common.aTestEnvironmentWithTestUsdc")}</span>
-              </span>
-            </label>
-          )}
-        </div>
-      </fieldset>
+      <p className="rounded-xl border border-line bg-blush/50 p-3.5 text-[13px] text-muted">
+        <span className="block text-[15px] font-[550] text-ink">USDC</span>
+        {t(arcEnabled ? "region.usdcTestnetStore" : "region.usdcStore")}
+      </p>
       <button type="submit" disabled={pending} className="btn btn-primary w-full disabled:opacity-60">
         {pending ? t("common.creating") : t("common.createAStore")}
       </button>

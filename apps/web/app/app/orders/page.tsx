@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { OrderStatusBadge } from "@/components/app/procurement/shared";
+import { OrderStatusBadge, PaymentStatusBadge } from "@/components/app/procurement/shared";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listOrders } from "@/lib/server/services/orders";
@@ -38,6 +38,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <th>{t("orders.orderNo")}</th>
                   <th>{t("common.supplier")}</th>
                   <th>{t("common.status")}</th>
+                  <th>{t("orders.payTitle")}</th>
                   <th>{t("common.expectedDeliveryDate")}</th>
                   <th className="text-right">{t("orders.total")}</th>
                 </tr>
@@ -54,6 +55,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <td>{o.supplierName}</td>
                     <td>
                       <OrderStatusBadge status={o.status} />
+                    </td>
+                    <td>
+                      {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED", "CANCELED"].includes(o.status) ? (
+                        <>
+                          <PaymentStatusBadge status={o.payment.status} />
+                          {o.payment.dueOn ? <span className={`block text-[12px] ${o.payment.overdue ? "font-[580] text-danger" : "text-muted"}`}>{t("orders.payDue")} {fmt.day(o.payment.dueOn)}</span> : null}
+                        </>
+                      ) : "—"}
                     </td>
                     <td>{fmt.day(o.expectedDeliveryDate)}</td>
                     <td className="text-right tabular-nums">{fmt.money(o.totalMinor, o.currency)}</td>

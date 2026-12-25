@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { activeRun, isStale, latestDoneRun, lockForecastQueue, queueOrReuseRun } from "@stockai/forecast/db";
 import { Prisma } from "@stockai/db";
-import { buildSeries, localToday, METHOD_LABEL, type SalesRow, type SourceName } from "@stockai/forecast";
+import { buildSeries, localToday, METHOD_LABEL, type InferredPeriod, type SalesRow, type SourceName } from "@stockai/forecast";
 import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
 import { hitRateLimit } from "../rate-limit";
@@ -59,7 +59,7 @@ function toItem(r: {
     orderUpTo: r.orderUpTo,
     reorderQty: r.reorderQty,
     costCurrency: r.costCurrency,
-    ...amountOut("expectedCost", r.expectedCostMinor, r.costCurrency),
+    ...amountOut("expectedCost", r.expectedCostMinor),
     forecast: r.forecast as {
       startDate: string;
       daily: number[] | null;
@@ -68,7 +68,7 @@ function toItem(r: {
       horizons: Record<"7" | "14" | "30", { total: number; low: number | null; high: number | null }> | null;
     },
     backtest: r.backtest as Record<string, unknown> | null,
-    quality: r.quality as { score: number; label: string; anomalies: { code: string; text: string }[]; series: Record<string, unknown> },
+    quality: r.quality as { score: number; label: string; /** missing in results from before m2.3.0 */ components?: Record<string, number>; anomalies: { code: string; text: string }[]; series: Record<string, unknown>; /** missing in results from before m2.2.0 */ inferred?: InferredPeriod[] },
     replenishment: r.replenishment as Record<string, unknown> & {
       flags: string[];
       safetyStock: number;
@@ -84,7 +84,7 @@ function toItem(r: {
  * Product settings that change a forecast result. A change to any of them queues a refresh (SETTINGS_CHANGE).
  * Creating a product counts as a change too: it may need an owner estimate or a count.
  */
-export const FORECAST_SETTING_FIELDS = ["estimatedDailySales", "safetyStock", "leadDays", "moq", "reviewDays", "packSize", "active"] as const;
+export const FORECAST_SETTING_FIELDS = ["estimatedDailySales", "safetyStock", "leadDays", "moq", "minQty", "maxQty", "reviewDays", "packSize", "active"] as const;
 
 export function forecastSettingsChanged(before: Record<string, unknown> | null, after: Record<string, unknown>): boolean {
   if (before === null) return true;
@@ -344,7 +344,7 @@ export async function getProductForecast(access: StoreAccess, productId: string)
     where: { id: productId, storeId: access.storeId },
     select: {
       id: true, name: true, sku: true, baseUnit: true, packSize: true, safetyStock: true, leadDays: true,
-      reviewDays: true, moq: true, estimatedDailySales: true, version: true,
+      reviewDays: true, moq: true, minQty: true, maxQty: true, estimatedDailySales: true, version: true,
       balance: { select: { onHand: true, lastCountedAt: true } },
     },
   });
@@ -373,6 +373,8 @@ export async function getProductForecast(access: StoreAccess, productId: string)
       safetyStock: product.safetyStock,
       leadDays: product.leadDays,
       reviewDays: product.reviewDays,
+      minQty: product.minQty,
+      maxQty: product.maxQty,
       moq: product.moq,
       estimatedDailySales: product.estimatedDailySales?.toString() ?? null,
       version: product.version,

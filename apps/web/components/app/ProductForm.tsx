@@ -10,7 +10,6 @@ import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import type { ProductDto } from "@/lib/server/services/products";
 import { BarcodeScanButton } from "./BarcodeScanButton";
-import { CurrencyOptions } from "./RegionFields";
 
 type Props = { storeId: string; product?: ProductDto; canEdit: boolean; onDone?: () => void; stickyActions?: boolean; initialBarcode?: string };
 
@@ -24,8 +23,9 @@ const str = (v: FormDataEntryValue | null) => {
 };
 
 export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, initialBarcode }: Props) {
-  const { t, fmt, language, unitSystem, currency: storeCurrency } = useI18n();
-  const [priceCurrency, setPriceCurrency] = useState<string>(product?.priceMinor ? product.priceCurrency : storeCurrency);
+  const { t, fmt, language, unitSystem, currency } = useI18n();
+  /** a price recorded before USDC: shown as it is and kept until a new one is typed */
+  const oldPrice = product?.priceMinor && product.priceCurrency !== currency ? fmt.money(product.priceMinor, product.priceCurrency) : null;
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -36,7 +36,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const priceText = str(f.get("priceMinor"));
-    const priceMinor = priceText === null ? null : fmt.parseMoney(priceText, priceCurrency);
+    const priceMinor = priceText === null ? null : fmt.parseMoney(priceText, currency);
     if (priceText !== null && priceMinor === null) return setError({ code: "VALIDATION_FAILED", message: "", details: [{ path: "priceMinor", message: "" }] });
     const body = {
       sku: String(f.get("sku") ?? "").trim(),
@@ -49,8 +49,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
       leadDays: num(f.get("leadDays")) ?? 1,
       minQty: num(f.get("minQty")),
       maxQty: num(f.get("maxQty")),
-      priceMinor,
-      priceCurrency,
+      ...(priceMinor === null && oldPrice ? {} : { priceMinor }),
     };
     setPending(true);
     setError(null);
@@ -115,13 +114,8 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
 
       <Group title={t("common.sellingPrice")}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field {...common} name="priceMinor" label={t("common.sellingPriceOptional", { currency: fmt.symbol(priceCurrency) })} inputMode="decimal" def={product?.priceMinor ? fmt.moneyInput(product.priceMinor, product.priceCurrency) : ""} placeholder={fmt.number(priceCurrency === "VND" ? 10000 : 1.5)} />
-          <div>
-            <label htmlFor="p-priceCurrency" className="label">{t("region.priceCurrency")}</label>
-            <select id="p-priceCurrency" className="input" disabled={!canEdit} value={priceCurrency} onChange={(e) => setPriceCurrency(e.target.value)}>
-              <CurrencyOptions />
-            </select>
-          </div>
+          <Field {...common} name="priceMinor" label={t("common.sellingPriceOptional", { currency })} inputMode="decimal" def={product?.priceMinor && !oldPrice ? fmt.moneyInput(product.priceMinor, currency) : ""} placeholder={fmt.number(1.5)} />
+          {oldPrice && <p className="hint self-end">{t("region.oldPrice", { price: oldPrice })}</p>}
         </div>
       </Group>
 

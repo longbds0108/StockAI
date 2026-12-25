@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { commitUpload, enqueueOcr, inspectFile, OCR_JOB, type ReviewDraft, type ReviewLine } from "@stockai/documents/web";
 import { foldVi } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, type CurrencyCode, type DocumentDraftInput, LEGACY_CURRENCY } from "@stockai/shared";
+import { AppError, DEFAULT_CURRENCY, type DocumentDraftInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
@@ -202,8 +202,8 @@ function mergeDraft(current: ReviewDraft, input: DocumentDraftInput): ReviewDraf
     supplierName: input.supplierName,
     invoiceNumber: input.invoiceNumber,
     documentDate: input.documentDate,
-    // drafts written before ADR-005 are all in VND
-    currency: input.currency ?? current.currency ?? LEGACY_CURRENCY,
+    // what a person saves here was typed in USDC; the figures as read stay in the raw extraction
+    currency: DEFAULT_CURRENCY,
     totalMinor: input.totalMinor,
     shippingFeeMinor: input.shippingFeeMinor,
     lines,
@@ -398,13 +398,12 @@ export async function retryDocument(access: StoreAccess, documentId: string, req
 export async function startManualEntry(access: StoreAccess, documentId: string, requestId?: string) {
   const doc = await findDoc(access, documentId);
   if (doc.status !== "FAILED" || doc.draft) throw new AppError("DOCUMENT_STATE", "Manual entry is for documents OCR could not read");
-  const store = await getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
   const empty: ReviewDraft = {
     documentType: "INVOICE",
     supplierName: null,
     invoiceNumber: null,
     documentDate: null,
-    currency: store.currency as CurrencyCode,
+    currency: DEFAULT_CURRENCY,
     lines: [],
     shippingFeeMinor: null,
     totalMinor: null,

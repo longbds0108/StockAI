@@ -9,7 +9,6 @@ test("the assistant asks for consent, answers with a page link, and changes noth
   await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
   await page.getByLabel("Tên cửa hàng").fill("Trợ lý E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await page.waitForURL("**/app/**");
 

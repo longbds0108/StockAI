@@ -1,18 +1,21 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowLeft, PackageCheck } from "lucide-react";
+import { EscrowPanel } from "@/components/app/chain/EscrowPanel";
 import { OrderActions } from "@/components/app/procurement/OrderActions";
 import { OpenDisputeForm } from "@/components/app/procurement/OrderIssuePanel";
 import { EvidencePanel } from "@/components/app/procurement/EvidencePanel";
 import { DraftOrderEditForm } from "@/components/app/procurement/DraftOrderEditForm";
 import { OwnerAnswerForm, SupplierLinkPanel } from "@/components/app/procurement/OrderSupplierPanel";
+import { PaymentPanel } from "@/components/app/procurement/PaymentPanel";
 import { OrderStatusBadge } from "@/components/app/procurement/shared";
 import { CONFIRM_SOURCE_LABEL, DISPUTE_REASON_LABEL, DISPUTE_STATUS_LABEL, ORDER_EVENT_LABEL } from "@/lib/i18n/procurement";
-import { Converted } from "@/components/app/Converted";
+import { ownerSigner } from "@/lib/server/chain/signer";
 import { getAppContext } from "@/lib/server/active-store";
 import { orNotFound } from "@/lib/server/procurement/not-found";
-import { requireStoreAccess } from "@/lib/server/permissions/access";
+import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getOrder } from "@/lib/server/services/orders";
+import { storeToday } from "@/lib/server/services/sales";
 
 export const generateMetadata = pageTitle("orders.purchaseOrderDetailsPageTitle");
 
@@ -24,6 +27,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
   const o = await orNotFound(getOrder(access, orderId));
   const a = o.actions;
   const hasLive = o.links.some((l) => l.active);
+  const mayPay = hasPermission(access, "payment.record");
   const pendingOpen = o.lines.some((l) => l.qtyOpen > 0);
 
   return (
@@ -54,12 +58,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
           <p className="text-[12px] text-muted">{t("orders.totalAmount")}</p>
           <p className="mt-1 text-[20px] font-[660] tabular-nums">{fmt.money(o.totalMinor, o.currency)}</p>
           <p className="mt-1 text-[12px] text-subtle">{t("orders.goodsDelivery", { subtotalVnd: fmt.money(o.subtotalMinor, o.currency), shippingFeeVnd: fmt.money(o.shippingFeeMinor, o.currency) })}</p>
-          <Converted minor={o.totalMinor} currency={o.currency} to={[store.currency, "USDC"]} />
-          {store.mode === "ARC_TESTNET" ? (
-            <p className="mt-1 text-[12px] text-subtle">
-              {o.settlement.exact ? t("fx.settles", { amount: fmt.money(o.settlement.minor, o.settlement.currency) }) : t("fx.notInUsdc")}
-            </p>
-          ) : null}
         </div>
         <div className="app-card p-4">
           <p className="text-[12px] text-muted">{t("common.expectedDeliveryDate")}</p>
@@ -107,9 +105,33 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
         </div>
       </section>
 
+      {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) && (o.status !== "CANCELED" || o.paymentEntries.length > 0) ? (
+        <PaymentPanel
+          key={o.version}
+          storeId={store.id}
+          orderId={o.id}
+          version={o.version}
+          currency={o.currency}
+          today={storeToday(store.timezone)}
+          payment={o.payment}
+          entries={o.paymentEntries}
+          can={{
+            pay: mayPay && o.status !== "CANCELED",
+            compare: mayPay && ["RECEIVED", "NEEDS_REVIEW", "CLOSED", "CANCELED"].includes(o.status) && o.payment.status !== "RECONCILED_MANUAL" && o.payment.status !== "NOT_RECORDED",
+            takeBack: mayPay,
+          }}
+          showBlock={a.close}
+        />
+      ) : null}
+
+      {o.escrow && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) ? <EscrowPanel order={o} e={o.escrow} signer={await ownerSigner(access)} storeId={store.id} now={new Date().getTime()} /> : null}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className="app-card space-y-5 p-5">
           <h2 className="text-[15px] font-[620]">{t("orders.nextStep")}</h2>
+          {o.status === "APPROVED" && o.confirmations.at(-1)?.decision === "CHANGE_REQUESTED" && o.confirmations.at(-1)?.revision === o.revision ? (
+            <p role="status" className="rounded-lg bg-primary-light px-4 py-3 text-[13px]">{t("order.changeOpen")}</p>
+          ) : null}
           {a.edit ? (
             <div className="space-y-3 border-b border-line-soft pb-5">
               <h3 className="text-[14px] font-[620]">{t("orders.editDraftOrder")}</h3>
@@ -123,13 +145,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
             version={o.version}
             revision={o.revision}
             contentHash={o.contentHash}
-            flags={{ submit: a.submit, approve: a.approve, reject: a.reject, cancel: a.cancel, dispatch: a.dispatch, review: a.review, resumeReview: a.resumeReview, close: a.close }}
+            flags={{ submit: a.submit, approve: a.approve, reject: a.reject, cancel: a.cancel, dispatch: a.dispatch, review: a.review, resumeReview: a.resumeReview, close: a.close, revise: a.revise }}
           />
-          {a.createSupplierLink ? (
+          {a.createSupplierLink || o.canLinkForEscrow ? (
             <div className="border-t border-line-soft pt-5">
               <h3 className="mb-1 text-[14px] font-[620]">{t("orders.confirmWithTheSupplier")}</h3>
               <p className="mb-4 text-[12.5px] text-muted">{t("orders.sendAPrivateLinkByZalo")}</p>
-              <SupplierLinkPanel storeId={store.id} orderId={o.id} hasLiveLink={hasLive} flags={{ create: a.createSupplierLink, revoke: a.createSupplierLink }} />
+              <SupplierLinkPanel storeId={store.id} orderId={o.id} hasLiveLink={hasLive} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${store.name} · ${o.number}`} flags={{ create: a.createSupplierLink || o.canLinkForEscrow, revoke: a.createSupplierLink || o.canLinkForEscrow }} />
             </div>
           ) : null}
           {a.recordSupplierAnswer ? (
@@ -147,7 +169,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
             <ul className="space-y-2 text-[13px]">
               {o.confirmations.map((c) => (
                 <li key={c.id} className="rounded-lg bg-canvas/60 px-3 py-2">
-                  <span className="font-[580]">{c.decision === "CONFIRMED" ? t("common.confirmed") : t("orders.declined")}</span> · {t(CONFIRM_SOURCE_LABEL[c.source] ?? c.source)} · {fmt.dateTime(c.at)}
+                  <span className="font-[580]">{c.decision === "CONFIRMED" ? t("common.confirmed") : t(c.decision === "CHANGE_REQUESTED" ? "order.changeRequested" : "orders.declined")}</span> · {t(CONFIRM_SOURCE_LABEL[c.source] ?? c.source)} · {fmt.dateTime(c.at)}
+                  {c.proposal ? (
+                    <ul className="mt-1 list-disc pl-5 text-muted">
+                      {c.proposal.deliveryDate ? <li>{t("order.changeDelivery", { date: fmt.day(c.proposal.deliveryDate) })}</li> : null}
+                      {c.proposal.lines.flatMap((l, i) => [
+                        l.qty !== null ? <li key={`q${i}`}>{t("order.changeQty", { product: l.productName, qty: l.qty })}</li> : null,
+                        l.unitPriceMinor !== null ? <li key={`p${i}`}>{t("order.changePrice", { product: l.productName, price: fmt.money(l.unitPriceMinor, o.currency) })}</li> : null,
+                      ])}
+                    </ul>
+                  ) : null}
                   {c.note ? <span className="block text-muted">{c.note}</span> : null}
                 </li>
               ))}

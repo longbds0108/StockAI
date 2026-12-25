@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOGS, makeI18n, regionOf, translate } from "@/lib/i18n/core";
 import { englishStoredText } from "@/lib/i18n/stored-text";
 import * as labels from "@/lib/i18n/labels";
+import * as chain from "@/lib/i18n/chain";
 import * as forecast from "@/lib/i18n/forecast";
 import * as procurement from "@/lib/i18n/procurement";
 
@@ -45,7 +46,7 @@ describe("message catalogs", () => {
   });
 
   it("every label table points at existing keys", () => {
-    for (const [name, table] of Object.entries({ ...labels, ...forecast, ...procurement })) {
+    for (const [name, table] of Object.entries({ ...labels, ...chain, ...forecast, ...procurement })) {
       if (typeof table === "string") expect(table in en, name).toBe(true);
       if (typeof table !== "object" || !/LABEL|TEXT/.test(name)) continue;
       for (const [code, key] of Object.entries(table)) expect(key in en, `${name}.${code} = ${key}`).toBe(true);
@@ -53,7 +54,7 @@ describe("message catalogs", () => {
   });
 
   it("a label table is always read through t(): its values are keys, not text", () => {
-    const tables = Object.entries({ ...labels, ...forecast, ...procurement }).filter(([n, v]) => /_(LABEL|TEXT|NOTE)$/.test(n) && v).map(([n]) => n).join("|");
+    const tables = Object.entries({ ...labels, ...chain, ...forecast, ...procurement }).filter(([n, v]) => /_(LABEL|TEXT|NOTE)$/.test(n) && v).map(([n]) => n).join("|");
     const raw: string[] = [];
     for (const f of [...files("app"), ...files("components")]) {
       const s = readFileSync(path.join(root, f), "utf8");
@@ -109,10 +110,16 @@ describe("stored Vietnamese explanations in English", () => {
     productId: "p", name: "P", baseUnit: "lon", asOf, onHand: 20, lastCountedAt: day(2), leadDays: 3, reviewDays: 7, safetyStock: 5, moq: null, packSize: 1,
     estimatedDailySales: null, unitCostMinor: null, costCurrency: "VND", sku: "P", rows: [], ledger: { checked: 3, mismatched: 1 }, onOrder: null,
   };
+  /** counts n days ago, for the sales nobody recorded */
+  const counts = (...c: [daysAgo: number, qty: number][]) => ({ timezone: "UTC", goods: [], anchors: c.map(([n, qty], i) => ({ id: `c${i}`, qty, at: new Date(`${day(n)}T20:00:00Z`), recordedAt: new Date(`${day(n)}T20:00:00Z`) })) });
   const cases: Record<string, object> = {
+    countsOnly: { stockHistory: counts([15, 100], [1, 30]), estimatedDailySales: 4 }, countsAndSales: { stockHistory: counts([15, 100], [1, 30]), rows: rows(4, () => 3) }, countsAside: { stockHistory: counts([70, 100], [65, 60]), rows: rows(30, () => 3) },
+    countsNegative: { stockHistory: counts([10, 5], [2, 50]) }, countsLoss: { stockHistory: counts([10, 90], [2, 5]), rows: rows(20, () => 3) }, countsSoldOut: { stockHistory: counts([10, 90], [2, 0]) }, countsTooLong: { stockHistory: counts([50, 90], [2, 5]) },
+    countsImplausible: { stockHistory: counts([10, 9000], [2, 5]), estimatedDailySales: 2 }, countsUnclear: { stockHistory: { ...counts([10, 90], [2, 5]), goods: [{ type: "RECEIPT", delta: 5, at: new Date(`${day(5)}T10:00:00Z`), recordedAt: new Date(`${day(1)}T10:00:00Z`) }] } },
     nothing: {}, estimate: { estimatedDailySales: 4 }, few: { rows: rows(5, () => 3) }, short: { rows: rows(22, () => 3) },
     steady: { rows: rows(60, (i) => 10 + (i % 3)), estimatedDailySales: 4, unitCostMinor: 2000n, moq: 24, packSize: 12 },
     usdc: { rows: rows(60, (i) => 10 + (i % 7)), unitCostMinor: 1_250_000n, costCurrency: "USDC", moq: 24 },
+    minMax: { rows: rows(60, (i) => 10 + (i % 7)), minQty: 200, maxQty: 220, moq: 500 }, minOnly: { rows: rows(60, () => 1), minQty: 300 }, maxOnly: { rows: rows(60, (i) => 10 + (i % 7)), maxQty: 90 },
     packs: { rows: rows(60, (i) => 10 + (i % 7)), packSize: 12 },
     intermittent: { rows: rows(90, (i) => (i % 9 === 0 ? 6 : 0)) }, erratic: { rows: rows(90, (i) => (i % 9 === 0 ? 1 + (i % 4) * 30 : 0)) }, wild: { rows: rows(90, (i) => 1 + ((i * 37) % 50)) },
     up: { rows: rows(60, (i) => (i > 45 ? 40 : 4)), lastCountedAt: day(40) }, down: { rows: rows(60, (i) => (i > 45 ? 1 : 20)), lastCountedAt: null },

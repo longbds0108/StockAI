@@ -1,14 +1,18 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Gavel } from "lucide-react";
+import { ResolverLink } from "@/components/app/procurement/ResolverLink";
 import { ResolveDisputeButton } from "@/components/app/procurement/ResolveDisputeButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 
-import { DISPUTE_REASON_LABEL, DISPUTE_STATUS_LABEL } from "@/lib/i18n/procurement";
+import { DISPUTE_EVENT_LABEL, DISPUTE_REASON_LABEL, DISPUTE_STATUS_LABEL, PROOF_KIND_LABEL } from "@/lib/i18n/procurement";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listDisputes } from "@/lib/server/services/disputes";
+import { listEscrows } from "@/lib/server/services/escrow";
+import { chainConfig } from "@/lib/server/chain/config";
+import { ESCROW_LABEL, ESCROW_TONE } from "@/lib/i18n/chain";
 
 export const generateMetadata = pageTitle("orders.disputesPageTitle");
 
@@ -18,12 +22,23 @@ export default async function DisputesPage() {
   const access = await requireStoreAccess(actor, store.id, "order.read");
   const disputes = await listDisputes(access);
   const canResolve = hasPermission(access, "order.approve");
+  const arc = store.mode === "ARC_TESTNET";
+  // newest escrow attempt of each order
+  const escrow = new Map((arc ? await listEscrows(access) : []).reverse().map((e) => [e.orderId, e]));
+
+  /** the note of an event is a code, a resolver's decision, or a person's own words */
+  const noteText = (action: string, note: string) => {
+    if (action === "open") return t(DISPUTE_REASON_LABEL[note] ?? note);
+    if (action === "proof_added") return t(PROOF_KIND_LABEL[note] ?? note);
+    const [amount, , ...reason] = note.split(" | ");
+    return action === "resolver_decision" ? t("dispute.decision", { amount: fmt.money(amount, "USDC"), reason: reason.join(" | ") }) : note;
+  };
 
   return (
     <>
       <PageHeader
         title={t("common.disputes")}
-        subtitle={t("orders.buyerProtectionRecordsKeptOffChain")}
+        subtitle={t(arc ? "dispute.subtitleArc" : "orders.buyerProtectionRecordsKeptOffChain")}
       />
       {disputes.length === 0 ? (
         <section className="app-card">
@@ -41,19 +56,21 @@ export default async function DisputesPage() {
                 <Link href={`/app/orders/${d.order.id}`} className="text-[13px] text-primary hover:underline">
                   {t("orders.order", { number: d.order.number, supplierName: d.order.supplierName })}
                 </Link>
+                {escrow.has(d.order.id) ? <span className={`badge badge-${ESCROW_TONE[escrow.get(d.order.id)!.state]}`}>{t(ESCROW_LABEL[escrow.get(d.order.id)!.state] ?? escrow.get(d.order.id)!.state)}</span> : null}
               </div>
               <p className="text-[14px]">{d.description}</p>
               <p className="mt-1 text-[12px] text-subtle">{t("orders.opened", { openedAt: fmt.dateTime(d.openedAt) })}</p>
               <ol className="mt-3 space-y-1 text-[12.5px] text-muted">
                 {d.timeline.map((e, i) => (
                   <li key={`${e.at}-${i}`}>
-                    {fmt.dateTime(e.at)} · {e.action}
-                    {e.note ? ` · ${e.note}` : ""}
+                    {fmt.dateTime(e.at)} · {t(DISPUTE_EVENT_LABEL[e.action] ?? e.action)}
+                    {e.note ? ` · ${noteText(e.action, e.note)}` : ""}
                   </li>
                 ))}
               </ol>
               {d.status === "OPEN" && canResolve ? (
-                <div className="mt-4 max-w-md border-t border-line-soft pt-4">
+                <div className="mt-4 max-w-md space-y-4 border-t border-line-soft pt-4">
+                  {escrow.has(d.order.id) && chainConfig() && hasPermission(access, "treasury.manage") ? <ResolverLink storeId={store.id} disputeId={d.id} /> : null}
                   <ResolveDisputeButton storeId={store.id} disputeId={d.id} />
                 </div>
               ) : null}

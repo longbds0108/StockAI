@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { normalizeHeader, parseBoolLoose, parseCsv, parseDateLoose, parseDecimalLoose, parseIntLoose, saleAmount } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, createProductSchema, currencyInfo, isCurrencyCode, LEGACY_CURRENCY, toMinor, type ImportFileInput, type ImportKindValue } from "@stockai/shared";
+import { AppError, createProductSchema, DEFAULT_CURRENCY, toMinor, type ImportFileInput, type ImportKindValue } from "@stockai/shared";
 import { getDb } from "../db";
 import { getEnv } from "../env";
 import { hasPermission, type StoreAccess } from "../permissions/access";
@@ -55,7 +55,7 @@ const PRODUCT_ALIASES: Record<string, string> = {
   estimated_daily_sales: "estimated_daily_sales", ban_moi_ngay: "estimated_daily_sales", uoc_luong_ban_moi_ngay: "estimated_daily_sales",
   lead_days: "lead_days", so_ngay_giao: "lead_days", ngay_giao_hang: "lead_days",
   safety_stock: "safety_stock", ton_an_toan: "safety_stock",
-  price_vnd: "price_vnd", price: "price", gia_ban: "price", gia: "price",
+  price_usdc: "price", price_vnd: "price_vnd", price: "price", gia_ban: "price", gia: "price",
   price_currency: "price_currency", currency: "price_currency", loai_tien: "price_currency", tien_te: "price_currency",
 };
 const SALES_ALIASES: Record<string, string> = {
@@ -64,7 +64,7 @@ const SALES_ALIASES: Record<string, string> = {
   qty: "qty", so_luong: "qty", sl: "qty", so_ban: "qty",
   source: "source", nguon: "source",
   stockout_flag: "stockout_flag", stockout: "stockout_flag", het_hang: "stockout_flag",
-  unit_price: "unit_price", price: "unit_price", gia_ban: "unit_price", don_gia: "unit_price", gia: "unit_price",
+  unit_price_usdc: "unit_price", discount_usdc: "discount", unit_price: "unit_price", price: "unit_price", gia_ban: "unit_price", don_gia: "unit_price", gia: "unit_price",
   discount: "discount", giam_gia: "discount", chiet_khau: "discount",
   currency: "currency", loai_tien: "currency", tien_te: "currency",
 };
@@ -86,24 +86,14 @@ function requireImportPermission(access: StoreAccess, kind: ImportKindValue) {
 type Price = { minor: string | null; currency: string } | { problem: MessageKey; currency: string };
 
 /**
- * The price of a product row. `price_vnd` is whole dong, as always. `price` is in `price_currency`, or in the store's
- * currency. "1.250" can be one or one thousand: when the usual CSV reading (decimal point) and the reader's own number
- * format disagree, the row is refused instead of guessed.
+ * A price in USDC. A price with another currency next to it is refused: dong are never read as USDC. "1.250" can be
+ * one or one thousand: when the usual CSV reading (decimal point) and the reader's own number format disagree, the
+ * row is refused instead of guessed.
  */
-function readPrice(price: string, priceVnd: string, currencyCell: string, storeCurrency: string, parseLocal: (text: string, currency: string) => string | null): Price {
-  if (priceVnd && price) return { problem: "import.priceTwice", currency: storeCurrency };
-  if (priceVnd) {
-    const n = parseIntLoose(priceVnd);
-    return n === null ? { problem: "import.priceVnd", currency: LEGACY_CURRENCY } : { minor: String(n), currency: LEGACY_CURRENCY };
-  }
-  const currency = currencyCell || storeCurrency;
+function readPrice(price: string, currencyCell: string, parseLocal: (text: string, currency: string) => string | null): Price {
+  const currency = DEFAULT_CURRENCY;
   if (!price) return { minor: null, currency };
-  if (!isCurrencyCode(currency)) return { problem: "import.priceCurrency", currency };
-  if (currencyInfo(currency).minorDigits === 0) {
-    // no decimals in this currency: a point or a comma can only group thousands
-    const n = /[.,]\d{1,2}$/.test(price) ? null : parseIntLoose(price);
-    return n === null ? { problem: "import.price", currency } : { minor: String(n), currency };
-  }
+  if (currencyCell && currencyCell.toUpperCase() !== currency) return { problem: "import.usdcOnly", currency };
   let plain: string | null = null;
   try {
     plain = toMinor(price, currency).toString();
@@ -183,7 +173,7 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       const leadDays = int("lead_days", 0, 365);
       const safetyStock = int("safety_stock", 0, MAX_QTY);
       const openingQty = int("opening_qty", 0, MAX_QTY);
-      const price = readPrice(c("price"), c("price_vnd"), c("price_currency").toUpperCase(), store.currency, fmt.parseMoney);
+      const price = readPrice(c("price") || c("price_vnd"), c("price_vnd") ? "VND" : c("price_currency"), fmt.parseMoney);
       if ("problem" in price) messages.push(t(price.problem, { currency: price.currency }));
       let estimated: string | null = null;
       if (c("estimated_daily_sales")) {
@@ -263,8 +253,8 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       const stockout = parseBoolLoose(c("stockout_flag"));
       if (stockout === null) messages.push(t("import.stockout"));
       // the price is optional: without one the sale counts for quantities, and revenue says it is incomplete
-      const price = readPrice(c("unit_price"), "", c("currency").toUpperCase(), store.currency, fmt.parseMoney);
-      const discount = readPrice(c("discount"), "", c("currency").toUpperCase(), store.currency, fmt.parseMoney);
+      const price = readPrice(c("unit_price"), c("currency"), fmt.parseMoney);
+      const discount = readPrice(c("discount"), c("currency"), fmt.parseMoney);
       for (const p of [price, discount]) if ("problem" in p && !messages.includes(t(p.problem, { currency: p.currency }))) messages.push(t(p.problem, { currency: p.currency }));
       let amount: Parsed["sales"][number]["amount"] = null;
       if (!("problem" in price) && !("problem" in discount) && qty !== null && qty <= MAX_QTY) {
@@ -371,7 +361,6 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
           const stocked: CostedMovement[] = [];
           for (const p of products) {
             const { priceMinor, priceCurrency, estimatedDailySales, ...rest } = p.input;
-            delete rest.priceVnd; // the parser always fills priceMinor
             const row = await tx.product.create({
               data: {
                 ...rest,

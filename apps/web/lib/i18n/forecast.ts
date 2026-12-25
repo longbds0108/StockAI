@@ -37,6 +37,19 @@ export const OUTCOME_LABEL: Record<string, string> = {
   NEEDS_INPUT: "forecast.notEnoughData2",
 };
 
+/** sales estimated from stock counts are never called recorded sales */
+export const INFERRED_LABEL = "forecast.fromStockCounts";
+export const outcomeLabel = (outcome: string, method: string) => (method === "INFERRED_MEAN" ? INFERRED_LABEL : (OUTCOME_LABEL[outcome] ?? outcome));
+
+export const INFER_ISSUE_LABEL: Record<string, string> = {
+  NEGATIVE: "forecast.issueNegative",
+  UNEXPLAINED: "forecast.issueUnexplained",
+  SOLD_OUT: "forecast.issueSoldOut",
+  UNCLEAR_ORDER: "forecast.issueUnclear",
+  TOO_LONG: "forecast.issueTooLong",
+  IMPLAUSIBLE: "forecast.issueImplausible",
+};
+
 export const TREND_LABEL = "forecast.forecastFromRecordedSalesIncomingGoods";
 
 export const FLAG_LABEL: Record<string, string> = {
@@ -45,6 +58,17 @@ export const FLAG_LABEL: Record<string, string> = {
   NO_SIGMA: "forecast.notEnoughSalesDaysToEstimate",
   NO_UNIT_COST: "forecast.noUnitPriceFromAConfirmed",
   NO_STOCK_COUNT: "forecast.noStockFigureYetCountStock",
+  MIN_STOCK: "forecast.flagMinStock",
+  MAX_STOCK: "forecast.flagMaxStock",
+  ABOVE_MAX: "forecast.flagAboveMax",
+};
+
+/** the four parts of the data quality score, with their weights (specification 5.3) */
+export const QUALITY_PART_LABEL: Record<string, string> = {
+  completeness: "forecast.partCompleteness",
+  source: "forecast.partSource",
+  reconciliation: "forecast.partReconciliation",
+  recency: "forecast.partRecency",
 };
 
 export const SCHEDULE_NOTE = "forecast.recalculatedAutomaticallyEveryDayAndAfter";
@@ -56,8 +80,15 @@ export const ANOMALY_LABEL: Record<string, string> = {
   ZERO_STREAK: "forecast.manyZeroDays",
   HIGH_STOCKOUT: "forecast.manyOutOfStockDays",
   SOURCE_CONFLICT: "forecast.salesFromTwoSources",
+  COUNT_NEGATIVE: "forecast.countNegative",
+  COUNT_LOSS: "forecast.countLoss",
+  COUNT_UNUSABLE: "forecast.countUnusable",
   LEDGER_MISMATCH: "forecast.doesNotMatchTheLedger",
   STALE_COUNT: "common.neverCounted",
 };
 
 export const QUALITY_TONE: Record<string, "success" | "warning" | "danger"> = { Tốt: "success", "Trung bình": "warning", Thấp: "danger" };
+
+/** does a suggested order fit into what can still be spent, most urgent first */
+export const BUDGET_LABEL: Record<string, string> = { FITS: "budget.fits", OVER: "budget.overBadge", UNKNOWN: "budget.unknown" };
+export const BUDGET_TONE: Record<string, string> = { FITS: "success", OVER: "warning", UNKNOWN: "neutral" };

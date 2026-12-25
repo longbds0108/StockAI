@@ -70,9 +70,8 @@ export function StockActionDrawer({
 const AMOUNT_LABEL: Record<string, string> = { RECEIPT: "finance.whatTheseGoodsCost", OPENING: "finance.whatTheseGoodsCost", CUSTOMER_RETURN: "finance.totalRefunded" };
 
 function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockItem; onDone: () => void }) {
-  const { t, fmt, currency: storeCurrency } = useI18n();
+  const { t, fmt, currency } = useI18n();
   const [amountText, setAmountText] = useState("");
-  const [currency, setCurrency] = useState<string>(storeCurrency);
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -131,7 +130,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
         )}
       </div>
       {AMOUNT_LABEL[type] && (
-        <AmountInput id="mv-amount" label={`${t(AMOUNT_LABEL[type])} ${t("inventory.optional")}`} hint={t(type === "CUSTOMER_RETURN" ? "finance.refundHint" : "finance.goodsCostHint")} value={amountText} currency={currency} onValue={setAmountText} onCurrency={setCurrency} />
+        <AmountInput id="mv-amount" label={`${t(AMOUNT_LABEL[type])} ${t("inventory.optional")}`} hint={t(type === "CUSTOMER_RETURN" ? "finance.refundHint" : "finance.goodsCostHint")} value={amountText} onValue={setAmountText} />
       )}
       <div>
         <label htmlFor="mv-reason" className="label">{t("common.reason")}{" "}{type === "SHRINKAGE" ? "" : <span className="text-subtle">{t("inventory.optional")}</span>}</label>

@@ -1,0 +1,65 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Link2 } from "lucide-react";
+import { SupplierWalletSwitch } from "@/components/app/chain/VaultActions";
+import { ChainRef } from "@/components/app/chain/Address";
+import { useToast } from "@/components/ui/Toast";
+import { apiWrite, type ApiError } from "@/lib/client/api";
+import type { OwnerSigner } from "@/lib/client/owner-wallet";
+import { useI18n } from "@/lib/i18n/client";
+import { ErrorBox, Labeled } from "./shared";
+
+type Wallet = { id: string; address: string; status: string; allowed: boolean };
+
+/** Where the supplier gets paid on Arc Testnet: proved by their signature, then allowed by the owner's. */
+export function SupplierWallets({ storeId, supplierId, wallets, signer, canRequest }: { storeId: string; supplierId: string; wallets: Wallet[]; signer: OwnerSigner | null; canRequest: boolean }) {
+  const { t, fmt } = useI18n();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  async function ask() {
+    setBusy(true);
+    setError(null);
+    const r = await apiWrite<{ url: string; expiresAt: string }>("POST", `/api/v1/stores/${storeId}/suppliers/${supplierId}/wallet-request`, {}, { key: crypto.randomUUID() });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setLink(r.data);
+    router.refresh();
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-[13px] text-muted">{t("swallet.hint")}</p>
+      {wallets.length === 0 && <p className="text-[13px]">{t("swallet.none")}</p>}
+      <ul className="divide-y divide-line-soft">
+        {wallets.map((w) => (
+          <li key={w.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <ChainRef value={w.address} explorerUrl={null} />
+              <p className="mt-1 flex flex-wrap gap-2"><span className={`badge badge-${w.status === "VERIFIED" ? "success" : "neutral"}`}>{t(w.status === "VERIFIED" ? "treasury.proved" : "treasury.notProved")}</span>{w.allowed && <span className="badge badge-success">{t("treasury.allowedByVault")}</span>}</p>
+            </div>
+            {signer && <SupplierWalletSwitch key={String(w.allowed)} signer={signer} wallet={w} />}
+          </li>
+        ))}
+      </ul>
+      <ErrorBox error={error} />
+      {canRequest && (
+        <div className="space-y-2">
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>
+          <p className="hint">{t("swallet.requestHint")}</p>
+        </div>
+      )}
+      {link && (
+        <div className="space-y-3 rounded-xl border border-line-soft p-4">
+          <Labeled id="wallet-link" label={t("swallet.linkLabel")} hint={t("swallet.linkHint", { at: fmt.dateTime(link.expiresAt) })}>
+            <input id="wallet-link" readOnly value={link.url} className="input" onFocus={(e) => e.currentTarget.select()} />
+          </Labeled>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(link.url).then(() => toast(t("common.copied")))}>{t("treasury.copy")}</button>
+        </div>
+      )}
+    </div>
+  );
+}

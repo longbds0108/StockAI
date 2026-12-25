@@ -79,6 +79,8 @@ model Session {
   sessionToken String   @unique @map("session_token")
   userId       String   @map("user_id") @db.Uuid
   expires      DateTime @db.Timestamptz(6)
+  /// when the person signed in; approving an order asks for a recent sign-in
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -122,64 +124,77 @@ enum Role {
 }
 
 model Store {
-  id           String        @id @default(uuid()) @db.Uuid
-  ownerUserId  String        @map("owner_user_id") @db.Uuid
-  name         String
-  category     StoreCategory
-  timezone     String        @default("Asia/Ho_Chi_Minh")
+  id              String        @id @default(uuid()) @db.Uuid
+  ownerUserId     String        @map("owner_user_id") @db.Uuid
+  name            String
+  category        StoreCategory
+  timezone        String        @default("UTC")
   /// ISO 3166-1 alpha-2; null when the owner did not say
-  country      String?       @default("VN") @db.Char(2)
+  country         String?       @db.Char(2)
   /// interface language and number/date formats of the store, e.g. "vi-VN", "en-SG"
-  locale       String        @default("vi-VN")
-  /// default currency for new prices, and the currency converted amounts are shown in
-  currency     String        @default("VND")
+  locale          String        @default("en")
+  /// USDC for every new store (ADR-008); older stores may still say VND
+  currency        String        @default("USDC")
   /// METRIC or US: which weights and volumes forms suggest
-  unitSystem   String        @default("METRIC") @map("unit_system")
-  mode         StoreMode     @default(WEB2_VND)
+  unitSystem      String        @default("METRIC") @map("unit_system")
+  mode            StoreMode     @default(WEB2_VND)
   /// true for seeded demo stores; UI must label their data as sample data
-  isSynthetic  Boolean       @default(false) @map("is_synthetic")
+  isSynthetic     Boolean       @default(false) @map("is_synthetic")
   /// incremented in the same transaction by every write that changes a forecast input (DB triggers, M2.1)
-  dataRevision Int           @default(0) @map("data_revision")
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  dataRevision    Int           @default(0) @map("data_revision")
+  /// hours after which the count of a fast-selling product is old
+  staleCountHours Int           @default(48) @map("stale_count_hours")
+  /// the owner closed the store: read only by nobody, waiting for erasure
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner              User                @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  memberships        Membership[]
-  products           Product[]
-  auditEvents        AuditEvent[]
-  walletRefs         ChainWalletRef[]
-  inventoryBalances  InventoryBalance[]
-  inventoryMovements InventoryMovement[]
-  inventoryCounts    InventoryCount[]
-  importBatches      ImportBatch[]
-  dailySales         DailySale[]
-  documents          Document[]
-  extractionDrafts   ExtractionDraft[]
-  forecastRuns       ForecastRun[]
-  forecastResults    ForecastResult[]
-  suppliers          Supplier[]
-  supplierProducts   SupplierProduct[]
-  supplierPriceHistory SupplierPriceHistory[]
-  quotes             Quote[]
-  quoteLines         QuoteLine[]
-  purchaseOrders     PurchaseOrder[]
-  supplierWallets    SupplierWallet[]
-  escrowTerms        OrderEscrowTerm[]
-  storageUploads StorageUpload[]
+  owner                 User                    @relation("StoreOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  memberships           Membership[]
+  products              Product[]
+  auditEvents           AuditEvent[]
+  walletRefs            ChainWalletRef[]
+  inventoryBalances     InventoryBalance[]
+  inventoryMovements    InventoryMovement[]
+  inventoryCounts       InventoryCount[]
+  importBatches         ImportBatch[]
+  dailySales            DailySale[]
+  documents             Document[]
+  extractionDrafts      ExtractionDraft[]
+  forecastRuns          ForecastRun[]
+  forecastResults       ForecastResult[]
+  suppliers             Supplier[]
+  supplierProducts      SupplierProduct[]
+  supplierPriceHistory  SupplierPriceHistory[]
+  quotes                Quote[]
+  quoteLines            QuoteLine[]
+  purchaseOrders        PurchaseOrder[]
+  supplierWallets       SupplierWallet[]
+  escrowTerms           EscrowTerm[]
+  draftEscrowTerms      OrderEscrowTerm[]
+  changeRequests        SupplierChangeRequest[]
+  storageUploads        StorageUpload[]
   fxSnapshots           FxSnapshot[]
-  purchaseOrderLines PurchaseOrderLine[]
-  orderEvents        OrderEvent[]
-  approvals          Approval[]
-  supplierLinks      SupplierLink[]
+  purchaseOrderLines    PurchaseOrderLine[]
+  orderEvents           OrderEvent[]
+  approvals             Approval[]
+  supplierLinks         SupplierLink[]
   supplierConfirmations SupplierConfirmation[]
-  receipts           Receipt[]
-  receiptLines       ReceiptLine[]
-  disputes           Dispute[]
-  disputeEvents      DisputeEvent[]
-  deliveryProofs     DeliveryProof[]
-  saleAmounts        SaleAmount[]
-  costEntries        InventoryCostEntry[]
-  inventoryCosts     InventoryCost[]
+  receipts              Receipt[]
+  receiptLines          ReceiptLine[]
+  disputes              Dispute[]
+  disputeEvents         DisputeEvent[]
+  deliveryProofs        DeliveryProof[]
+  saleAmounts           SaleAmount[]
+  costEntries           InventoryCostEntry[]
+  inventoryCosts        InventoryCost[]
+  orderPayments         OrderPaymentEntry[]
+  stockMismatches       StockMismatch[]
+  budget                StoreBudget?
+  chainVaults           ChainVault[]
+  chainOperations       ChainOperation[]
+  chainEvents           ChainEvent[]
+  escrowOrders          EscrowOrder[]
+  walletRequests        SupplierWalletRequest[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -207,47 +222,48 @@ model Membership {
  */
 
 model Product {
-  id                  String   @id @default(uuid()) @db.Uuid
-  storeId             String   @map("store_id") @db.Uuid
+  id                  String    @id @default(uuid()) @db.Uuid
+  storeId             String    @map("store_id") @db.Uuid
   sku                 String
   barcode             String?
   name                String
-  baseUnit            String   @map("base_unit")
-  packSize            Int      @default(1) @map("pack_size")
+  baseUnit            String    @map("base_unit")
+  packSize            Int       @default(1) @map("pack_size")
   /// owner estimate, units per day; null when unknown
-  estimatedDailySales Decimal? @map("estimated_daily_sales") @db.Decimal(12, 3)
-  safetyStock         Int      @default(0) @map("safety_stock")
-  leadDays            Int      @default(1) @map("lead_days")
-  minQty              Int?     @map("min_qty")
-  maxQty              Int?     @map("max_qty")
+  estimatedDailySales Decimal?  @map("estimated_daily_sales") @db.Decimal(12, 3)
+  safetyStock         Int       @default(0) @map("safety_stock")
+  leadDays            Int       @default(1) @map("lead_days")
+  minQty              Int?      @map("min_qty")
+  maxQty              Int?      @map("max_qty")
   /// owner-entered minimum order quantity in base units (supplier MOQ until M3 has suppliers); null = none
-  moq                 Int?     @map("moq")
+  moq                 Int?      @map("moq")
   /// days between two orders (review period), used for the order-up-to level
-  reviewDays          Int      @default(7) @map("review_days")
+  reviewDays          Int       @default(7) @map("review_days")
   /// shelf price in minor units of priceCurrency
-  priceMinor          BigInt?  @map("price_vnd")
-  priceCurrency       String   @default("VND") @map("price_currency")
+  priceMinor          BigInt?   @map("price_vnd")
+  priceCurrency       String    @default("USDC") @map("price_currency")
   /// since when this price has been in force (kept by a trigger); null = since before M3.2, at the latest updatedAt
   priceSince          DateTime? @map("price_since") @db.Timestamptz(6)
-  active              Boolean  @default(true)
-  version             Int      @default(1)
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  active              Boolean   @default(true)
+  version             Int       @default(1)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store           Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  balance         InventoryBalance?
-  movements       InventoryMovement[]
-  counts          InventoryCount[]
-  dailySales      DailySale[]
-  forecastResults ForecastResult[]
-  supplierProducts SupplierProduct[]
+  store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  balance              InventoryBalance?
+  movements            InventoryMovement[]
+  counts               InventoryCount[]
+  dailySales           DailySale[]
+  forecastResults      ForecastResult[]
+  supplierProducts     SupplierProduct[]
   supplierPriceHistory SupplierPriceHistory[]
-  quoteLines      QuoteLine[]
-  purchaseOrderLines PurchaseOrderLine[]
-  receiptLines    ReceiptLine[]
-  saleAmounts     SaleAmount[]
-  costEntries     InventoryCostEntry[]
-  cost            InventoryCost?
+  quoteLines           QuoteLine[]
+  purchaseOrderLines   PurchaseOrderLine[]
+  receiptLines         ReceiptLine[]
+  saleAmounts          SaleAmount[]
+  costEntries          InventoryCostEntry[]
+  cost                 InventoryCost?
+  stockMismatches      StockMismatch[]
 
   @@unique([storeId, sku])
   @@unique([storeId, barcode])
@@ -570,21 +586,25 @@ enum WalletRole {
 /// A store's on-chain wallet reference (Arc Testnet only). Never holds keys: the owner's wallet is a
 /// Circle user-controlled wallet that only the owner can sign with (PIN).
 model ChainWalletRef {
-  id               String     @id @default(uuid()) @db.Uuid
-  storeId          String     @map("store_id") @db.Uuid
-  userId           String     @map("user_id") @db.Uuid
-  role             WalletRole
-  provider         String
-  providerWalletId String     @map("provider_wallet_id")
-  address          String
-  chainId          Int        @map("chain_id")
-  accountType      String     @map("account_type")
+  id                   String     @id @default(uuid()) @db.Uuid
+  storeId              String     @map("store_id") @db.Uuid
+  userId               String     @map("user_id") @db.Uuid
+  role                 WalletRole
+  provider             String
+  providerWalletId     String     @map("provider_wallet_id")
+  address              String
+  chainId              Int        @map("chain_id")
+  accountType          String     @map("account_type")
   /// WebAuthn credential id (base64url) of the passkey that owns the smart account
-  credentialId     String     @map("credential_id")
+  credentialId         String     @map("credential_id")
   /// P-256 public key of that passkey (hex); the address is derived from it
-  publicKey        String     @map("public_key")
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  publicKey            String     @map("public_key")
+  /// recovery key (made from the words on paper) registered on-chain, and tried out once
+  recoveryAddress      String?    @map("recovery_address")
+  recoveryRegisteredAt DateTime?  @map("recovery_registered_at") @db.Timestamptz(6)
+  recoveryTestedAt     DateTime?  @map("recovery_tested_at") @db.Timestamptz(6)
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -635,10 +655,12 @@ model Document {
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  draft ExtractionDraft?
+  store          Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  draft          ExtractionDraft?
   deliveryProofs DeliveryProof[]
   stockReceipts  Receipt[]
+  paymentEntries OrderPaymentEntry[]
+  quotes         Quote[]
 
   @@unique([storeId, sha256])
   @@unique([id, storeId])
@@ -655,28 +677,28 @@ enum DraftStatus {
 /// OCR output for one document. raw_json is private recognizer output; validated_json is the
 /// reviewable draft, replaced by the confirmed payload on confirm (then frozen by a trigger).
 model ExtractionDraft {
-  id            String      @id @default(uuid()) @db.Uuid
-  storeId       String      @map("store_id") @db.Uuid
-  documentId    String      @unique @map("document_id") @db.Uuid
-  schemaVersion Int         @default(1) @map("schema_version")
-  provider      String
-  rawJson       Json        @map("raw_json")
-  validatedJson Json        @map("validated_json")
-  status        DraftStatus @default(DRAFT)
-  confidence    Decimal     @db.Decimal(4, 3)
-  errors        Json        @default("[]")
+  id              String      @id @default(uuid()) @db.Uuid
+  storeId         String      @map("store_id") @db.Uuid
+  documentId      String      @unique @map("document_id") @db.Uuid
+  schemaVersion   Int         @default(1) @map("schema_version")
+  provider        String
+  rawJson         Json        @map("raw_json")
+  validatedJson   Json        @map("validated_json")
+  status          DraftStatus @default(DRAFT)
+  confidence      Decimal     @db.Decimal(4, 3)
+  errors          Json        @default("[]")
   /// normalized supplier|invoice number|date|total, set on confirm for duplicate detection
-  invoiceKey    String?     @map("invoice_key")
+  invoiceKey      String?     @map("invoice_key")
   /// the order this invoice documents; a linked invoice never writes stock (the receipt does)
-  purchaseOrderId String?   @map("purchase_order_id") @db.Uuid
-  reviewedBy    String?     @map("reviewed_by") @db.Uuid
-  reviewedAt    DateTime?   @map("reviewed_at") @db.Timestamptz(6)
-  version       Int         @default(1)
-  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  purchaseOrderId String?     @map("purchase_order_id") @db.Uuid
+  reviewedBy      String?     @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?   @map("reviewed_at") @db.Timestamptz(6)
+  version         Int         @default(1)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  document Document @relation(fields: [documentId, storeId], references: [id, storeId], onDelete: Restrict)
+  store         Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  document      Document       @relation(fields: [documentId, storeId], references: [id, storeId], onDelete: Restrict)
   purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId, storeId], references: [id, storeId], onDelete: Restrict)
 
   @@unique([documentId, storeId])
@@ -790,37 +812,37 @@ model ForecastRun {
 
 /// One row per product per run. Append-only (trigger).
 model ForecastResult {
-  id              String             @id @default(uuid()) @db.Uuid
-  storeId         String             @map("store_id") @db.Uuid
-  runId           String             @map("run_id") @db.Uuid
-  productId       String             @map("product_id") @db.Uuid
-  outcome         ForecastOutcome
-  method          String
-  confidence      ForecastConfidence
+  id                String             @id @default(uuid()) @db.Uuid
+  storeId           String             @map("store_id") @db.Uuid
+  runId             String             @map("run_id") @db.Uuid
+  productId         String             @map("product_id") @db.Uuid
+  outcome           ForecastOutcome
+  method            String
+  confidence        ForecastConfidence
   /// average demand per day used for replenishment; null when no demand estimate exists
-  dailyMean       Decimal?           @map("daily_mean") @db.Decimal(12, 3)
-  risk            ReplenishRisk
+  dailyMean         Decimal?           @map("daily_mean") @db.Decimal(12, 3)
+  risk              ReplenishRisk
   /// null when the product has never been counted: unknown stock is not zero stock
-  onHand          Int?               @map("on_hand")
-  daysOfSupply    Decimal?           @map("days_of_supply") @db.Decimal(10, 2)
-  stockoutDate    DateTime?          @map("stockout_date") @db.Date
-  reorderPoint    Int?               @map("reorder_point")
-  orderUpTo       Int?               @map("order_up_to")
-  reorderQty      Int                @default(0) @map("reorder_qty")
+  onHand            Int?               @map("on_hand")
+  daysOfSupply      Decimal?           @map("days_of_supply") @db.Decimal(10, 2)
+  stockoutDate      DateTime?          @map("stockout_date") @db.Date
+  reorderPoint      Int?               @map("reorder_point")
+  orderUpTo         Int?               @map("order_up_to")
+  reorderQty        Int                @default(0) @map("reorder_qty")
   /// for reorderQty, in minor units of costCurrency, from the last confirmed invoice price per base unit; null when unknown
   expectedCostMinor BigInt?            @map("expected_cost_vnd")
-  costCurrency      String             @default("VND") @map("cost_currency")
+  costCurrency      String             @default("USDC") @map("cost_currency")
   /// {"7": {mean,low,high}, "14": …, "30": …}; totals over the horizon in base units
-  forecast        Json
+  forecast          Json
   /// rolling-origin backtest metrics; null when not computed
-  backtest        Json?
+  backtest          Json?
   /// data quality: coverage, missing/zero/stockout days, sources, anomalies
-  quality         Json
+  quality           Json
   /// lead time, safety stock, reorder point and the rules that produced them
-  replenishment   Json
+  replenishment     Json
   /// reasons in Vietnamese, data used, computed-at
-  explanation     Json
-  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  explanation       Json
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   run     ForecastRun @relation(fields: [runId, storeId], references: [id, storeId], onDelete: Restrict)
   product Product     @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -848,12 +870,12 @@ enum ContactChannel {
 }
 
 model Supplier {
-  id              String         @id @default(uuid()) @db.Uuid
-  storeId         String         @map("store_id") @db.Uuid
-  name            String
+  id               String         @id @default(uuid()) @db.Uuid
+  storeId          String         @map("store_id") @db.Uuid
+  name             String
   /// private: visible to store members with supplier.read; never sent to a supplier link page
-  phone           String?
-  zalo            String?
+  phone            String?
+  zalo             String?
   email            String?
   /// cross-border details; null means unknown (never guessed)
   country          String?        @db.Char(2)
@@ -864,21 +886,22 @@ model Supplier {
   /// Incoterms 2020 code, information only
   incoterm         String?
   preferredChannel ContactChannel @default(PHONE) @map("preferred_channel")
-  deliveryTerms   String?        @map("delivery_terms")
-  notes           String?
-  status          SupplierStatus @default(ACTIVE)
+  deliveryTerms    String?        @map("delivery_terms")
+  notes            String?
+  status           SupplierStatus @default(ACTIVE)
   /// owner-marked trusted supplier (a plain flag; the trust score is computed, not set)
-  trusted         Boolean        @default(false)
-  version         Int            @default(1)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  trusted          Boolean        @default(false)
+  version          Int            @default(1)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store    Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  products SupplierProduct[]
-  priceHistory SupplierPriceHistory[]
-  quotes   Quote[]
-  orders   PurchaseOrder[]
-  wallets  SupplierWallet[]
+  store          Store                   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  products       SupplierProduct[]
+  priceHistory   SupplierPriceHistory[]
+  quotes         Quote[]
+  orders         PurchaseOrder[]
+  wallets        SupplierWallet[]
+  walletRequests SupplierWalletRequest[]
 
   @@unique([storeId, name])
   @@unique([id, storeId])
@@ -887,18 +910,18 @@ model Supplier {
 }
 
 model SupplierProduct {
-  id           String   @id @default(uuid()) @db.Uuid
-  storeId      String   @map("store_id") @db.Uuid
-  supplierId   String   @map("supplier_id") @db.Uuid
-  productId    String   @map("product_id") @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  supplierId     String   @map("supplier_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
   unitPriceMinor BigInt   @map("unit_price_vnd")
-  currency       String   @default("VND")
-  moqUnits     Int      @default(1) @map("moq_units")
-  leadDays     Int      @map("lead_days")
-  active       Boolean  @default(true)
-  version      Int      @default(1)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  currency       String   @default("USDC")
+  moqUnits       Int      @default(1) @map("moq_units")
+  leadDays       Int      @map("lead_days")
+  active         Boolean  @default(true)
+  version        Int      @default(1)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
   supplier Supplier @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -911,18 +934,18 @@ model SupplierProduct {
 
 /// append-only: every catalog price change, and every quote line that becomes the price of a product
 model SupplierPriceHistory {
-  id           String   @id @default(uuid()) @db.Uuid
-  storeId      String   @map("store_id") @db.Uuid
-  supplierId   String   @map("supplier_id") @db.Uuid
-  productId    String   @map("product_id") @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  supplierId     String   @map("supplier_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
   unitPriceMinor BigInt   @map("unit_price_vnd")
-  currency       String   @default("VND")
-  moqUnits     Int      @map("moq_units")
-  leadDays     Int      @map("lead_days")
-  source       String
-  quoteId      String?  @map("quote_id") @db.Uuid
-  actorId      String?  @map("actor_id") @db.Uuid
-  changedAt    DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+  currency       String   @default("USDC")
+  moqUnits       Int      @map("moq_units")
+  leadDays       Int      @map("lead_days")
+  source         String
+  quoteId        String?  @map("quote_id") @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  changedAt      DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
 
   store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
   supplier Supplier @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -940,27 +963,31 @@ enum QuoteStatus {
 }
 
 model Quote {
-  id              String      @id @default(uuid()) @db.Uuid
-  storeId         String      @map("store_id") @db.Uuid
-  supplierId      String      @map("supplier_id") @db.Uuid
-  status          QuoteStatus @default(DRAFT)
-  expiresAt       DateTime    @map("expires_at") @db.Timestamptz(6)
+  id               String      @id @default(uuid()) @db.Uuid
+  storeId          String      @map("store_id") @db.Uuid
+  supplierId       String      @map("supplier_id") @db.Uuid
+  status           QuoteStatus @default(DRAFT)
+  expiresAt        DateTime    @map("expires_at") @db.Timestamptz(6)
   shippingFeeMinor BigInt      @default(0) @map("shipping_fee_vnd")
   /// currency of every amount on the quote; fixed when the quote is created
-  currency         String      @default("VND")
-  deliveryTerms   String?     @map("delivery_terms")
-  note            String?
-  createdBy       String      @map("created_by") @db.Uuid
-  confirmedBy     String?     @map("confirmed_by") @db.Uuid
-  confirmedAt     DateTime?   @map("confirmed_at") @db.Timestamptz(6)
-  version         Int         @default(1)
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  currency         String      @default("USDC")
+  deliveryTerms    String?     @map("delivery_terms")
+  note             String?
+  /// MANUAL, MESSAGE (pasted text) or DOCUMENT (an uploaded picture or file)
+  source           String      @default("MANUAL")
+  sourceDocumentId String?     @map("source_document_id") @db.Uuid
+  createdBy        String      @map("created_by") @db.Uuid
+  confirmedBy      String?     @map("confirmed_by") @db.Uuid
+  confirmedAt      DateTime?   @map("confirmed_at") @db.Timestamptz(6)
+  version          Int         @default(1)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store    Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  supplier Supplier    @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
-  lines    QuoteLine[]
-  orders   PurchaseOrder[]
+  store          Store           @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  supplier       Supplier        @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
+  lines          QuoteLine[]
+  orders         PurchaseOrder[]
+  sourceDocument Document?       @relation(fields: [sourceDocumentId, storeId], references: [id, storeId], onDelete: Restrict)
 
   @@unique([id, storeId])
   @@index([storeId, supplierId, status])
@@ -968,13 +995,13 @@ model Quote {
 }
 
 model QuoteLine {
-  id           String  @id @default(uuid()) @db.Uuid
-  storeId      String  @map("store_id") @db.Uuid
-  quoteId      String  @map("quote_id") @db.Uuid
-  productId    String  @map("product_id") @db.Uuid
+  id             String @id @default(uuid()) @db.Uuid
+  storeId        String @map("store_id") @db.Uuid
+  quoteId        String @map("quote_id") @db.Uuid
+  productId      String @map("product_id") @db.Uuid
   unitPriceMinor BigInt @map("unit_price_vnd")
-  moqUnits     Int     @map("moq_units")
-  leadDays     Int     @map("lead_days")
+  moqUnits       Int    @map("moq_units")
+  leadDays       Int    @map("lead_days")
 
   store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
   quote   Quote   @relation(fields: [quoteId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -1007,49 +1034,54 @@ enum SupplierConfirmSource {
 }
 
 model PurchaseOrder {
-  id                   String                @id @default(uuid()) @db.Uuid
-  storeId              String                @map("store_id") @db.Uuid
-  number               String
-  supplierId           String                @map("supplier_id") @db.Uuid
-  quoteId              String                @map("quote_id") @db.Uuid
-  status               OrderStatus           @default(DRAFT)
+  id                    String                 @id @default(uuid()) @db.Uuid
+  storeId               String                 @map("store_id") @db.Uuid
+  number                String
+  supplierId            String                 @map("supplier_id") @db.Uuid
+  quoteId               String                 @map("quote_id") @db.Uuid
+  status                OrderStatus            @default(DRAFT)
   /// increases on every change of lines or terms while DRAFT; frozen once submitted
-  revision             Int                   @default(1)
-  currency             String                @default("VND")
+  revision              Int                    @default(1)
+  currency              String                 @default("USDC")
   subtotalMinor         BigInt                 @map("subtotal_vnd")
   shippingFeeMinor      BigInt                 @default(0) @map("shipping_fee_vnd")
   totalMinor            BigInt                 @map("total_vnd")
-  expectedDeliveryDate DateTime              @map("expected_delivery_date") @db.Date
-  deliveryDeadline     DateTime              @map("delivery_deadline") @db.Timestamptz(6)
-  sourceRunId          String?               @map("source_run_id") @db.Uuid
-  note                 String?
-  approvedHash         String?               @map("approved_hash")
-  approvedBy           String?               @map("approved_by") @db.Uuid
-  approvedAt           DateTime?             @map("approved_at") @db.Timestamptz(6)
-  supplierConfirmedAt  DateTime?             @map("supplier_confirmed_at") @db.Timestamptz(6)
+  expectedDeliveryDate  DateTime               @map("expected_delivery_date") @db.Date
+  deliveryDeadline      DateTime               @map("delivery_deadline") @db.Timestamptz(6)
+  sourceRunId           String?                @map("source_run_id") @db.Uuid
+  note                  String?
+  approvedHash          String?                @map("approved_hash")
+  approvedBy            String?                @map("approved_by") @db.Uuid
+  approvedAt            DateTime?              @map("approved_at") @db.Timestamptz(6)
+  supplierConfirmedAt   DateTime?              @map("supplier_confirmed_at") @db.Timestamptz(6)
   supplierConfirmSource SupplierConfirmSource? @map("supplier_confirm_source")
   /// business flag, set while a dispute is open (not a status)
-  disputed             Boolean               @default(false)
-  canceledReason       String?               @map("canceled_reason")
-  closedAt             DateTime?             @map("closed_at") @db.Timestamptz(6)
-  createdBy            String                @map("created_by") @db.Uuid
-  version              Int                   @default(1)
-  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  disputed              Boolean                @default(false)
+  canceledReason        String?                @map("canceled_reason")
+  closedAt              DateTime?              @map("closed_at") @db.Timestamptz(6)
+  createdBy             String                 @map("created_by") @db.Uuid
+  version               Int                    @default(1)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  store    Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  supplier Supplier            @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
-  quote    Quote               @relation(fields: [quoteId, storeId], references: [id, storeId], onDelete: Restrict)
-  lines    PurchaseOrderLine[]
-  events   OrderEvent[]
-  approvals Approval[]
-  links    SupplierLink[]
-  confirmations SupplierConfirmation[]
-  receipts Receipt[]
-  disputes Dispute[]
-  proofs   DeliveryProof[]
+  store            Store                   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  supplier         Supplier                @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
+  quote            Quote                   @relation(fields: [quoteId, storeId], references: [id, storeId], onDelete: Restrict)
+  lines            PurchaseOrderLine[]
+  events           OrderEvent[]
+  approvals        Approval[]
+  links            SupplierLink[]
+  confirmations    SupplierConfirmation[]
+  receipts         Receipt[]
+  disputes         Dispute[]
+  proofs           DeliveryProof[]
   extractionDrafts ExtractionDraft[]
-  escrowTerms OrderEscrowTerm[]
+  escrowTerms      EscrowTerm[]
+  draftEscrowTerms OrderEscrowTerm[]
+  changeRequests   SupplierChangeRequest[]
+  payments         OrderPaymentEntry[]
+  chainOperations  ChainOperation[]
+  escrowOrders     EscrowOrder[]
 
   @@unique([id, storeId])
   @@unique([storeId, number])
@@ -1059,24 +1091,24 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderLine {
-  id             String  @id @default(uuid()) @db.Uuid
-  storeId        String  @map("store_id") @db.Uuid
-  orderId        String  @map("order_id") @db.Uuid
-  productId      String  @map("product_id") @db.Uuid
-  quoteLineId    String  @map("quote_line_id") @db.Uuid
-  qtyOrdered     Int     @map("qty_ordered")
+  id             String @id @default(uuid()) @db.Uuid
+  storeId        String @map("store_id") @db.Uuid
+  orderId        String @map("order_id") @db.Uuid
+  productId      String @map("product_id") @db.Uuid
+  quoteLineId    String @map("quote_line_id") @db.Uuid
+  qtyOrdered     Int    @map("qty_ordered")
   /// good units received and added to stock
-  qtyReceived    Int     @default(0) @map("qty_received")
+  qtyReceived    Int    @default(0) @map("qty_received")
   /// units the owner closed as not coming (short delivery or canceled remainder)
-  qtyShort       Int     @default(0) @map("qty_short")
+  qtyShort       Int    @default(0) @map("qty_short")
   unitPriceMinor BigInt @map("unit_price_vnd")
-  moqUnits       Int     @map("moq_units")
-  leadDays       Int     @map("lead_days")
+  moqUnits       Int    @map("moq_units")
+  leadDays       Int    @map("lead_days")
   lineTotalMinor BigInt @map("line_total_vnd")
 
-  store    Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  order    PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
-  product  Product       @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  store        Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order        PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  product      Product       @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
   receiptLines ReceiptLine[]
 
   @@unique([orderId, productId])
@@ -1086,17 +1118,17 @@ model PurchaseOrderLine {
 
 /// append-only state history of an order (timeline)
 model OrderEvent {
-  id          String       @id @default(uuid()) @db.Uuid
-  storeId     String       @map("store_id") @db.Uuid
-  orderId     String       @map("order_id") @db.Uuid
-  fromStatus  OrderStatus? @map("from_status")
-  toStatus    OrderStatus  @map("to_status")
-  action      String
+  id         String       @id @default(uuid()) @db.Uuid
+  storeId    String       @map("store_id") @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus  @map("to_status")
+  action     String
   /// APP (signed-in member), SUPPLIER_LINK (secure link), OWNER_PHONE (owner recorded), SYSTEM
-  source      String
-  actorId     String?      @map("actor_id") @db.Uuid
-  note        String?
-  at          DateTime     @default(now()) @db.Timestamptz(6)
+  source     String
+  actorId    String?      @map("actor_id") @db.Uuid
+  note       String?
+  at         DateTime     @default(now()) @db.Timestamptz(6)
 
   store Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   order PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -1126,19 +1158,20 @@ model Approval {
 
 /// secure supplier link: only the SHA-256 of the token is stored
 model SupplierLink {
-  id          String    @id @default(uuid()) @db.Uuid
-  storeId     String    @map("store_id") @db.Uuid
-  orderId     String    @map("order_id") @db.Uuid
-  revision    Int
-  tokenHash   String    @unique @map("token_hash")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
-  usedAt      DateTime? @map("used_at") @db.Timestamptz(6)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdBy   String    @map("created_by") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id        String    @id @default(uuid()) @db.Uuid
+  storeId   String    @map("store_id") @db.Uuid
+  orderId   String    @map("order_id") @db.Uuid
+  revision  Int
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdBy String    @map("created_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  order PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  store         Store                  @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order         PurchaseOrder          @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  changeRequest SupplierChangeRequest?
   confirmations SupplierConfirmation[]
 
   @@index([storeId, orderId])
@@ -1147,16 +1180,16 @@ model SupplierLink {
 
 /// one answer per order revision; decided once (atomic insert)
 model SupplierConfirmation {
-  id           String                @id @default(uuid()) @db.Uuid
-  storeId      String                @map("store_id") @db.Uuid
-  orderId      String                @map("order_id") @db.Uuid
-  revision     Int
-  decision     String
-  source       SupplierConfirmSource
-  linkId       String?               @map("link_id") @db.Uuid
-  actorId      String?               @map("actor_id") @db.Uuid
-  note         String?
-  at           DateTime              @default(now()) @db.Timestamptz(6)
+  id       String                @id @default(uuid()) @db.Uuid
+  storeId  String                @map("store_id") @db.Uuid
+  orderId  String                @map("order_id") @db.Uuid
+  revision Int
+  decision String
+  source   SupplierConfirmSource
+  linkId   String?               @map("link_id") @db.Uuid
+  actorId  String?               @map("actor_id") @db.Uuid
+  note     String?
+  at       DateTime              @default(now()) @db.Timestamptz(6)
 
   store Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   order PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -1166,24 +1199,43 @@ model SupplierConfirmation {
   @@map("supplier_confirmations")
 }
 
+/// A supplier's wish for other quantities, prices or another day, through the order link. It changes nothing by itself.
+model SupplierChangeRequest {
+  id       String   @id @default(uuid()) @db.Uuid
+  storeId  String   @map("store_id") @db.Uuid
+  orderId  String   @map("order_id") @db.Uuid
+  revision Int
+  linkId   String   @unique @map("link_id") @db.Uuid
+  note     String?
+  proposal Json
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  store Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  link  SupplierLink  @relation(fields: [linkId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, revision])
+  @@map("supplier_change_requests")
+}
+
 /// one physical delivery against an order; delivery_ref (the supplier's delivery note number) is unique per order
 model Receipt {
-  id          String        @id @default(uuid()) @db.Uuid
-  storeId     String        @map("store_id") @db.Uuid
-  orderId     String        @map("order_id") @db.Uuid
-  deliveryRef String        @map("delivery_ref")
-  deliveredAt DateTime?     @map("delivered_at") @db.Timestamptz(6)
-  receivedBy  String        @map("received_by") @db.Uuid
-  receivedAt  DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
-  note        String?
+  id                String    @id @default(uuid()) @db.Uuid
+  storeId           String    @map("store_id") @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  deliveryRef       String    @map("delivery_ref")
+  deliveredAt       DateTime? @map("delivered_at") @db.Timestamptz(6)
+  receivedBy        String    @map("received_by") @db.Uuid
+  receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  note              String?
   /// the confirmed invoice whose RECEIPT movements already cover these goods (at most one receipt per invoice)
-  invoiceDocumentId String? @map("invoice_document_id") @db.Uuid
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  invoiceDocumentId String?   @map("invoice_document_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store    Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  order    PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
-  invoice  Document?     @relation(fields: [invoiceDocumentId, storeId], references: [id, storeId], onDelete: Restrict)
-  lines    ReceiptLine[]
+  store   Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order   PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  invoice Document?     @relation(fields: [invoiceDocumentId, storeId], references: [id, storeId], onDelete: Restrict)
+  lines   ReceiptLine[]
 
   @@unique([storeId, invoiceDocumentId])
   @@unique([orderId, deliveryRef])
@@ -1204,13 +1256,66 @@ model ReceiptLine {
   qtyExcess   Int     @default(0) @map("qty_excess")
   note        String?
 
-  store     Store              @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  receipt   Receipt            @relation(fields: [receiptId, storeId], references: [id, storeId], onDelete: Restrict)
-  orderLine PurchaseOrderLine  @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
-  product   Product            @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  store     Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  receipt   Receipt           @relation(fields: [receiptId, storeId], references: [id, storeId], onDelete: Restrict)
+  orderLine PurchaseOrderLine @relation(fields: [orderLineId], references: [id], onDelete: Restrict)
+  product   Product           @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
 
   @@unique([receiptId, orderLineId])
   @@map("receipt_lines")
+}
+
+/// Append-only. What a person recorded about paying an order by hand (spec 6.2): never checked with a bank or a chain.
+/// The payment status is worked out from these rows (packages/domain/src/payments.ts), so it cannot disagree with them.
+model OrderPaymentEntry {
+  id           String    @id @default(uuid()) @db.Uuid
+  storeId      String    @map("store_id") @db.Uuid
+  orderId      String    @map("order_id") @db.Uuid
+  seq          Int
+  /// PAYMENT, VOID (takes one payment back), CREDIT_TERMS (pay later, by dueOn), RECONCILED (a person compared both totals)
+  kind         String
+  currency     String
+  amountMinor  BigInt?   @map("amount_minor")
+  payableMinor BigInt?   @map("payable_minor")
+  paidOn       DateTime? @map("paid_on") @db.Date
+  dueOn        DateTime? @map("due_on") @db.Date
+  method       String?
+  reference    String?
+  note         String?
+  documentId   String?   @map("document_id") @db.Uuid
+  voidsId      String?   @unique @map("voids_id") @db.Uuid
+  actorId      String    @map("actor_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store    Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order    PurchaseOrder       @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  document Document?           @relation(fields: [documentId, storeId], references: [id, storeId], onDelete: Restrict)
+  voids    OrderPaymentEntry?  @relation("PaymentVoid", fields: [voidsId, orderId], references: [id, orderId], onDelete: Restrict)
+  voidedBy OrderPaymentEntry[] @relation("PaymentVoid")
+
+  @@unique([orderId, seq])
+  @@unique([id, orderId])
+  @@index([storeId])
+  @@map("order_payment_entries")
+}
+
+/// A product whose stock figure differed from the sum of its ledger lines when the worker compared them (spec 3.1.5).
+/// A partial unique index allows one open finding per product. Nothing here changes stock.
+model StockMismatch {
+  id         String    @id @default(uuid()) @db.Uuid
+  storeId    String    @map("store_id") @db.Uuid
+  productId  String    @map("product_id") @db.Uuid
+  onHand     BigInt    @map("on_hand")
+  ledgerSum  BigInt    @map("ledger_sum")
+  detectedAt DateTime  @default(now()) @map("detected_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@index([storeId, detectedAt(sort: Desc)])
+  @@map("stock_mismatches")
 }
 
 enum DisputeReason {
@@ -1232,11 +1337,16 @@ model SupplierWallet {
   verificationMethod String?   @map("verification_method")
   verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(6)
   verifiedBy         String?   @map("verified_by") @db.Uuid
+  signedMessage      String?   @map("signed_message")
+  signature          String?
+  /// copy of the vault's list of allowed suppliers
+  allowedOnChain     Boolean   @default(false) @map("allowed_on_chain")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  supplier Supplier @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
-  escrowTerms OrderEscrowTerm[]
+  store            Store             @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  supplier         Supplier          @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
+  escrowTerms      EscrowTerm[]
+  draftEscrowTerms OrderEscrowTerm[]
 
   @@unique([storeId, supplierId, address])
   @@unique([id, storeId])
@@ -1245,28 +1355,68 @@ model SupplierWallet {
 
 /// M4 interface (data model only). Escrow terms frozen per order revision; append-only.
 /// Amounts are integer micro-units (USDC has 6 decimals); never floating point.
-model OrderEscrowTerm {
-  id                  String        @id @default(uuid()) @db.Uuid
-  storeId             String        @map("store_id") @db.Uuid
-  orderId             String        @map("order_id") @db.Uuid
-  orderNumber         String        @map("order_number")
-  orderRevision       Int           @map("order_revision")
-  contentHash         String        @map("content_hash") @db.Char(64)
-  buyerWallet         String        @map("buyer_wallet")
-  supplierWalletId    String        @map("supplier_wallet_id") @db.Uuid
-  paymentAsset        String        @map("payment_asset")
-  paymentDecimals     Int           @map("payment_decimals")
-  chainId             Int           @map("chain_id")
-  paymentAmountUnits  BigInt        @map("payment_amount_units")
-  confirmationDeadline DateTime     @map("confirmation_deadline") @db.Timestamptz(6)
-  shippingDeadline    DateTime      @map("shipping_deadline") @db.Timestamptz(6)
-  inspectionDeadline  DateTime      @map("inspection_deadline") @db.Timestamptz(6)
-  createdBy           String        @map("created_by") @db.Uuid
-  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+/// What the owner signs when an order is paid into escrow. One row per attempt; never changed.
+model EscrowTerm {
+  id                   String   @id @default(uuid()) @db.Uuid
+  storeId              String   @map("store_id") @db.Uuid
+  orderId              String   @map("order_id") @db.Uuid
+  orderNumber          String   @map("order_number")
+  orderRevision        Int      @map("order_revision")
+  contentHash          String   @map("content_hash") @db.Char(64)
+  buyerWallet          String   @map("buyer_wallet")
+  supplierWalletId     String   @map("supplier_wallet_id") @db.Uuid
+  paymentAsset         String   @map("payment_asset")
+  paymentDecimals      Int      @map("payment_decimals")
+  chainId              Int      @map("chain_id")
+  paymentAmountUnits   BigInt   @map("payment_amount_units")
+  vaultId              String   @map("vault_id") @db.Uuid
+  /// bytes32 id of the order inside the vault
+  chainOrderId         String   @unique @map("chain_order_id") @db.Char(66)
+  salt                 String   @db.Char(66)
+  termsHash            String   @map("terms_hash") @db.Char(66)
+  attempt              Int      @default(1)
+  authorizationExpiry  DateTime @map("authorization_expiry") @db.Timestamptz(6)
+  confirmationDeadline DateTime @map("confirmation_deadline") @db.Timestamptz(6)
+  shippingDeadline     DateTime @map("shipping_deadline") @db.Timestamptz(6)
+  inspectionDeadline   DateTime @map("inspection_deadline") @db.Timestamptz(6)
+  createdBy            String   @map("created_by") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  store        Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  order        PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
-  supplierWallet SupplierWallet @relation(fields: [supplierWalletId, storeId], references: [id, storeId], onDelete: Restrict)
+  store          Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order          PurchaseOrder    @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  supplierWallet SupplierWallet   @relation(fields: [supplierWalletId, storeId], references: [id, storeId], onDelete: Restrict)
+  vault          ChainVault       @relation(fields: [vaultId, storeId], references: [id, storeId], onDelete: Restrict)
+  escrowOrder    EscrowOrder?
+  operations     ChainOperation[]
+
+  @@unique([orderId, orderRevision, attempt])
+  @@unique([id, storeId])
+  @@map("escrow_terms")
+}
+
+/// M3 draft of the table above. Never written; kept because migrations only add. EscrowTerm replaces it.
+model OrderEscrowTerm {
+  id                   String   @id @default(uuid()) @db.Uuid
+  storeId              String   @map("store_id") @db.Uuid
+  orderId              String   @map("order_id") @db.Uuid
+  orderNumber          String   @map("order_number")
+  orderRevision        Int      @map("order_revision")
+  contentHash          String   @map("content_hash") @db.Char(64)
+  buyerWallet          String   @map("buyer_wallet")
+  supplierWalletId     String   @map("supplier_wallet_id") @db.Uuid
+  paymentAsset         String   @map("payment_asset")
+  paymentDecimals      Int      @map("payment_decimals")
+  chainId              Int      @map("chain_id")
+  paymentAmountUnits   BigInt   @map("payment_amount_units")
+  confirmationDeadline DateTime @map("confirmation_deadline") @db.Timestamptz(6)
+  shippingDeadline     DateTime @map("shipping_deadline") @db.Timestamptz(6)
+  inspectionDeadline   DateTime @map("inspection_deadline") @db.Timestamptz(6)
+  createdBy            String   @map("created_by") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store          Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order          PurchaseOrder  @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  supplierWallet SupplierWallet @relation(fields: [supplierWalletId, storeId], references: [id, storeId], onDelete: Restrict, map: "order_escrow_terms_supplier_wallet_fkey")
 
   @@unique([orderId, orderRevision])
   @@map("order_escrow_terms")
@@ -1278,25 +1428,25 @@ enum DisputeStatus {
 }
 
 model Dispute {
-  id              String        @id @default(uuid()) @db.Uuid
-  storeId         String        @map("store_id") @db.Uuid
-  orderId         String        @map("order_id") @db.Uuid
-  status          DisputeStatus @default(OPEN)
-  reason          DisputeReason
-  description     String
-  openedBy        String        @map("opened_by") @db.Uuid
-  openedAt        DateTime      @default(now()) @map("opened_at") @db.Timestamptz(6)
-  resolutionNote  String?       @map("resolution_note")
-  resolvedBy      String?       @map("resolved_by") @db.Uuid
-  resolvedAt      DateTime?     @map("resolved_at") @db.Timestamptz(6)
+  id                 String        @id @default(uuid()) @db.Uuid
+  storeId            String        @map("store_id") @db.Uuid
+  orderId            String        @map("order_id") @db.Uuid
+  status             DisputeStatus @default(OPEN)
+  reason             DisputeReason
+  description        String
+  openedBy           String        @map("opened_by") @db.Uuid
+  openedAt           DateTime      @default(now()) @map("opened_at") @db.Timestamptz(6)
+  resolutionNote     String?       @map("resolution_note")
+  resolvedBy         String?       @map("resolved_by") @db.Uuid
+  resolvedAt         DateTime?     @map("resolved_at") @db.Timestamptz(6)
   /// evidence snapshot taken when the case opens; frozen by trigger
-  evidenceHash    String?       @map("evidence_hash") @db.Char(64)
-  evidenceCount   Int?          @map("evidence_count")
-  evidenceSnapshotAt DateTime?  @map("evidence_snapshot_at") @db.Timestamptz(6)
-  version         Int           @default(1)
+  evidenceHash       String?       @map("evidence_hash") @db.Char(64)
+  evidenceCount      Int?          @map("evidence_count")
+  evidenceSnapshotAt DateTime?     @map("evidence_snapshot_at") @db.Timestamptz(6)
+  version            Int           @default(1)
 
-  store  Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  order  PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  store  Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order  PurchaseOrder  @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
   events DisputeEvent[]
 
   @@unique([id, storeId])
@@ -1323,21 +1473,21 @@ model DisputeEvent {
 
 /// delivery proof records (buyer protection, ADR-001 D8). Never a release trigger by itself.
 model DeliveryProof {
-  id             String    @id @default(uuid()) @db.Uuid
-  storeId        String    @map("store_id") @db.Uuid
-  orderId        String    @map("order_id") @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  storeId         String   @map("store_id") @db.Uuid
+  orderId         String   @map("order_id") @db.Uuid
   /// PHOTO | TRACKING | DELIVERY_NOTE | INVOICE | NOTE (CHECK in migration)
-  kind           String
-  documentId     String?   @map("document_id") @db.Uuid
+  kind            String
+  documentId      String?  @map("document_id") @db.Uuid
   /// SHA-256 of the evidence file at record time (copied from documents.sha256)
-  documentSha256 String?   @map("document_sha256") @db.Char(64)
+  documentSha256  String?  @map("document_sha256") @db.Char(64)
   manifestVersion Int      @default(1) @map("manifest_version")
   /// SHA-256 over the canonical proof record (see lib/server/procurement/evidence.ts)
-  proofHash      String    @map("proof_hash") @db.Char(64)
-  trackingNumber String?   @map("tracking_number")
-  note           String?
-  recordedBy     String    @map("recorded_by") @db.Uuid
-  at             DateTime  @default(now()) @db.Timestamptz(6)
+  proofHash       String   @map("proof_hash") @db.Char(64)
+  trackingNumber  String?  @map("tracking_number")
+  note            String?
+  recordedBy      String   @map("recorded_by") @db.Uuid
+  at              DateTime @default(now()) @db.Timestamptz(6)
 
   store    Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   order    PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -1444,4 +1594,153 @@ model FxSnapshot {
   @@unique([subjectType, subjectId, subjectRevision, event, toCurrency], map: "fx_snapshots_subject_key")
   @@index([storeId, subjectId])
   @@map("fx_snapshots")
+}
+
+/// What the owner says can be spent on stock, and what stays untouched. An estimate, not a bank balance.
+model StoreBudget {
+  storeId        String   @id @map("store_id") @db.Uuid
+  currency       String   @default("USDC")
+  availableMinor BigInt   @map("available_minor")
+  reserveMinor   BigInt   @default(0) @map("reserve_minor")
+  note           String?
+  asOf           DateTime @map("as_of") @db.Timestamptz(6)
+  updatedBy      String   @map("updated_by") @db.Uuid
+  version        Int      @default(1)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@map("store_budgets")
+}
+
+/// The store's MerchantVault on Arc Testnet. `state` is a copy of the contract's balances and limits at syncedBlock.
+model ChainVault {
+  id           String    @id @default(uuid()) @db.Uuid
+  storeId      String    @unique @map("store_id") @db.Uuid
+  chainId      Int       @map("chain_id")
+  address      String
+  factory      String
+  owner        String
+  executor     String
+  resolver     String
+  deploymentTx String    @map("deployment_tx") @db.Char(66)
+  deployBlock  BigInt    @map("deploy_block")
+  /// the indexer has stored every event before this block
+  nextBlock    BigInt    @map("next_block")
+  state        Json?
+  syncedBlock  BigInt?   @map("synced_block")
+  syncedAt     DateTime? @map("synced_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store      Store            @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  terms      EscrowTerm[]
+  operations ChainOperation[]
+  events     ChainEvent[]
+
+  @@unique([chainId, address])
+  @@unique([id, storeId])
+  @@map("chain_vaults")
+}
+
+/// One-time link through which a supplier proves the payout address with a signature.
+model SupplierWalletRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  storeId    String    @map("store_id") @db.Uuid
+  supplierId String    @map("supplier_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  nonce      String    @db.Char(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  supplier Supplier @relation(fields: [supplierId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@index([storeId, supplierId])
+  @@map("supplier_wallet_requests")
+}
+
+/// Copy of the on-chain order, read from the contract at blockNumber. The chain decides, never this row.
+model EscrowOrder {
+  id            String    @id @default(uuid()) @db.Uuid
+  storeId       String    @map("store_id") @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  termId        String    @map("term_id") @db.Uuid
+  state         String
+  amountUnits   BigInt    @map("amount_units")
+  releasedUnits BigInt    @default(0) @map("released_units")
+  refundedUnits BigInt    @default(0) @map("refunded_units")
+  disputedAt    DateTime? @map("disputed_at") @db.Timestamptz(6)
+  blockNumber   BigInt    @map("block_number")
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  order PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  term  EscrowTerm    @relation(fields: [termId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([termId, storeId])
+  @@index([storeId, orderId])
+  @@map("escrow_orders")
+}
+
+/// One row per requested owner signature or executor transaction. What it asks for is frozen by a trigger.
+model ChainOperation {
+  id            String    @id @default(uuid()) @db.Uuid
+  storeId       String    @map("store_id") @db.Uuid
+  vaultId       String?   @map("vault_id") @db.Uuid
+  orderId       String?   @map("order_id") @db.Uuid
+  termId        String?   @map("term_id") @db.Uuid
+  kind          String
+  /// OWNER signs with the passkey wallet; EXECUTOR is the Circle developer-controlled wallet (FUND_ORDER only)
+  signer        String
+  signerAddress String    @map("signer_address")
+  calls         Json
+  summary       Json
+  payloadHash   String    @map("payload_hash") @db.Char(64)
+  state         String    @default("CREATED")
+  attempt       Int       @default(1)
+  userOpHash    String?   @unique @map("user_op_hash") @db.Char(66)
+  circleTxId    String?   @unique @map("circle_tx_id")
+  providerState String?   @map("provider_state")
+  txHash        String?   @map("tx_hash") @db.Char(66)
+  blockNumber   BigInt?   @map("block_number")
+  lastError     String?   @map("last_error")
+  submittedAt   DateTime? @map("submitted_at") @db.Timestamptz(6)
+  settledAt     DateTime? @map("settled_at") @db.Timestamptz(6)
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  vault ChainVault?    @relation(fields: [vaultId, storeId], references: [id, storeId], onDelete: Restrict)
+  order PurchaseOrder? @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
+  term  EscrowTerm?    @relation(fields: [termId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@index([storeId, createdAt(sort: Desc)])
+  @@map("chain_operations")
+}
+
+/// Events of known vaults as the chain reported them. Append-only.
+model ChainEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  storeId      String   @map("store_id") @db.Uuid
+  vaultId      String   @map("vault_id") @db.Uuid
+  chainId      Int      @map("chain_id")
+  txHash       String   @map("tx_hash") @db.Char(66)
+  logIndex     Int      @map("log_index")
+  blockNumber  BigInt   @map("block_number")
+  blockTime    DateTime @map("block_time") @db.Timestamptz(6)
+  eventName    String   @map("event_name")
+  chainOrderId String?  @map("chain_order_id") @db.Char(66)
+  args         Json
+  processedAt  DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  store Store      @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  vault ChainVault @relation(fields: [vaultId, storeId], references: [id, storeId], onDelete: Restrict)
+
+  @@unique([chainId, txHash, logIndex])
+  @@index([storeId, blockNumber(sort: Desc), logIndex(sort: Desc)])
+  @@index([chainOrderId])
+  @@map("chain_events")
 }

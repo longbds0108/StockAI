@@ -136,11 +136,11 @@ describe("tenant routes over HTTP", () => {
     const staff = await addMemberDirect(store.id, "STAFF");
     session.actor = owner;
     const created = await productsRoute.POST(
-      req("POST", `/api/v1/stores/${store.id}/products`, { body: { sku: "P-1", name: "Sữa tươi 1L", baseUnit: "hộp", priceVnd: "32000" } }),
+      req("POST", `/api/v1/stores/${store.id}/products`, { body: { sku: "P-1", name: "Sữa tươi 1L", baseUnit: "hộp", priceMinor: "32000" } }),
       ctx({ storeId: store.id }),
     );
     const p = (await created.json()).data;
-    expect(p.priceVnd).toBe("32000");
+    expect(p.priceMinor).toBe("32000");
 
     session.actor = staff;
     const denied = await productRoute.PATCH(

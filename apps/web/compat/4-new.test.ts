@@ -23,7 +23,7 @@ test("new code: old history is incomplete, never zero; filled in, the figures ar
     const revenue = 7n * price - 1000n;
     expect(today.totals).toMatchObject([{ currency: cur, revenueMinor: revenue.toString(), cogsMinor: (7n * unitCost).toString(), grossProfitMinor: (revenue - 7n * unitCost).toString() }]);
     expect((await fin.inventoryValuation(a)).totals).toEqual([{ currency: cur, minor: (25n * unitCost).toString() }]);
-    await fin.fillMissingPrices(a, { productId: x.a, from: day(29), to: day(0), unitPriceMinor: price.toString(), currency: cur });
+    await fin.fillMissingPrices(a, { productId: x.a, from: day(29), to: day(0), unitPriceMinor: price.toString(), currency: cur as never });
     expect(await costs.reconcileCosts(a)).toEqual([]);
   }
   // the other store saw none of it

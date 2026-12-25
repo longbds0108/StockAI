@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPrismaClient } from "@stockai/db";
+import { createPrismaClient, drainReconcileJobs, scheduleReconcile } from "@stockai/db";
 import { defaultProviders, drainJobs, failExhaustedOcr, releaseJobs, sweepUploads, type JobDeps } from "@stockai/documents";
 import { drainForecastJobs, scheduleForecasts, SCHEDULE_EVERY_MS } from "@stockai/forecast/job";
 import { logEvent, safeErrorMessage } from "@stockai/shared";
@@ -12,7 +12,7 @@ import { loadLocalEnv, readConfig, storageFor, type WorkerConfig } from "./confi
  * Background worker (spec §2, ADR-004): drains the PostgreSQL outbox. Its own process, never inside a web request.
  * `--once` drains what is due and exits (CI/tests); otherwise it runs until SIGTERM.
  *
- * OCR and forecasts run in separate lanes, so a queue of photos does not hold back forecasts. Any number of workers
+ * OCR, forecasts and the daily stock check run in separate lanes, so a queue of photos does not hold back the others. Any number of workers
  * may run: a job is claimed with FOR UPDATE SKIP LOCKED, and results are written conditionally.
  */
 loadLocalEnv(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../.env"));
@@ -42,7 +42,7 @@ let wake: () => void = () => {};
 const stopped = new Promise<void>((r) => (wake = r));
 let lastDbOk = 0;
 
-const log = (msg: string, meta?: Record<string, unknown>) => logEvent(/error|failed/.test(msg) ? "error" : /deferred|retry/.test(msg) ? "warn" : "info", msg, { workerId, ...meta });
+const log = (msg: string, meta?: Record<string, unknown>) => logEvent(/error|failed/.test(msg) ? "error" : /deferred|retry|mismatch/.test(msg) ? "warn" : "info", msg, { workerId, ...meta });
 const count = (results: string[]) => {
   for (const r of results) {
     if (r === "done" || r === "skipped") counts.done += 1;
@@ -65,6 +65,9 @@ if (cfg.jobs.ocr) {
 }
 if (cfg.jobs.forecast) {
   lanes.push({ name: "forecast", seenAt: Date.now(), step: async () => count(await drainForecastJobs({ db, active, stopping: isStopping, log }, 1)) });
+}
+if (cfg.jobs.reconcile) {
+  lanes.push({ name: "reconcile", seenAt: Date.now(), step: async () => count(await drainReconcileJobs({ db, active, stopping: isStopping, log }, 1)) });
 }
 
 const sleep = (ms: number) => {
@@ -97,6 +100,10 @@ async function runLane(lane: Lane) {
 }
 
 async function schedule() {
+  if (cfg.jobs.reconcile) {
+    const { scheduled } = await scheduleReconcile(db);
+    if (scheduled > 0) log("reconcile.scheduled", { scheduled });
+  }
   // FORECAST_SCHEDULER=off: no automatic runs (the reliability and performance harnesses use it so every run there
   // is one they asked for). Manual and settings-triggered runs are unaffected.
   if (!cfg.jobs.forecast || !cfg.schedule) return;
@@ -118,7 +125,7 @@ async function housekeeping() {
 }
 
 async function heartbeat(stoppedAt: Date | null = null) {
-  const row = { jobs: [cfg.jobs.ocr && "ocr", cfg.jobs.forecast && "forecast"].filter(Boolean).join(","), version, lastSeenAt: new Date(), jobsDone: counts.done, jobsFailed: counts.failed, stoppedAt };
+  const row = { jobs: [cfg.jobs.ocr && "ocr", cfg.jobs.forecast && "forecast", cfg.jobs.reconcile && "reconcile"].filter(Boolean).join(","), version, lastSeenAt: new Date(), jobsDone: counts.done, jobsFailed: counts.failed, stoppedAt };
   await db.workerHeartbeat.upsert({ where: { workerId }, create: { workerId, startedAt, ...row }, update: row });
   lastDbOk = Date.now();
 }

@@ -12,17 +12,16 @@ import { AmountInput } from "./AmountInput";
 
 /** Shared state of the small "enter an amount" drawers. */
 function useAmountForm(storeId: string, path: string) {
-  const { fmt, currency: storeCurrency } = useI18n();
+  const { fmt, currency } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [currency, setCurrency] = useState<string>(storeCurrency);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return {
-    open, setOpen, text, setText, currency, setCurrency, pending, error, setError,
+    open, setOpen, text, setText, currency, pending, error, setError,
     minor: fmt.parseMoney(text, currency),
     async send<T>(body: unknown, done: (data: T) => string) {
       setPending(true);
@@ -64,7 +63,7 @@ export function SetCostButton({ storeId, product, known }: { storeId: string; pr
       </button>
       <Drawer open={f.open} onClose={() => f.setOpen(false)} title={t("finance.costOfStockOnHand")} description={`${product.name} · ${fmt.qty(product.onHand)} ${unit}`} width="max-w-[440px]">
         <Form onSubmit={submit} className="space-y-5 pb-5" noValidate>
-          <AmountInput id="cost-amount" label={t("finance.purchasePrice")} value={f.text} currency={f.currency} onValue={f.setText} onCurrency={f.setCurrency} autoFocus />
+          <AmountInput id="cost-amount" label={t("finance.purchasePrice")} value={f.text} onValue={f.setText} autoFocus />
           <div>
             <label htmlFor="cost-per" className="label">{t("finance.forHowManyUnits", { unit })}</label>
             <input id="cost-per" inputMode="numeric" className="input num" value={per} onChange={(e) => setPer(e.target.value.replace(/[^\d]/g, ""))} />
@@ -99,7 +98,7 @@ export function FillPriceButton({ storeId, product, from, to }: { storeId: strin
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => f.setOpen(true)}><Tag size={15} /> {t("finance.enterPrice")}</button>
       <Drawer open={f.open} onClose={() => f.setOpen(false)} title={t("finance.sellingPriceAtThatTime")} description={product.name} width="max-w-[440px]">
         <Form onSubmit={submit} className="space-y-5 pb-5" noValidate>
-          <AmountInput id="fill-price" label={t("finance.priceOfOne", { unit: fmt.unit(product.baseUnit) })} value={f.text} currency={f.currency} onValue={f.setText} onCurrency={f.setCurrency} autoFocus />
+          <AmountInput id="fill-price" label={t("finance.priceOfOne", { unit: fmt.unit(product.baseUnit) })} value={f.text} onValue={f.setText} autoFocus />
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="fill-from" className="label">{t("finance.from")}</label>
@@ -133,7 +132,7 @@ export function RefundButton({ storeId, movementId, label }: { storeId: string; 
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => f.setOpen(true)}><Undo2 size={15} /> {t("finance.enterRefund")}</button>
       <Drawer open={f.open} onClose={() => f.setOpen(false)} title={t("finance.refundedAmount")} description={label} width="max-w-[440px]">
         <Form onSubmit={submit} className="space-y-5 pb-5" noValidate>
-          <AmountInput id="refund-amount" label={t("finance.totalRefunded")} value={f.text} currency={f.currency} onValue={f.setText} onCurrency={f.setCurrency} autoFocus />
+          <AmountInput id="refund-amount" label={t("finance.totalRefunded")} value={f.text} onValue={f.setText} autoFocus />
           {f.error && <p className="alert-error" role="alert">{f.error}</p>}
           <button type="submit" className="btn btn-primary w-full" disabled={f.pending}>{f.pending ? t("common.saving") : t("finance.saveRefund")}</button>
         </Form>

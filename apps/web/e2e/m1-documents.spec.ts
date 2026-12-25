@@ -10,7 +10,6 @@ async function newStoreWithCatalog(page: Page) {
   await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
   await page.getByLabel("Tên cửa hàng").fill("Chứng từ E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
@@ -120,7 +119,6 @@ test("empty store: onboarding offers three ways to start", async ({ page }) => {
   await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng trống");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   const start = page.getByRole("region", { name: "Bắt đầu" });

@@ -12,13 +12,16 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:arc": "playwright test -c playwright.arc.config.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "2.11.3",
     "@circle-fin/modular-wallets-core": "1.0.16",
     "@simplewebauthn/browser": "9.0.1",
     "@simplewebauthn/server": "9.0.3",
+    "@stockai/chain": "workspace:*",
     "@stockai/db": "workspace:*",
     "@stockai/documents": "workspace:*",
     "@stockai/domain": "workspace:*",
@@ -47,6 +50,7 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

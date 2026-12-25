@@ -8,7 +8,7 @@ function addDaysLabel(ymd: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-type Hist = { date: string; status: "RECORDED" | "MISSING" | "STOCKOUT"; qty: number | null };
+type Hist = { date: string; status: "RECORDED" | "MISSING" | "STOCKOUT" | "INFERRED"; qty: number | null };
 
 const W = 720;
 const H = 240;

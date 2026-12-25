@@ -47,6 +47,7 @@ export type OrderAction =
   | "submit"
   | "approve"
   | "reject"
+  | "revise"
   | "cancel"
   | "supplier_confirm"
   | "supplier_reject"
@@ -66,6 +67,8 @@ const TABLE: Record<OrderAction, { from: readonly OrderStatus[]; to: OrderStatus
   submit: { from: ["DRAFT"], to: "PENDING_APPROVAL" },
   approve: { from: ["PENDING_APPROVAL"], to: "APPROVED" },
   reject: { from: ["PENDING_APPROVAL"], to: "REJECTED" },
+  // the approval ends with it: the changed order has to be approved again
+  revise: { from: ["PENDING_APPROVAL", "APPROVED"], to: "DRAFT" },
   cancel: { from: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SUPPLIER_CONFIRMED"], to: "CANCELED" },
   supplier_confirm: { from: ["APPROVED"], to: "SUPPLIER_CONFIRMED" },
   supplier_reject: { from: ["APPROVED"], to: "REJECTED" },

@@ -1,9 +1,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { toCircleSmartAccount } from "@circle-fin/modular-wallets-core";
 import { PublicKey, Signature, WebAuthnP256 } from "ox";
-import { createPublicClient, custom, erc20Abi, formatUnits, getAddress, http, keccak256, toHex, type Hex } from "viem";
+import { createPublicClient, custom, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, toHex, zeroAddress, type Hex } from "viem";
 import { toWebAuthnAccount } from "viem/account-abstraction";
 import { arcTestnet } from "viem/chains";
+import type { ChainClient } from "@stockai/chain";
 import { AppError } from "@stockai/shared";
 import { ARC_TESTNET_CHAIN_ID, getEnv } from "../env";
 
@@ -103,6 +104,29 @@ export function verifyPasskeyProof(userId: string, storeId: string, proof: Passk
     ok = false;
   }
   if (!ok) throw new AppError("PASSKEY_INVALID", "Passkey signature did not verify");
+}
+
+/* ---------- recovery (read-only RPC) ---------- */
+
+/** Circle's owner plugin, as in the installed SDK. Its view was checked against real wallets on Arc Testnet. */
+export const OWNER_PLUGIN = "0x0000000C984AFf541D6cE86Bb697e68ec57873C8" as const;
+const ownerPluginAbi = parseAbi([
+  "struct OwnerData { uint256 weight; uint8 credType; address addr; uint256 publicKeyX; uint256 publicKeyY; }",
+  "struct OwnershipMetadata { uint256 numOwners; uint256 thresholdWeight; uint256 totalWeight; }",
+  "function ownershipInfoOf(address account) view returns (bytes30[] ids, OwnerData[] owners, OwnershipMetadata meta)",
+]);
+
+/** Who can act for a smart wallet right now: plain keys (the recovery key) and passkeys. Empty before its first operation. */
+export async function recoveryOwners(client: ChainClient, wallet: `0x${string}`): Promise<{ addresses: string[]; passkeys: Hex[] }> {
+  if (!(await client.getCode({ address: wallet }))) return { addresses: [], passkeys: [] };
+  const [, owners, meta] = await client.readContract({ address: OWNER_PLUGIN, abi: ownerPluginAbi, functionName: "ownershipInfoOf", args: [wallet] });
+  // a key that cannot reach the threshold alone cannot recover anything
+  const strong = owners.filter((o) => o.weight >= meta.thresholdWeight);
+  const hex = (v: bigint) => v.toString(16).padStart(64, "0");
+  return {
+    addresses: strong.filter((o) => o.addr !== zeroAddress).map((o) => o.addr.toLowerCase()),
+    passkeys: strong.filter((o) => o.addr === zeroAddress).map((o): Hex => `0x${hex(o.publicKeyX)}${hex(o.publicKeyY)}`),
+  };
 }
 
 /* ---------- balances (read-only RPC) ---------- */

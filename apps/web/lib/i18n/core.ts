@@ -1,4 +1,4 @@
-import { type CurrencyCode, currencyInfo, formatLocale, formatMoney, isCurrencyCode, moneyInputText, parseMoneyInput, type UiLanguage, type UnitSystem, unitLabel } from "@stockai/shared";
+import { type CurrencyCode, currencyInfo, formatLocale, formatMoney, moneyInputText, parseMoneyInput, type UiLanguage, type UnitSystem, unitLabel } from "@stockai/shared";
 import { ERROR_TEXT } from "./labels";
 import { englishStoredText } from "./stored-text";
 import en from "./messages/en.json";
@@ -40,7 +40,8 @@ export const regionOf = (store: { locale: string; country: string | null; timezo
   language,
   locale: formatLocale(language, store.locale, store.country),
   timezone: store.timezone,
-  currency: isCurrencyCode(store.currency) ? store.currency : "USDC",
+  // new amounts are typed in USDC, also in a store that used another currency before (ADR-008)
+  currency: "USDC",
   unitSystem: store.unitSystem === "US" ? "US" : "METRIC",
 });
 

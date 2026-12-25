@@ -26,8 +26,6 @@ export type NavItem = {
   /** message key */
   label: MessageKey;
   icon: LucideIcon;
-  /** false = module not built yet; the page says so instead of showing data. */
-  ready: boolean;
   needsAudit?: boolean;
   needsFinance?: boolean;
 };
@@ -36,45 +34,45 @@ export const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
   {
     label: "common.store",
     items: [
-      { href: "/app/dashboard", label: "common.overview", icon: LayoutDashboard, ready: true },
-      { href: "/app/inventory", label: "common.inventory", icon: Package, ready: true },
-      { href: "/app/products", label: "common.products", icon: Boxes, ready: true },
-      { href: "/app/sales", label: "common.sales", icon: ReceiptText, ready: true },
+      { href: "/app/dashboard", label: "common.overview", icon: LayoutDashboard },
+      { href: "/app/inventory", label: "common.inventory", icon: Package },
+      { href: "/app/products", label: "common.products", icon: Boxes },
+      { href: "/app/sales", label: "common.sales", icon: ReceiptText },
     ],
   },
   {
     label: "nav.purchasing",
     items: [
-      { href: "/app/suppliers", label: "nav.suppliers", icon: Truck, ready: true },
-      { href: "/app/quotes", label: "common.quotes", icon: ReceiptText, ready: true },
-      { href: "/app/orders", label: "common.purchaseOrders", icon: ClipboardList, ready: true },
-      { href: "/app/incoming", label: "common.incomingGoods", icon: PackageOpen, ready: true },
-      { href: "/app/disputes", label: "common.disputes", icon: Gavel, ready: true },
-      { href: "/app/documents", label: "common.documents", icon: FileText, ready: true },
+      { href: "/app/suppliers", label: "nav.suppliers", icon: Truck },
+      { href: "/app/quotes", label: "common.quotes", icon: ReceiptText },
+      { href: "/app/orders", label: "common.purchaseOrders", icon: ClipboardList },
+      { href: "/app/incoming", label: "common.incomingGoods", icon: PackageOpen },
+      { href: "/app/disputes", label: "common.disputes", icon: Gavel },
+      { href: "/app/documents", label: "common.documents", icon: FileText },
     ],
   },
   {
     label: "nav.aiInsights",
     items: [
-      { href: "/app/forecast", label: "common.demandForecast", icon: LineChart, ready: true },
-      { href: "/app/forecast/recommendations", label: "nav.orderSuggestions", icon: ClipboardCheck, ready: true },
-      { href: "/app/forecast/risk", label: "common.stockRisk", icon: ShieldAlert, ready: true },
-      { href: "/app/agent", label: "common.aiAssistant", icon: Bot, ready: true },
+      { href: "/app/forecast", label: "common.demandForecast", icon: LineChart },
+      { href: "/app/forecast/recommendations", label: "nav.orderSuggestions", icon: ClipboardCheck },
+      { href: "/app/forecast/risk", label: "common.stockRisk", icon: ShieldAlert },
+      { href: "/app/agent", label: "common.aiAssistant", icon: Bot },
     ],
   },
   {
     label: "nav.finance",
     items: [
-      { href: "/app/finance", label: "finance.finance", icon: ChartColumn, ready: true, needsFinance: true },
-      { href: "/app/treasury", label: "common.budget", icon: Wallet, ready: false },
-      { href: "/app/transactions", label: "common.transactions", icon: ArrowLeftRight, ready: false },
+      { href: "/app/finance", label: "finance.finance", icon: ChartColumn, needsFinance: true },
+      { href: "/app/treasury", label: "common.budget", icon: Wallet },
+      { href: "/app/transactions", label: "common.transactions", icon: ArrowLeftRight },
     ],
   },
   {
     label: "common.management",
     items: [
-      { href: "/app/audit", label: "common.activityLog", icon: ScrollText, ready: true, needsAudit: true },
-      { href: "/app/settings", label: "common.settings", icon: Settings, ready: true },
+      { href: "/app/audit", label: "common.activityLog", icon: ScrollText, needsAudit: true },
+      { href: "/app/settings", label: "common.settings", icon: Settings },
     ],
   },
 ];

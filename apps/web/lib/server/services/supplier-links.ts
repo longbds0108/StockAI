@@ -3,11 +3,12 @@ import { isUniqueViolation } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
+import { supplierEscrow } from "./supplier-escrow";
 import { withStoreLock, type Tx } from "./procurement-common";
 import { loadOrder, transition } from "./orders";
 import { hashLinkToken, LINK_DEFAULT_HOURS, newLinkToken, supplierLinkUrl } from "../procurement/links";
 import { nextStatus, type OrderStatus } from "../procurement/state";
-import { amountOut, qtyFromInput } from "../procurement/money";
+import { amountOut, minorFromInput, qtyFromInput } from "../procurement/money";
 import { makeI18n, type Region, regionOf } from "../../i18n/core";
 import { storeI18n } from "../text";
 
@@ -88,7 +89,9 @@ export async function createSupplierLink(access: StoreAccess, orderId: string, i
   if (hours < 1 || hours > 168) throw new AppError("VALIDATION_FAILED", "Link lifetime is 1 to 168 hours", [{ path: "hours", message: "1 to 168" }]);
   return withStoreLock(access.storeId, async (tx) => {
     const o = await loadOrder(tx, access.storeId, orderId);
-    if (o.status !== "APPROVED") throw new AppError("INVALID_TRANSITION", "A confirmation link can be created only for an approved order", { status: o.status });
+    // later links only follow an escrow: the supplier confirms and ships on the chain from the same page
+    const escrow = o.status === "APPROVED" ? 0 : await tx.escrowOrder.count({ where: { storeId: access.storeId, orderId: o.id, term: { orderRevision: o.revision } } });
+    if (o.status !== "APPROVED" && escrow === 0) throw new AppError("INVALID_TRANSITION", "A confirmation link can be created only for an approved order", { status: o.status });
     // one live link per order: creating a new one revokes the old ones
     await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
     const token = newLinkToken();
@@ -124,7 +127,7 @@ export async function revokeSupplierLinks(access: StoreAccess, orderId: string, 
 
 /* ---------------- public side (no session) ---------------- */
 
-async function findLink(token: string) {
+export async function findLink(token: string) {
   if (!/^[A-Za-z0-9_-]{30,80}$/.test(token)) throw new AppError("LINK_INVALID", "This link is not valid");
   const link = await getDb().supplierLink.findUnique({ where: { tokenHash: hashLinkToken(token) } });
   if (!link) throw new AppError("LINK_INVALID", "This link is not valid");
@@ -134,6 +137,8 @@ async function findLink(token: string) {
 }
 
 async function previousAnswer(linkId: string) {
+  const wish = await getDb().supplierChangeRequest.findUnique({ where: { linkId }, select: { at: true } });
+  if (wish) return { decision: "CHANGE_REQUESTED", at: wish.at.toISOString() };
   const prev = await getDb().supplierConfirmation.findFirst({ where: { linkId } });
   return prev ? { decision: prev.decision, at: prev.at.toISOString() } : null;
 }
@@ -165,16 +170,18 @@ export async function viewSupplierLink(token: string) {
       productName: l.product.name,
       baseUnit: l.product.baseUnit,
       qtyOrdered: l.qtyOrdered,
-      ...amountOut("unitPrice", l.unitPriceMinor, order.currency),
-      ...amountOut("lineTotal", l.lineTotalMinor, order.currency),
+      ...amountOut("unitPrice", l.unitPriceMinor),
+      ...amountOut("lineTotal", l.lineTotalMinor),
     })),
-    ...amountOut("subtotal", order.subtotalMinor, order.currency),
-    ...amountOut("shippingFee", order.shippingFeeMinor, order.currency),
-    ...amountOut("total", order.totalMinor, order.currency),
+    ...amountOut("subtotal", order.subtotalMinor),
+    ...amountOut("shippingFee", order.shippingFeeMinor),
+    ...amountOut("total", order.totalMinor),
   };
-  if (answer) return { state: "ANSWERED" as const, answer, region, order: view };
+  const escrow = stale ? null : await supplierEscrow(link.storeId, order.id);
+  if (answer) return { state: "ANSWERED" as const, answer, region, order: view, escrow };
+  if (escrow) return { state: "FOLLOW" as const, answer: null, region, order: view, escrow };
   if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
-  return { state: "OPEN" as const, answer: null, region, order: view };
+  return { state: "OPEN" as const, answer: null, region, order: view, escrow: null };
 }
 
 /**
@@ -184,9 +191,30 @@ export async function viewSupplierLink(token: string) {
 /** Raised inside the answer transaction when the link was already used; the caller returns the first answer. */
 class AlreadyAnswered extends Error {}
 
-export async function respondSupplierLink(token: string, input: { decision: unknown; note?: unknown }, requestId?: string) {
-  const decision = input.decision === "CONFIRMED" || input.decision === "REJECTED" ? input.decision : null;
-  if (!decision) throw new AppError("VALIDATION_FAILED", "Choose confirm or reject", [{ path: "decision", message: "CONFIRMED or REJECTED" }]);
+/** What a supplier may ask for. It is a wish: nothing in the order changes until the store edits and approves it again. */
+export type ChangeProposal = { deliveryDate: string | null; lines: { productName: string; qty: number | null; unitPriceMinor: string | null }[] };
+
+function readProposal(raw: unknown, lines: { productName: string; qtyOrdered: number; unitPriceMinor: bigint }[]): ChangeProposal {
+  const p = (typeof raw === "object" && raw !== null ? raw : {}) as { deliveryDate?: unknown; lines?: unknown };
+  const date = p.deliveryDate ? String(p.deliveryDate) : null;
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)))) throw new AppError("VALIDATION_FAILED", "Date must be YYYY-MM-DD", [{ path: "deliveryDate", message: "Invalid date" }]);
+  const wanted = Array.isArray(p.lines) ? (p.lines as Record<string, unknown>[]) : [];
+  return {
+    deliveryDate: date,
+    // lines are matched by position with what the page showed; only differences are kept
+    lines: lines.flatMap((l, i) => {
+      const w = wanted[i] ?? {};
+      const qty = w.qty === undefined || w.qty === "" ? null : qtyFromInput(w.qty, `lines.${i}.qty`, false);
+      const price = w.unitPriceMinor === undefined || w.unitPriceMinor === "" ? null : minorFromInput(w.unitPriceMinor, `lines.${i}.unitPriceMinor`);
+      const change = { productName: l.productName, qty: qty === l.qtyOrdered ? null : qty, unitPriceMinor: price === null || price === l.unitPriceMinor ? null : price.toString() };
+      return change.qty === null && change.unitPriceMinor === null ? [] : [change];
+    }),
+  };
+}
+
+export async function respondSupplierLink(token: string, input: { decision: unknown; note?: unknown; proposal?: unknown }, requestId?: string) {
+  const decision = input.decision === "CONFIRMED" || input.decision === "REJECTED" || input.decision === "CHANGE_REQUESTED" ? input.decision : null;
+  if (!decision) throw new AppError("VALIDATION_FAILED", "Choose an answer", [{ path: "decision", message: "CONFIRMED, REJECTED or CHANGE_REQUESTED" }]);
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 300) || null : null;
   const link = await findLink(token);
   try {
@@ -200,9 +228,18 @@ export async function respondSupplierLink(token: string, input: { decision: unkn
         if (current?.revokedAt) throw new AppError("LINK_REVOKED", "This link was cancelled by the store");
         throw new AppError("LINK_EXPIRED", "This link has expired");
       }
-      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: link.orderId } });
+      const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: link.orderId }, include: { lines: { include: { product: { select: { name: true } } }, orderBy: { id: "asc" } } } });
       if (order.revision !== link.revision || order.status !== "APPROVED") {
         throw new AppError("LINK_STALE", "This order changed after the link was made");
+      }
+      if (decision === "CHANGE_REQUESTED") {
+        const proposal = readProposal(input.proposal, order.lines.map((l) => ({ productName: l.product.name, qtyOrdered: l.qtyOrdered, unitPriceMinor: l.unitPriceMinor })));
+        if (!proposal.deliveryDate && proposal.lines.length === 0 && !note) throw new AppError("VALIDATION_FAILED", "Say what should change", [{ path: "note", message: "Required" }]);
+        const at = new Date();
+        const row = await tx.supplierChangeRequest.create({ data: { storeId: link.storeId, orderId: order.id, revision: order.revision, linkId: link.id, note, proposal, at } });
+        await tx.orderEvent.create({ data: { storeId: link.storeId, orderId: order.id, fromStatus: order.status, toStatus: order.status, action: "supplier_change_request", source: "SUPPLIER_LINK", actorId: null, note } });
+        await recordAudit(tx, { storeId: link.storeId, actorId: null, action: "order.supplier_change_request", resource: "purchase_order", resourceId: order.id, after: { changeRequestId: row.id, proposal, note }, requestId });
+        return { decision, at: at.toISOString(), replayed: false };
       }
       const { t } = await storeI18n(link.storeId, tx);
       const action = decision === "CONFIRMED" ? "supplier_confirm" : "supplier_reject";

@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { countryProfile, languageOf } from "@stockai/shared";
+import { countryProfile, languageOf, STORE_CATEGORIES } from "@stockai/shared";
+import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/client";
-import { CountrySelect, CurrencyOptions, LanguageOptions, TimeZoneSelect } from "./RegionFields";
+import { CountrySelect, LanguageOptions, TimeZoneSelect } from "./RegionFields";
 
-type StoreRegion = { country: string | null; locale: string; timezone: string; currency: string; unitSystem: string };
+type StoreRegion = { name: string; category: string; staleCountHours: number; country: string | null; locale: string; timezone: string; currency: string; unitSystem: string };
 
-/** Country, language, currency, time zone and units of a store. Changing them never rewrites recorded amounts. */
+/** Name, business type, country, language, time zone and units of a store. New amounts are in USDC; amounts recorded before keep their currency. */
 export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string; region: StoreRegion; canEdit: boolean }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
@@ -19,16 +20,18 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
   const idem = useIdempotencyKey();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [v, setV] = useState({ ...region, country: region.country ?? "", language: languageOf(region.locale) as string });
+  const [v, setV] = useState({ ...region, staleCountHours: String(region.staleCountHours), country: region.country ?? "", language: languageOf(region.locale) as string });
   const set = (patch: Partial<typeof v>) => setV((x) => ({ ...x, ...patch }));
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const body = {
+      name: v.name.trim(),
+      category: v.category,
+      staleCountHours: Number(v.staleCountHours),
       ...(v.country ? { country: v.country } : {}),
       locale: v.country ? `${v.language}-${v.country}` : v.language,
       timezone: v.timezone,
-      currency: v.currency,
       unitSystem: v.unitSystem,
     };
     setPending(true);
@@ -49,6 +52,16 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
         </p>
       )}
       <div>
+        <label htmlFor="sr-name" className="label">{t("common.storeName")}</label>
+        <input id="sr-name" className="input" maxLength={80} disabled={!canEdit} value={v.name} onChange={(e) => set({ name: e.target.value })} />
+      </div>
+      <div>
+        <label htmlFor="sr-category" className="label">{t("common.businessType")}</label>
+        <select id="sr-category" className="input" disabled={!canEdit} value={v.category} onChange={(e) => set({ category: e.target.value })}>
+          {STORE_CATEGORIES.map((c) => <option key={c} value={c}>{t(CATEGORY_LABEL[c])}</option>)}
+        </select>
+      </div>
+      <div>
         <label htmlFor="sr-country" className="label">{t("region.country")}</label>
         <CountrySelect
           id="sr-country"
@@ -66,11 +79,9 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
         <TimeZoneSelect id="sr-timezone" current={region.timezone} disabled={!canEdit} value={v.timezone} onChange={(e) => set({ timezone: e.target.value })} />
       </div>
       <div>
-        <label htmlFor="sr-currency" className="label">{t("region.storeCurrency")}</label>
-        <select id="sr-currency" className="input" disabled={!canEdit} value={v.currency} onChange={(e) => set({ currency: e.target.value })}>
-          <CurrencyOptions />
-        </select>
-        <p className="hint">{t("region.currencyHint")}</p>
+        <p className="label">{t("region.storeCurrency")}</p>
+        <p className="input flex items-center">USDC</p>
+        <p className="hint">{t(region.currency === "USDC" ? "region.usdcStore" : "region.legacyCurrency", { currency: region.currency })}</p>
       </div>
       <div>
         <label htmlFor="sr-language" className="label">{t("region.storeLanguage")}</label>
@@ -85,8 +96,15 @@ export function StoreRegionForm({ storeId, region, canEdit }: { storeId: string;
           <option value="US">{t("region.usUnits")}</option>
         </select>
       </div>
+      <div>
+        <label htmlFor="sr-stale" className="label">{t("region.staleCount")}</label>
+        <select id="sr-stale" className="input" disabled={!canEdit} value={v.staleCountHours} onChange={(e) => set({ staleCountHours: e.target.value })}>
+          {[...new Set([24, 48, 72, 168, region.staleCountHours])].sort((a, b) => a - b).map((h) => <option key={h} value={h}>{t("region.staleHours", { n: h })}</option>)}
+        </select>
+        <p className="hint">{t("region.staleCountHint")}</p>
+      </div>
       {canEdit && (
-        <div className="flex items-end justify-end">
+        <div className="flex items-end justify-end sm:col-span-2">
           <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
             {pending ? t("common.saving") : t("common.saveChanges")}
           </button>

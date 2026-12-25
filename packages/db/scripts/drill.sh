@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backup, restore and migration-rollback drill on throwaway databases (names contain "test").
-#   DRILL_SOURCE_URL=postgresql://localhost:5432/stockai_test packages/db/scripts/drill.sh
+#   DRILL_SOURCE_URL=postgresql://<user>@localhost:5432/stockai_test packages/db/scripts/drill.sh   (Prisma needs the user name in it)
 set -euo pipefail
 src="${DRILL_SOURCE_URL:?a TEST database with data in it}"
 case "$src" in *test*) ;; *) echo "the source must be a test database" >&2; exit 1 ;; esac
@@ -10,9 +10,10 @@ target="$base/stockai_restore_test"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"; psql "$base/postgres" -qc "DROP DATABASE IF EXISTS stockai_restore_test WITH (FORCE)"' EXIT
 psql "$base/postgres" -qc "DROP DATABASE IF EXISTS stockai_restore_test WITH (FORCE)" -c "CREATE DATABASE stockai_restore_test"
-# exact content of every table, order-independent
+# exact content of every table: each value with its column's name. The order of rows does not count, nor the order of columns:
+# a column that a rollback removed comes back as the last one.
 fingerprint() {
-  psql "$1" -Atc "SELECT format('SELECT %L, count(*), coalesce(sum(hashtextextended(t::text, 0)::numeric), 0) FROM %I t;', table_name, table_name) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1" | psql "$1" -At
+  psql "$1" -Atc "SELECT format('SELECT %L, count(*), coalesce(sum(hashtextextended((to_jsonb(t) - ''{${2:-}}''::text[])::text, 0)::numeric), 0) FROM %I t;', table_name, table_name) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1" | psql "$1" -At
 }
 fail() { echo "FAIL $1"; exit 1; }
 
@@ -22,6 +23,44 @@ fingerprint "$src" > "$tmp/a"; fingerprint "$target" > "$tmp/b"
 cmp -s "$tmp/a" "$tmp/b" || { diff "$tmp/a" "$tmp/b" | head; fail "restored content differs"; }
 echo "PASS restore: $(wc -l < "$tmp/a" | tr -d ' ') tables identical, $(awk -F'|' '{s+=$2} END {print s}' "$tmp/a") rows"
 if RESTORE_URL="$target" "$here/restore.sh" "$file" 2>/dev/null; then fail "restored over existing tables"; else echo "PASS restore refuses a database that is not empty"; fi
+
+# USDC, budget and chain. The newest migration, so it is undone first: refuses while a store has a vault; otherwise only what it added goes.
+usdc=20261226120000_usdc_budget_chain
+undo_usdc() { psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q -f "$here/../prisma/rollback/$usdc.down.sql"; }
+added=source,source_document_id,stale_count_hours,signed_message,signature,allowed_on_chain,recovery_address,recovery_registered_at,recovery_tested_at
+older() { fingerprint "$target" "$added" | grep -vE '^(chain_operations|chain_events|escrow_orders|escrow_terms|chain_vaults|supplier_wallet_requests|store_budgets|supplier_change_requests|sessions|_prisma_migrations)\|'; }
+psql "$target" -v ON_ERROR_STOP=1 -qc "INSERT INTO chain_vaults (id, store_id, chain_id, address, factory, owner, executor, resolver, deployment_tx, deploy_block, next_block) SELECT gen_random_uuid(), id, 5042002, '0x' || repeat('a', 40), '0x' || repeat('b', 40), '0x' || repeat('c', 40), '0x' || repeat('d', 40), '0x' || repeat('e', 40), '0x' || repeat('0', 64), 1, 1 FROM stores s WHERE NOT EXISTS (SELECT 1 FROM chain_vaults v WHERE v.store_id = s.id) LIMIT 1"
+fingerprint "$target" > "$tmp/before"
+if undo_usdc 2>/dev/null; then fail "rollback dropped a vault"; fi
+fingerprint "$target" > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || fail "a refused rollback changed data"
+echo "PASS rollback of $usdc refuses while a store has a vault"
+psql "$target" -v ON_ERROR_STOP=1 -c "SET client_min_messages = warning" -qc "TRUNCATE chain_operations, chain_events, escrow_orders, escrow_terms, chain_vaults, supplier_change_requests"
+older > "$tmp/before"
+undo_usdc
+[ "$(psql "$target" -Atc "SELECT to_regclass('public.chain_vaults') IS NULL")" = "t" ] || fail "rollback left tables behind"
+(cd "$here/.." && DATABASE_URL="$target" DIRECT_URL="$target" pnpm exec prisma migrate deploy >/dev/null)
+older > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || { diff "$tmp/before" "$tmp/after" | head; fail "older data changed by rollback and re-apply"; }
+echo "PASS rollback of $usdc and re-apply: older data unchanged"
+
+# P0 payments and stock check: refuses while people recorded payments; otherwise only its own two tables go.
+p0=20261226090000_p0_payments_reconciliation
+undo_p0() { psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q "$@" -f "$here/../prisma/rollback/$p0.down.sql"; }
+rest() { fingerprint "$target" | grep -vE '^(order_payment_entries|stock_mismatches|outbox_jobs|_prisma_migrations)\|'; }
+[ "$(psql "$target" -Atc "SELECT count(*) > 0 FROM order_payment_entries")" = "t" ] || fail "the source has no recorded payment to test the refusal with (run the web tests first)"
+fingerprint "$target" > "$tmp/before"
+if undo_p0 2>/dev/null; then fail "rollback dropped payments that people recorded"; fi
+fingerprint "$target" > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || fail "a refused rollback changed data"
+echo "PASS rollback of $p0 refuses while payments are recorded"
+rest > "$tmp/before"
+undo_p0 -c "SET stockai.discard_payments = 'yes'"
+[ "$(psql "$target" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_name IN ('order_payment_entries', 'stock_mismatches')")" = "0" ] || fail "rollback left tables behind"
+(cd "$here/.." && DATABASE_URL="$target" DIRECT_URL="$target" pnpm exec prisma migrate deploy >/dev/null)
+rest > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || { diff "$tmp/before" "$tmp/after" | head; fail "business data changed by rollback and re-apply"; }
+echo "PASS rollback of $p0 and re-apply: everything else unchanged"
 
 # M3.2 revenue and cost: refuses while people typed prices or costs; otherwise nothing else changes.
 # Migrations are undone newest first, so the ADR-005 drill below undoes this one again.

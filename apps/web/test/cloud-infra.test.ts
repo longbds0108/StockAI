@@ -473,7 +473,7 @@ describe("orders", () => {
     await fc.requestForecastRun(access);
     await drainForecastJobs({ db: getDb() }, 200);
     const supplier = await createSupplier(access, { name: "NCC (SYNTHETIC)", phone: "0900000001" });
-    const q = await quotes.createQuote(access, { supplierId: supplier.id, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), shippingFeeVnd: 0, lines: [{ productId: p.id, unitPriceVnd: 1000, moqUnits: 1, leadDays: 2 }] });
+    const q = await quotes.createQuote(access, { supplierId: supplier.id, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), shippingFeeMinor: 0, lines: [{ productId: p.id, unitPriceMinor: 1000, moqUnits: 1, leadDays: 2 }] });
     await quotes.confirmQuote(access, q.id, (await quotes.getQuote(access, q.id)).version);
     return { store, owner, access, p, supplierId: supplier.id as string, quoteId: q.id };
   }

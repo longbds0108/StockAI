@@ -52,9 +52,14 @@ const config = (): NextAuthConfig => {
       ...(googleEnabled() ? [Google({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })] : []),
     ],
     callbacks: {
+      // this object is also what /api/auth/session answers: name the fields, so the session token never gets into it
       session({ session, user }) {
-        if (session.user && user) session.user.id = user.id;
-        return session;
+        const createdAt = (session as unknown as { createdAt?: Date }).createdAt;
+        return {
+          user: { id: user.id, name: user.name, email: user.email, image: user.image },
+          expires: session.expires,
+          signedInAt: createdAt?.toISOString(),
+        };
       },
     },
   };

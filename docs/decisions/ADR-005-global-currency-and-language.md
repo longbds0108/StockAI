@@ -1,6 +1,7 @@
 # ADR-005: Global-ready, USDC-first (currencies, exchange rates, languages, regions)
 
 - Status: accepted (2026-12-25, owner request). Test results: `docs/evidence/global-ready.md`.
+- **Partly replaced by [ADR-008](ADR-008-usdc-only.md) (2026-12-25):** new business is in USDC only, and exchange rates are gone. Languages, regions, time zones, units and whole minor units stay.
 - Keeps: every M0–M3.1 rule, the Arc Testnet restriction (chain 5042002, hard-coded), the UI design and CSS.
 - Overrides these points of the specification, at the owner's request: Vietnamese-only interface; one time zone (`Asia/Ho_Chi_Minh`) for display; VND as the currency of every non-Arc store; quotes compared only in one currency.
 - Still outside the scope: mainnet, real payments, StableFX calls, automatic conversion of a quote.
@@ -19,7 +20,7 @@
 - The content hash of a VND order is computed as before, so approvals and supplier links made earlier stay valid (tested with a fixed hash). Orders in other currencies include the currency in the hash.
 
 ### 3. USDC is the default and the only settlement currency
-- New stores default to USDC and English. The owner can choose another currency. A client written before this change (time zone `Asia/Ho_Chi_Minh`, no country) still gets a VND store.
+- New stores default to USDC and English, except in Vietnam (VND and Vietnamese, [ADR-007](ADR-007-p0-completion.md), section 4). The owner can choose another currency. A client written before this change (time zone `Asia/Ho_Chi_Minh`, no country) still gets a VND store.
 - Changing a store's currency affects new entries only.
 - `settlementOf()`: only an order priced in USDC has a settlement amount, its own total. An order in another currency has none until the supplier quotes in USDC. A reference rate never decides what is paid. No payment exists yet (M5).
 

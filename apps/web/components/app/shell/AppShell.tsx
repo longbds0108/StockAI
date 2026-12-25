@@ -54,21 +54,18 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
               <div key={g.label}>
                 {collapsed ? <div className="mx-auto my-3 h-px w-6 bg-line-soft first:mt-1" /> : <p className="side-group">{t(g.label)}</p>}
                 <ul className="space-y-0.5">
-                  {g.items.map(({ href, label, icon: Icon, ready }) => (
+                  {g.items.map(({ href, label, icon: Icon }) => (
                     <li key={href}>
                       <Link
                         href={href}
                         aria-current={isActive(path, href) ? "page" : undefined}
                         aria-label={collapsed ? t(label) : undefined}
-                        data-tip={collapsed ? (ready ? t(label) : t("nav.comingSoon", { label: t(label) })) : undefined}
+                        data-tip={collapsed ? t(label) : undefined}
                         className={`side-link ${collapsed ? "justify-center px-0" : ""}`}
                       >
                         <Icon size={18} strokeWidth={1.8} className="shrink-0" />
                         {!collapsed && (
-                          <>
-                            <span className="truncate">{t(label)}</span>
-                            {!ready && <span className="soon-dot">{t("nav.comingSoon2")}</span>}
-                          </>
+                          <span className="truncate">{t(label)}</span>
                         )}
                       </Link>
                     </li>
@@ -134,12 +131,11 @@ function MobileDrawer({ open, onClose, groups, path, storeName }: { open: boolea
             <div key={g.label}>
               <p className="side-group">{t(g.label)}</p>
               <ul className="space-y-0.5">
-                {g.items.map(({ href, label, icon: Icon, ready }) => (
+                {g.items.map(({ href, label, icon: Icon }) => (
                   <li key={href}>
                     <Link href={href} onClick={onClose} aria-current={isActive(path, href) ? "page" : undefined} className="side-link h-11">
                       <Icon size={18} strokeWidth={1.8} />
                       <span>{t(label)}</span>
-                      {!ready && <span className="soon-dot">{t("nav.comingSoon2")}</span>}
                     </Link>
                   </li>
                 ))}

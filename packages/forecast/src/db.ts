@@ -3,6 +3,7 @@ import { Prisma, type Db } from "@stockai/db";
 import { divRound, LEGACY_CURRENCY } from "@stockai/shared";
 import { analyzeProduct, ALGORITHM_VERSION, PARAMS, type ProductInput, type ProductResult } from "./analyze";
 import { addDays, localToday, type YMD } from "./dates";
+import { INFER, type GoodsMovement, type StockAnchor, type StockHistory } from "./infer";
 import type { SalesRow, SourceName } from "./series";
 
 /**
@@ -56,7 +57,7 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
   return db.$transaction(
     async (tx) => {
       const inputsAt = new Date();
-      const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { dataRevision: true } });
+      const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { dataRevision: true, timezone: true, staleCountHours: true } });
       const from = addDays(asOf, -PARAMS.lookbackDays);
       const start = new Date(`${from}T00:00:00Z`);
       const end = new Date(`${asOf}T00:00:00Z`);
@@ -66,7 +67,7 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
         orderBy: { name: "asc" },
         select: {
           id: true, name: true, sku: true, baseUnit: true, packSize: true, estimatedDailySales: true,
-          safetyStock: true, leadDays: true, reviewDays: true, moq: true,
+          safetyStock: true, leadDays: true, reviewDays: true, moq: true, minQty: true, maxQty: true,
           balance: { select: { onHand: true, lastCountedAt: true } },
         },
       });
@@ -131,6 +132,7 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
             manualByBatch.set(k, (manualByBatch.get(k) ?? 0) + s.qty);
           }
         }
+        const history = await stockHistory(tx, storeId, batch.map((p) => p.id), addDays(asOf, -INFER.lookbackDays), store.timezone);
         for (const p of batch) {
           const ledger = { checked: 0, mismatched: 0 };
           for (const l of ledgerByProduct.get(p.id) ?? []) {
@@ -149,6 +151,9 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
             leadDays: p.leadDays,
             reviewDays: p.reviewDays,
             moq: p.moq,
+            minQty: p.minQty,
+            maxQty: p.maxQty,
+            staleCountHours: store.staleCountHours,
             onHand: p.balance?.onHand ?? null,
             lastCountedAt: p.balance?.lastCountedAt ? ymd(p.balance.lastCountedAt) : null,
             unitCostMinor: unitCost.get(p.id)?.minor ?? null,
@@ -156,6 +161,7 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
             onOrder: onOrderByProduct.get(p.id) ?? 0,
             rows: rowsBy.get(p.id) ?? [],
             asOf,
+            stockHistory: history.get(p.id),
             ledger,
           };
           results.push(analyzeProduct(input));
@@ -177,6 +183,45 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: COMPUTE_TX_TIMEOUT_MS, maxWait: 10_000 },
   );
+}
+
+/**
+ * Stock counts, opening stock and goods movements of a batch of products, for the sales nobody recorded (infer.ts).
+ * A count that was reversed no longer stands. A movement that was corrected, and the correction itself, are left out:
+ * the goods never moved. Products with fewer than two counts have nothing to compare and are not returned.
+ */
+export async function stockHistory(tx: Prisma.TransactionClient, storeId: string, productIds: string[], since: YMD, timezone: string): Promise<Map<string, StockHistory>> {
+  const out = new Map<string, StockHistory>();
+  if (productIds.length === 0) return out;
+  const start = new Date(`${since}T00:00:00Z`);
+  const anchors = await tx.$queryRaw<{ product_id: string; id: string; qty: number; recorded_at: Date; at: Date }[]>`
+    SELECT * FROM (
+      SELECT a.*, count(*) OVER (PARTITION BY a.product_id) AS n FROM (
+        SELECT c.product_id, c.id, c.counted_qty AS qty, c.created_at AS recorded_at, c.counted_at AS at
+          FROM inventory_counts c
+         WHERE c.store_id = ${storeId}::uuid AND c.product_id = ANY(${productIds}::uuid[]) AND c.created_at >= ${start}
+           AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.corrects_id = c.movement_id)
+        UNION ALL
+        SELECT m.product_id, m.id, m.delta, m.created_at, m.happened_at
+          FROM inventory_movements m
+         WHERE m.store_id = ${storeId}::uuid AND m.product_id = ANY(${productIds}::uuid[]) AND m.type = 'OPENING' AND m.source_type <> 'COUNT' AND m.created_at >= ${start}
+           AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.corrects_id = m.id)
+      ) a
+    ) x WHERE x.n > 1`;
+  if (anchors.length === 0) return out;
+  for (const a of anchors) {
+    const h = out.get(a.product_id) ?? { timezone, anchors: [] as StockAnchor[], goods: [] as GoodsMovement[] };
+    h.anchors.push({ id: a.id, qty: a.qty, recordedAt: a.recorded_at, at: a.at });
+    out.set(a.product_id, h);
+  }
+  const goods = await tx.$queryRaw<{ product_id: string; type: GoodsMovement["type"]; delta: number; recorded_at: Date; at: Date }[]>`
+    SELECT m.product_id, m.type::text AS type, m.delta, m.created_at AS recorded_at, m.happened_at AS at
+      FROM inventory_movements m
+     WHERE m.store_id = ${storeId}::uuid AND m.product_id = ANY(${[...out.keys()]}::uuid[])
+       AND m.type IN ('RECEIPT', 'CUSTOMER_RETURN', 'SUPPLIER_RETURN', 'SHRINKAGE') AND m.created_at >= ${start}
+       AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.corrects_id = m.id)`;
+  for (const m of goods) out.get(m.product_id)!.goods.push({ type: m.type, delta: m.delta, recordedAt: m.recorded_at, at: m.at });
+  return out;
 }
 
 /** Moves a QUEUED (or stale RUNNING) run to RUNNING. Returns false when the run is already final. */

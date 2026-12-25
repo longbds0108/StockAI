@@ -6,11 +6,12 @@ import { NewOrderForm, type ConfirmedQuote } from "@/components/app/procurement/
 import { getAppContext } from "@/lib/server/active-store";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
+import { orderProposals } from "@/lib/server/services/order-proposals";
 import { getQuote, listQuotes } from "@/lib/server/services/quotes";
 
 export const generateMetadata = pageTitle("orders.createPurchaseOrderPageTitle");
 
-export default async function NewOrderPage() {
+export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ quote?: string }> }) {
   const { t } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.create");
@@ -36,6 +37,10 @@ export default async function NewOrderPage() {
     });
   }
 
+  // the address names a quote only; the quantities are worked out again here, never read from the link
+  const wanted = (await searchParams).quote;
+  const proposal = wanted ? (await orderProposals(access, 100)).find((p) => p.quoteId === wanted) : undefined;
+
   return (
     <>
       <PageHeader title={t("common.createPurchaseOrder")} subtitle={t("orders.ordersAreCreatedFromAConfirmed")} />
@@ -45,7 +50,7 @@ export default async function NewOrderPage() {
             {t("orders.confirmAValidQuoteBeforeCreating")}
           </EmptyState>
         ) : (
-          <NewOrderForm storeId={store.id} quotes={quotes} defaultDate={ymdFromNow(3, store.timezone)} />
+          <NewOrderForm storeId={store.id} quotes={quotes} startWith={wanted} suggested={proposal ? Object.fromEntries(proposal.lines.map((l) => [l.productId, l.qty])) : undefined} defaultDate={ymdFromNow(3, store.timezone)} />
         )}
       </section>
     </>

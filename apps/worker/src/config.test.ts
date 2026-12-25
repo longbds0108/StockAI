@@ -31,7 +31,7 @@ describe("worker configuration", () => {
   it("limits concurrency and rejects unknown jobs", () => {
     expect(readConfig({ ...hosted, WORKER_CONCURRENCY: "99" }).ocrConcurrency).toBe(4);
     expect(readConfig({ ...hosted, WORKER_CONCURRENCY: "abc" }).ocrConcurrency).toBe(1);
-    expect(() => readConfig({ ...hosted, WORKER_JOBS: "ocr,payments" })).toThrow(/ocr and forecast only/);
+    expect(() => readConfig({ ...hosted, WORKER_JOBS: "ocr,payments" })).toThrow(/ocr, forecast and reconcile only/);
   });
 
   it("takes only its own settings from the shared .env, and never overrides the platform", () => {

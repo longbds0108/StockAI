@@ -19,14 +19,14 @@ const post = (path: string, body: unknown, key = randomUUID()) =>
   new Request(`${ORIGIN}${path}`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, origin: ORIGIN }, body: JSON.stringify(body) });
 
 const PRODUCTS_CSV = [
-  "sku,name,barcode,base_unit,pack_size,opening_qty,estimated_daily_sales,lead_days,safety_stock,price_vnd",
-  'COCA-330,"Coca-Cola lon 330ml",8934588012228,lon,24,30,"12,5",2,20,10.000',
-  "HH-01,Mì Hảo Hảo tôm chua cay,,gói,30,0,,1,30,4500",
+  "sku,name,barcode,base_unit,pack_size,opening_qty,estimated_daily_sales,lead_days,safety_stock,price_usdc",
+  'COCA-330,"Coca-Cola lon 330ml",8934588012228,lon,24,30,"12,5",2,20,"1,25"',
+  "HH-01,Mì Hảo Hảo tôm chua cay,,gói,30,0,,1,30,4",
   "AQ-500,Nước suối Aquafina 500ml,,chai,24,,,,,",
 ].join("\r\n");
 
 async function owner() {
-  const { store, owner } = await makeStore("Import store");
+  const { store, owner } = await makeStore("Import store", { locale: "vi-VN" });
   session.actor = owner;
   const access = await requireStoreAccess(owner, store.id, "import.run");
   return { store, owner, access };
@@ -54,7 +54,7 @@ describe("product CSV", () => {
     expect(result).toMatchObject({ created: 3, skipped: 0, total: 3 });
 
     const coca = await getDb().product.findFirstOrThrow({ where: { storeId: store.id, sku: "COCA-330" } });
-    expect(coca).toMatchObject({ name: "Coca-Cola lon 330ml", barcode: "8934588012228", packSize: 24, leadDays: 2, safetyStock: 20, priceMinor: 10000n, priceCurrency: "VND" });
+    expect(coca).toMatchObject({ name: "Coca-Cola lon 330ml", barcode: "8934588012228", packSize: 24, leadDays: 2, safetyStock: 20, priceMinor: 1_250_000n, priceCurrency: "USDC" });
     expect(coca.estimatedDailySales?.toString()).toBe("12.5");
     const item = await inv.getInventoryItem(access, coca.id);
     expect(item).toMatchObject({ onHand: 30, status: "OK", stale: true, lastCountedAt: null });
@@ -71,6 +71,16 @@ describe("product CSV", () => {
     expect(await inv.reconcileStore(access)).toEqual([]);
     const audits = await getDb().auditEvent.groupBy({ by: ["action"], where: { storeId: store.id }, _count: true });
     expect(Object.fromEntries(audits.map((a) => [a.action, a._count]))).toMatchObject({ "product.create": 3, "import.apply": 1 });
+  });
+
+  it("a file with prices in dong (the old template) is refused line by line, never read as USDC", async () => {
+    const { store, access } = await owner();
+    const old = { kind: "PRODUCTS" as const, fileName: "cu.csv", content: "sku,name,base_unit,price_vnd\nA,A,lon,10.000\nB,B,lon," };
+    const r = await imp.previewImport(access, old);
+    expect(r.rows.map((x) => x.status)).toEqual(["ERROR", "CREATE"]);
+    expect(r.rows[0]!.messages[0]).toContain("USDC");
+    await expectCode(imp.applyImport(access, old), "IMPORT_INVALID");
+    expect(await getDb().product.count({ where: { storeId: store.id } })).toBe(0);
   });
 
   it("refuses the same file twice and replays the same request", async () => {

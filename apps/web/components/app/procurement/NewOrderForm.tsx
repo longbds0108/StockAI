@@ -14,17 +14,18 @@ export type ConfirmedQuote = { id: string; supplierId: string; supplierName: str
  * Creates a draft order priced from one confirmed quote. Nothing is sent to the supplier here:
  * the owner submits, approves, and then sends the confirmation link.
  */
-export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string; quotes: ConfirmedQuote[]; defaultDate: string }) {
+export function NewOrderForm({ storeId, quotes, defaultDate, startWith, suggested }: { storeId: string; quotes: ConfirmedQuote[]; defaultDate: string; startWith?: string; suggested?: Record<string, number> }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const idem = useIdempotencyKey();
-  const [quoteId, setQuoteId] = useState(quotes[0]?.id ?? "");
+  const [quoteId, setQuoteId] = useState((quotes.find((q) => q.id === startWith) ?? quotes[0])?.id ?? "");
   const quote = quotes.find((q) => q.id === quoteId);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<"draft" | "forecast" | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const qtyOf = (l: QuoteLine) => qty[l.productId] ?? String(l.moqUnits);
+  const filled = suggested !== undefined && quoteId === startWith;
+  const qtyOf = (l: QuoteLine) => qty[l.productId] ?? String(filled ? (suggested[l.productId] ?? 0) : l.moqUnits);
 
   async function send(kind: "draft" | "forecast", form: HTMLFormElement | null) {
     if (!quote) return;
@@ -67,6 +68,7 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
       {quote ? (
         <>
           <ErrorBox error={error} />
+          {filled && <p className="text-[13px] text-muted">{t("proposal.filled")}</p>}
           <div className="overflow-x-auto">
             <table className="data-table">
               <thead>

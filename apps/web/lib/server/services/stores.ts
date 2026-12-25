@@ -17,6 +17,7 @@ export type StoreDto = {
   timezone: string;
   currency: string;
   unitSystem: string;
+  staleCountHours: number;
   mode: "WEB2_VND" | "ARC_TESTNET";
   isSynthetic: boolean;
   role: Role;
@@ -32,6 +33,7 @@ type StoreRow = {
   timezone: string;
   currency: string;
   unitSystem: string;
+  staleCountHours: number;
   mode: "WEB2_VND" | "ARC_TESTNET";
   isSynthetic: boolean;
   createdAt: Date;
@@ -46,6 +48,7 @@ const toDto = (s: StoreRow, role: Role): StoreDto => ({
   timezone: s.timezone,
   currency: s.currency,
   unitSystem: s.unitSystem,
+  staleCountHours: s.staleCountHours,
   mode: s.mode,
   isSynthetic: s.isSynthetic,
   role,
@@ -54,7 +57,8 @@ const toDto = (s: StoreRow, role: Role): StoreDto => ({
 
 /** Any signed-in user can create a store and becomes its only OWNER. */
 export async function createStore(actor: Actor, request: z.input<typeof createStoreSchema>, requestId?: string): Promise<StoreDto> {
-  const input = createStoreSchema.parse(request);
+  const parsed = createStoreSchema.parse(request);
+  const input = { ...parsed, mode: parsed.mode ?? (getEnv().ENABLE_ARC_TESTNET ? ("ARC_TESTNET" as const) : ("WEB2_VND" as const)) };
   if (input.mode === "ARC_TESTNET" && !getEnv().ENABLE_ARC_TESTNET) {
     throw new AppError("FEATURE_DISABLED", "Arc Testnet demo stores are not enabled on this server");
   }

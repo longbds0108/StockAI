@@ -1,6 +1,6 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
-import { Bell, Bot, CircleDashed, Database, KeyRound, LogOut, Plug, Store, Users, type LucideIcon } from "lucide-react";
+import { Database, Download, KeyRound, LogOut, Store, Users, type LucideIcon } from "lucide-react";
 import { MembersPanel } from "@/components/app/MembersPanel";
 import { PasskeyManager } from "@/components/app/PasskeyManager";
 import { getDb } from "@/lib/server/db";
@@ -12,18 +12,15 @@ import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/acce
 import { LanguageSwitch } from "@/components/app/RegionFields";
 import { StoreRegionForm } from "@/components/app/StoreRegionForm";
 import { listMembers } from "@/lib/server/services/members";
-import { CATEGORY_LABEL, MODE_LABEL, ROLE_LABEL } from "@/lib/i18n/labels";
+import { MODE_LABEL, ROLE_LABEL } from "@/lib/i18n/labels";
 
 export const generateMetadata = pageTitle("settings.settingsPageTitle");
 
-const TABS: { key: string; label: string; icon: LucideIcon; soon?: string }[] = [
+const TABS: { key: string; label: string; icon: LucideIcon }[] = [
   { key: "store", label: "common.store", icon: Store },
   { key: "team", label: "settings.membersAndPermissions", icon: Users },
-  { key: "notifications", label: "common.notifications", icon: Bell, soon: "M6" },
-  { key: "ai", label: "common.aiAssistant", icon: Bot, soon: "M2–M5" },
   { key: "security", label: "settings.security", icon: KeyRound },
-  { key: "integrations", label: "settings.integrations", icon: Plug, soon: "M5" },
-  { key: "privacy", label: "settings.dataAndPrivacy", icon: Database, soon: "M6" },
+  { key: "privacy", label: "settings.dataAndPrivacy", icon: Database },
 ];
 
 const ROLE_SCOPE: Record<keyof typeof ROLE_LABEL, string> = {
@@ -81,7 +78,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <Link key={x.key} href={x.key === "store" ? "/app/settings" : `/app/settings?tab=${x.key}`} aria-current={x.key === tab.key ? "page" : undefined} className="tab">
             <x.icon size={15} />
             {t(x.label)}
-            {x.soon && <span className="text-[10.5px] font-[500] text-subtle">{t("settings.comingSoon")}</span>}
           </Link>
         ))}
       </nav>
@@ -92,16 +88,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <h2 className="card-title">{t("settings.storeDetails")}</h2>
           </div>
           <dl className="grid gap-x-6 gap-y-5 px-5 py-5 text-[13.5px] sm:grid-cols-2 sm:px-6">
-            <Item label={t("common.storeName")} value={store.name} />
-            <Item label={t("common.businessType")} value={t(CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL])} />
             <Item label={t("common.mode")} value={t(MODE_LABEL[store.mode])} />
-            <Item label={t("settings.timeZone")} value={store.timezone === "Asia/Ho_Chi_Minh" ? t("settings.vietnamTimeGmt7") : store.timezone} />
-            <Item label={t("region.storeCurrency")} value={store.currency} />
             <Item label={t("settings.yourRole")} value={t(ROLE_LABEL[store.role])} />
             <Item label={t("settings.createdOn")} value={fmt.dateTime(store.createdAt)} />
             {store.isSynthetic && <Item label={t("settings.data")} value={t("settings.sampleDataSynthetic")} />}
           </dl>
-          <StoreRegionForm key={`${store.country}-${store.locale}-${store.timezone}-${store.currency}-${store.unitSystem}`} storeId={store.id} region={store} canEdit={hasPermission(access, "store.update")} />
+          <StoreRegionForm key={`${store.name}-${store.category}-${store.staleCountHours}-${store.country}-${store.locale}-${store.timezone}-${store.currency}-${store.unitSystem}`} storeId={store.id} region={store} canEdit={hasPermission(access, "store.update")} />
           <div className="border-t border-line-soft px-5 py-5 sm:px-6">
             <p className="label">{t("region.yourLanguage")}</p>
             <div className="sm:max-w-[240px]">
@@ -153,7 +145,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <Item label={t("common.email")} value={actor.email ?? "—"} />
               <Item label={t("settings.signInMethodsAvailable")} value={methods.join(", ")} />
               <Item label={t("settings.sessionLength")} value={t("settings.30DaysThenYouNeedTo")} />
-              <Item label={t("settings.blockchainWallet")} value={t("settings.notNeededForThisStore")} />
+              <Item label={t("settings.blockchainWallet")} value={t(store.mode !== "ARC_TESTNET" ? "settings.notNeededForThisStore" : hasPermission(access, "treasury.manage") ? "settings.walletInTreasury" : "settings.walletOwnerOnly")} />
             </dl>
             <div className="flex justify-end border-t border-line-soft px-5 py-3.5 sm:px-6">
               <form action={doSignOut}>
@@ -184,15 +176,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      {tab.soon && (
+      {tab.key === "privacy" && (
         <section className="app-card max-w-3xl">
-          <div className="flex flex-col items-center px-6 py-14 text-center">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-canvas text-subtle ring-1 ring-line-soft">
-              <CircleDashed size={20} />
-            </span>
-            <h2 className="mt-4 text-[15px] font-[620]">{t("settings.hasNoSettingsYet", { label: t(tab.label) })}</h2>
-            <p className="mt-1 max-w-sm text-[13px] text-muted">{t("settings.thisSectionStartsWorkingInMilestone", { soon: tab.soon })}</p>
+          <div className="card-head">
+            <h2 className="card-title">{t("settings.dataAndPrivacy")}</h2>
           </div>
+          <ul className="list-disc space-y-2 px-9 py-5 text-[13.5px] leading-relaxed text-muted">
+            <li>{t("privacy.whoSees")}</li>
+            <li>{t("privacy.files")}</li>
+            <li>{t("privacy.assistant")}</li>
+            {store.mode === "ARC_TESTNET" ? <li>{t("privacy.chain")}</li> : null}
+            <li>{t("privacy.deletion")}</li>
+          </ul>
+          {hasPermission(access, "members.manage") ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-5 py-4 sm:px-6">
+              <p className="hint max-w-md">{t("privacy.exportHint")}</p>
+              <a href={`/api/v1/stores/${store.id}/export`} className="btn btn-ghost" download>
+                <Download size={16} />{" "}{t("privacy.export")}
+              </a>
+            </div>
+          ) : null}
         </section>
       )}
     </>

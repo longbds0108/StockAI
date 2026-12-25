@@ -16,6 +16,7 @@ export type OrderFlags = {
   review: boolean;
   resumeReview: boolean;
   close: boolean;
+  revise: boolean;
 };
 
 /**
@@ -58,7 +59,7 @@ export function OrderActions({
   }
 
   const base = `/api/v1/stores/${storeId}/orders/${orderId}`;
-  const anything = flags.submit || flags.approve || flags.reject || flags.cancel || flags.dispatch || flags.review || flags.resumeReview || flags.close;
+  const anything = flags.submit || flags.approve || flags.reject || flags.cancel || flags.dispatch || flags.review || flags.resumeReview || flags.close || flags.revise;
   if (!anything) return null;
 
   return (
@@ -92,7 +93,7 @@ export function OrderActions({
         ) : null}
       </div>
 
-      {flags.reject || flags.cancel || flags.close || flags.review ? (
+      {flags.reject || flags.cancel || flags.close || flags.review || flags.revise ? (
         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
             <label htmlFor="o-reason" className="label">
@@ -121,6 +122,11 @@ export function OrderActions({
                 {t("orders.cancelOrder")}
               </button>
             ) : null}
+            {flags.revise ? (
+              <button type="button" className="btn btn-ghost" title={t("order.reviseHint")} disabled={busy !== null || reason.trim().length < 3} onClick={() => run("revise", "POST", `${base}/revise`, { reason: reason.trim() }, version, t("order.revised"))}>
+                {t("order.revise")}
+              </button>
+            ) : null}
             {flags.review ? (
               <button
                 type="button"
@@ -142,6 +148,7 @@ export function OrderActions({
               </button>
             ) : null}
           </div>
+          {flags.revise ? <p className="hint sm:col-span-2">{t("order.reviseHint")}</p> : null}
         </div>
       ) : null}
     </div>

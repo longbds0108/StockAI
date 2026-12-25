@@ -35,7 +35,7 @@ async function prepare(owner: Awaited<ReturnType<typeof makeStore>>["owner"], st
   const quote = await createQuote(own, {
     supplierId: supplier.id,
     expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-    lines: products.map((p) => ({ productId: p.id, unitPriceVnd: "1000", moqUnits: 1, leadDays: 2 })),
+    lines: products.map((p) => ({ productId: p.id, unitPriceMinor: "1000", moqUnits: 1, leadDays: 2 })),
   });
   await confirmQuote(own, quote.id, (await getQuote(own, quote.id)).version);
   let o = await createOrder(own, { supplierId: supplier.id, quoteId: quote.id, lines: products.map((p) => ({ productId: p.id, qtyOrdered: 4 })) });

@@ -1,5 +1,5 @@
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, LEGACY_CURRENCY, type CreateProductInput, type UpdateProductInput } from "@stockai/shared";
+import { AppError, DEFAULT_CURRENCY, type CreateProductInput, type UpdateProductInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { amountOut } from "../procurement/money";
@@ -24,7 +24,6 @@ export type ProductDto = {
   priceCurrency: string;
   priceMinor: string | null;
   /** pre-ADR-005 key: null unless the price is in VND */
-  priceVnd: string | null;
   active: boolean;
   version: number;
   createdAt: string;
@@ -48,7 +47,7 @@ const toDto = (p: Row): ProductDto => ({
   moq: p.moq,
   reviewDays: p.reviewDays,
   priceCurrency: p.priceCurrency,
-  ...amountOut("price", p.priceMinor, p.priceCurrency),
+  ...amountOut("price", p.priceMinor),
   active: p.active,
   version: p.version,
   createdAt: p.createdAt.toISOString(),
@@ -60,10 +59,6 @@ function toData(input: Partial<CreateProductInput & { active: boolean }>) {
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
     if (k === "priceMinor") data.priceMinor = v === null ? null : BigInt(v as string);
-    else if (k === "priceVnd") {
-      data.priceMinor = v === null ? null : BigInt(v as string);
-      if (v !== null) data.priceCurrency = LEGACY_CURRENCY;
-    }
     else if (k === "estimatedDailySales") data.estimatedDailySales = v === null ? null : new Prisma.Decimal(v as string);
     else (data as Record<string, unknown>)[k] = v;
   }
@@ -81,9 +76,8 @@ export async function createProduct(access: StoreAccess, input: CreateProductInp
   try {
     return await getDb().$transaction(async (tx) => {
       await lockStoreRow(tx, access.storeId);
-      const store = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
       const row = await tx.product.create({
-        data: { priceCurrency: store.currency, ...(toData(input) as Prisma.ProductUncheckedCreateInput), storeId: access.storeId },
+        data: { priceCurrency: DEFAULT_CURRENCY, ...(toData(input) as Prisma.ProductUncheckedCreateInput), storeId: access.storeId },
       });
       const dto = toDto(row);
       await recordAudit(tx, {
@@ -156,16 +150,13 @@ export async function updateProduct(
       if (merged.min != null && merged.max != null && merged.min > merged.max) {
         throw new AppError("VALIDATION_FAILED", "Min must not exceed max", [{ path: "minQty", message: "Min must not exceed max" }]);
       }
-      // changing only the currency would silently turn 10,000 dong into another amount
+      // an old price stays as it was until the person types the new one in USDC: 10,000 dong never becomes 10,000 of USDC
       if (input.priceCurrency && input.priceCurrency !== before.priceCurrency && before.priceMinor !== null && input.priceMinor === undefined) {
         throw new AppError("VALIDATION_FAILED", "Send the price together with its new currency", [{ path: "priceMinor", message: "Required" }]);
       }
-      if (input.priceVnd != null && input.priceCurrency && input.priceCurrency !== LEGACY_CURRENCY) {
-        throw new AppError("VALIDATION_FAILED", "priceVnd is only for VND", [{ path: "priceVnd", message: "Use priceMinor" }]);
-      }
       const { count } = await tx.product.updateMany({
         where: { id: productId, storeId: access.storeId, version: expectedVersion },
-        data: { ...(toData(input) as Prisma.ProductUpdateManyMutationInput), version: { increment: 1 } },
+        data: { ...(toData(input) as Prisma.ProductUpdateManyMutationInput), ...(input.priceMinor != null ? { priceCurrency: DEFAULT_CURRENCY } : {}), version: { increment: 1 } },
       });
       if (count === 0) {
         throw new AppError("VERSION_CONFLICT", "This product was changed by someone else. Reload and try again.", {
@@ -173,6 +164,10 @@ export async function updateProduct(
         });
       }
       const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+      // minimum and maximum stock feed the forecast; the database trigger counts the other settings itself
+      if (after.minQty !== before.minQty || after.maxQty !== before.maxQty) {
+        await tx.store.update({ where: { id: access.storeId }, data: { dataRevision: { increment: 1 } }, select: { id: true } });
+      }
       await recordAudit(tx, {
         storeId: access.storeId,
         actorId: access.userId,

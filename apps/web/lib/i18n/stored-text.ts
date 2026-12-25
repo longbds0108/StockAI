@@ -5,11 +5,11 @@ import { unitLabel } from "@stockai/shared";
  * another language is made here, when they are shown, from the engine's own sentence templates. A sentence that
  * matches no template is shown as stored. `test/i18n.test.ts` runs the engine and fails when a sentence is missed.
  */
-type Arg = "text" | "unit" | "method" | "join";
+type Arg = "text" | "unit" | "method" | "join" | "phrase";
 type Rule = { re: RegExp; en: string; args: Arg[] };
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** "{x}" any text, "{x:unit}" a product unit, "{x:method}" a method name, "{x:join}" a list of further phrases */
+/** "{x}" any text, "{x:unit}" a product unit, "{x:method}" a method name, "{x:join}" a list of further phrases, "{x:phrase}" one phrase, commas and all */
 function rule(vi: string, en: string): Rule {
   const args: Arg[] = [];
   const re = vi.split(/(\{[^}]+\})/).map((part) => {
@@ -29,6 +29,7 @@ const METHODS: Record<string, string> = {
   "Croston (nhu cầu gián đoạn)": "Croston (intermittent demand)",
   "SBA (Croston hiệu chỉnh)": "SBA (corrected Croston)",
   "Theo thứ trong tuần": "By day of the week",
+  "Trung bình suy ra từ kiểm kê": "Average inferred from stock counts",
   "Ước lượng bán/ngày bạn nhập": "Your estimate of daily sales",
   "Chưa có phương pháp": "No method yet",
 };
@@ -42,6 +43,10 @@ const PHRASES: Record<string, string> = {
   "Bán gián đoạn": "Intermittent sales",
   "Số bán biến động mạnh": "Sales vary a lot",
   "Số bán ổn định": "Sales are steady",
+  "lúc kiểm kê đã hết hàng nên không biết nhu cầu thật": "the shelf was empty when counted, so real demand is unknown",
+  "ngày giờ của phiếu nhập, trả hoặc hao hụt không khớp với thứ tự ghi sổ": "the time of a receipt, return or loss does not match the order of recording",
+  "hai lần kiểm kê cách nhau quá xa": "the two counts are too far apart",
+  "số suy ra cao bất thường, có thể kiểm kê hoặc phiếu nhập bị sai": "the inferred figure is unusually high, the count or a receipt may be wrong",
 };
 
 const RULES: Rule[] = [
@@ -50,6 +55,15 @@ const RULES: Rule[] = [
   rule("dòng {n}", "line {0}"),
   rule("nhập tay", "entered by hand"),
   rule("Dự báo trung bình {n} {u:unit}/ngày trong 30 ngày tới.", "Average forecast: {0} {1}/day for the next 30 days."),
+  // sales inferred from stock counts
+  rule("Dùng trung bình {n} ngày gần đây, trong đó {i} ngày là lượng bán suy ra từ kiểm kê, không phải số bán đã ghi. Độ tin cậy thấp.", "Uses the average of {0} recent days; {1} of them are sales inferred from stock counts, not recorded sales. Low confidence."),
+  rule("Bạn đã nhập ước lượng {n} {u:unit}/ngày; dự báo dùng lượng bán suy ra từ kiểm kê, không dùng ước lượng này.", "You entered an estimate of {0} {1}/day; the forecast uses sales inferred from stock counts, not this estimate."),
+  rule("Số bán đã ghi nhận: {n} ngày gần đây", "Recorded sales: {0} recent days"),
+  rule("Lượng bán suy ra từ kiểm kê: {d} ngày, tổng {n} {u:unit}, chỉ để đối chiếu", "Sales inferred from stock counts: {0} days, {1} {2} in total, for comparison only"),
+  rule("Lượng bán suy ra từ kiểm kê: {d} ngày, tổng {n} {u:unit}", "Sales inferred from stock counts: {0} days, {1} {2} in total"),
+  rule("Kỳ kiểm kê {a} đến {b}: hàng còn nhiều hơn mức có thể {n} đơn vị. Kiểm tra số kiểm kê, phiếu nhập và số bán đã ghi.", "Count period {0} to {1}: {2} units more in stock than possible. Check the count, the goods received and the recorded sales."),
+  rule("Kỳ kiểm kê {a} đến {b}: thiếu {n} đơn vị so với số bán đã ghi. Có thể là hao hụt hoặc bán chưa ghi, nên không tính là số bán.", "Count period {0} to {1}: {2} units are missing compared with recorded sales. It may be loss or unrecorded sales, so it is not counted as sales."),
+  rule("Kỳ kiểm kê {a} đến {b} không dùng để suy ra lượng bán: {w:phrase}.", "Count period {0} to {1} is not used to infer sales: {2}."),
   rule("Bạn đã nhập ước lượng {n} {u:unit}/ngày; dự báo dùng số bán đã ghi nhận, không dùng ước lượng này.", "You entered an estimate of {0} {1}/day; the forecast uses recorded sales, not this estimate."),
   rule("Số bán đã ghi nhận: {n} ngày ({s})", "Recorded sales: {0} days ({1})"),
   rule("Chưa có ngày bán nào được ghi nhận. Dùng ước lượng {n} {u:unit}/ngày bạn nhập, độ tin cậy thấp.", "No sales days are recorded yet. Uses your estimate of {0} {1}/day, with low confidence."),
@@ -66,6 +80,13 @@ const RULES: Rule[] = [
   rule("Tồn kho: {n} {u:unit} (chưa kiểm kê)", "Stock: {0} {1} (never counted)"),
   rule("Lead time {l} ngày, chu kỳ nhập {r} ngày, tồn an toàn {n} {u:unit}, MOQ {m}", "Delivery time {0} days, order cycle {1} days, safety stock {2} {3}, minimum order {4}"),
   rule("Lead time {l} ngày, chu kỳ nhập {r} ngày, tồn an toàn {n} {u:unit}", "Delivery time {0} days, order cycle {1} days, safety stock {2} {3}"),
+  rule("Điểm đặt hàng {n} {u:unit} theo mức tồn tối thiểu bạn đặt.", "Reorder point {0} {1}, from the minimum stock you set."),
+  rule("Đã áp dụng mức tồn tối thiểu bạn đặt.", "Uses the minimum stock you set."),
+  rule("Đã giới hạn theo mức tồn tối đa bạn đặt.", "Limited to the maximum stock you set."),
+  rule("Số lượng tối thiểu hoặc quy cách đóng gói làm đơn vượt mức tồn tối đa. Hãy tự quyết định số lượng.", "The supplier's minimum or the pack size takes this order above your maximum stock. Decide the quantity yourself."),
+  rule("Mức tồn tối thiểu không đặt, tối đa {m}", "Minimum stock not set, maximum {0}"),
+  rule("Mức tồn tối thiểu {n}, tối đa không đặt", "Minimum stock {0}, maximum not set"),
+  rule("Mức tồn tối thiểu {n}, tối đa {m}", "Minimum stock {0}, maximum {1}"),
   rule("Điểm đặt hàng {n} {u:unit} = nhu cầu trong {l} ngày giao hàng + tồn an toàn {s}.", "Reorder point {0} {1} = demand during {2} delivery days + safety stock {3}."),
   rule("Đề xuất nhập {n} {u:unit} để đạt mức {s} ({x:join}).", "Suggested order: {0} {1}, to reach a level of {2} ({3})."),
   rule("Đề xuất nhập {n} {u:unit} để đạt mức {s}.", "Suggested order: {0} {1}, to reach a level of {2}."),
@@ -104,6 +125,7 @@ export function englishStoredText(text: string): string {
       const v = m[i + 1]!;
       if (kind === "unit") return unitLabel(v, "en");
       if (kind === "method") return METHODS[v] ?? v;
+      if (kind === "phrase") return englishStoredText(v);
       if (kind === "join") return v.split(", ").map(englishStoredText).join(", ");
       return v;
     });

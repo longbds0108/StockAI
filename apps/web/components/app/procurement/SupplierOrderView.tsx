@@ -1,23 +1,19 @@
 "use client";
 
 import { I18nProvider, useI18n } from "@/lib/i18n/client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { useHashToken } from "@/lib/client/hash-token";
 import type { viewSupplierLink } from "@/lib/server/services/supplier-links";
 import { SupplierAnswerForm } from "./SupplierAnswerForm";
+import { SupplierEscrow } from "./SupplierEscrow";
 
-type View = Awaited<ReturnType<typeof viewSupplierLink>>;
+export type View = Awaited<ReturnType<typeof viewSupplierLink>>;
 type State = { token: string; view?: View; code?: string };
-
-const subscribe = (cb: () => void) => {
-  window.addEventListener("hashchange", cb);
-  return () => window.removeEventListener("hashchange", cb);
-};
 
 /** The order a supplier link points at. The token comes from the URL fragment and is only ever sent in a header. */
 export function SupplierOrderView() {
   const { t, fmt } = useI18n();
-  // null while the server-rendered shell is shown
-  const token = useSyncExternalStore(subscribe, () => window.location.hash.slice(1), () => null);
+  const token = useHashToken();
   const [state, setState] = useState<State | null>(null);
 
   useEffect(() => {
@@ -115,16 +111,19 @@ function Order({ view, token }: { view: View; token: string }) {
         </dl>
       </section>
 
-      {view.state === "ANSWERED" && view.answer ? (
+      {view.state === "ANSWERED" && view.answer?.decision === "CHANGE_REQUESTED" ? (
+        <p role="status" className="rounded-xl bg-primary-light p-4 text-[14px]">{t("sup.changeSent")}</p>
+      ) : view.state === "ANSWERED" && view.answer ? (
         <p role="status" className="rounded-xl bg-primary-light p-4 text-[14px]">
           {t("orders.youThisOrderAtThankYou", { value: view.answer.decision === "CONFIRMED" ? t("orders.confirmed") : t("orders.declined2"), value2: fmt.dateTime(view.answer.at) })}
         </p>
-      ) : (
+      ) : view.state === "OPEN" ? (
         <section className="app-card p-4">
-          <SupplierAnswerForm token={token} />
+          <SupplierAnswerForm token={token} order={o} />
         </section>
-      )}
-      <p className="text-[12px] text-subtle">{t("orders.thisLinkExpiresOrAfterYou", { value: fmt.dateTime(o.expiresAt) })}</p>
+      ) : null}
+      {view.escrow ? <SupplierEscrow first={view.escrow} token={token} /> : null}
+      <p className="text-[12px] text-subtle">{view.state === "OPEN" ? t("orders.thisLinkExpiresOrAfterYou", { value: fmt.dateTime(o.expiresAt) }) : t("se.linkNote", { at: fmt.dateTime(o.expiresAt) })}</p>
     </main>
   );
 }

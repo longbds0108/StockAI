@@ -4,6 +4,8 @@ import { requireStoreAccess, type StoreAccess } from "@/lib/server/permissions/a
 import { createOrder, submitOrder, approveOrder, cancelOrder, closeOrder, flagOrderForReview, getOrder, listOrders } from "@/lib/server/services/orders";
 import { createQuote, confirmQuote, getQuote, compareQuotes } from "@/lib/server/services/quotes";
 import { createSupplier, upsertCatalogPrice, getSupplier } from "@/lib/server/services/suppliers";
+import { recordPayment } from "@/lib/server/services/payments";
+import { storeToday } from "@/lib/server/services/sales";
 import { receiveGoods } from "@/lib/server/services/receipts";
 import { createSupplierLink, revokeSupplierLinks, viewSupplierLink, respondSupplierLink, recordOwnerAnswer } from "@/lib/server/services/supplier-links";
 import { openDispute, resolveDispute } from "@/lib/server/services/disputes";
@@ -24,8 +26,8 @@ async function setup(name = "Đại lý Test") {
   return { store, owner, ownerAccess, p1, p2, supplierId: supplier.id as string };
 }
 
-async function confirmedQuote(access: StoreAccess, supplierId: string, lines: { productId: string; unitPriceVnd: number; moqUnits?: number }[], shipping = 0) {
-  const q = await createQuote(access, { supplierId, expiresAt: future(30), shippingFeeVnd: shipping, lines: lines.map((l) => ({ moqUnits: 1, leadDays: 2, ...l })) });
+async function confirmedQuote(access: StoreAccess, supplierId: string, lines: { productId: string; unitPriceMinor: number; moqUnits?: number }[], shipping = 0) {
+  const q = await createQuote(access, { supplierId, expiresAt: future(30), shippingFeeMinor: shipping, lines: lines.map((l) => ({ moqUnits: 1, leadDays: 2, ...l })) });
   const dto = await getQuote(access, q.id);
   await confirmQuote(access, q.id, dto.version);
   return q.id;
@@ -34,7 +36,7 @@ async function confirmedQuote(access: StoreAccess, supplierId: string, lines: { 
 /** Each call uses its own product, so several orders in one test never collide on the one-open-order rule. */
 async function approvedOrder(ctx: Awaited<ReturnType<typeof setup>>, qty = 10, price = 10000) {
   const product = await makeProduct(ctx.owner, ctx.store.id, { baseUnit: "lon", packSize: 1 });
-  const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: product.id, unitPriceVnd: price }]);
+  const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: product.id, unitPriceMinor: price }]);
   let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: product.id, qtyOrdered: qty }] });
   o = await submitOrder(ctx.ownerAccess, o.id, o.version);
   return approveOrder(ctx.ownerAccess, o.id, { revision: o.revision, approvedHash: o.contentHash });
@@ -70,8 +72,8 @@ describe("suppliers and catalog", () => {
 
   it("catalog price changes are recorded in price history", async () => {
     const { ownerAccess, supplierId, p1 } = await setup();
-    await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceVnd: 10000, leadDays: 2 });
-    await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceVnd: 12000, leadDays: 2 });
+    await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceMinor: 10000, leadDays: 2 });
+    await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceMinor: 12000, leadDays: 2 });
     const hist = await getDb().supplierPriceHistory.findMany({ where: { supplierId, productId: p1.id }, orderBy: { changedAt: "asc" } });
     expect(hist.map((h) => h.unitPriceMinor)).toEqual([10000n, 12000n]);
   });
@@ -80,32 +82,32 @@ describe("suppliers and catalog", () => {
 describe("quotes and orders", () => {
   it("an order is priced only from a confirmed quote, and MOQ below the minimum is refused", async () => {
     const ctx = await setup();
-    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000, moqUnits: 12 }]);
+    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000, moqUnits: 12 }]);
     await expect(createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 6 }] })).rejects.toMatchObject({ code: "BELOW_MOQ" });
     const o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 12 }] });
-    expect(o.totalVnd).toBe("120000");
+    expect(o.totalMinor).toBe("120000");
   });
 
   it("an expired quote cannot be ordered from", async () => {
     const ctx = await setup();
-    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     await getDb().quote.update({ where: { id: quoteId }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 5 }] })).rejects.toMatchObject({ code: "QUOTE_EXPIRED" });
   });
 
   it("a second open order for the same product is refused (duplicate order)", async () => {
     const ctx = await setup();
-    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 5 }] });
     await expect(createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 5 }] })).rejects.toMatchObject({ code: "DUPLICATE_OPEN_ORDER" });
   });
 
   it("price change after the order was created: a newer confirmed quote blocks approval of the old order", async () => {
     const ctx = await setup();
-    const q1 = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const q1 = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId: q1, lines: [{ productId: ctx.p1.id, qtyOrdered: 4 }] });
     o = await submitOrder(ctx.ownerAccess, o.id, o.version);
-    await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 12000 }]);
+    await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 12000 }]);
     await expect(approveOrder(ctx.ownerAccess, o.id, { revision: o.revision, approvedHash: o.contentHash })).rejects.toMatchObject({ code: "QUOTE_SUPERSEDED" });
     const still = await getOrder(ctx.ownerAccess, o.id);
     expect(still.status).toBe("PENDING_APPROVAL");
@@ -115,7 +117,7 @@ describe("quotes and orders", () => {
 
   it("approval needs the current revision and content hash; a stale hash is refused", async () => {
     const ctx = await setup();
-    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 4 }] });
     o = await submitOrder(ctx.ownerAccess, o.id, o.version);
     await expect(approveOrder(ctx.ownerAccess, o.id, { revision: o.revision, approvedHash: "0".repeat(64) })).rejects.toMatchObject({ code: "APPROVAL_STALE" });
@@ -126,7 +128,7 @@ describe("quotes and orders", () => {
 
   it("concurrent approvals: exactly one succeeds and one approval row is written", async () => {
     const ctx = await setup();
-    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const quoteId = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     let o = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId, lines: [{ productId: ctx.p1.id, qtyOrdered: 4 }] });
     o = await submitOrder(ctx.ownerAccess, o.id, o.version);
     const body = { revision: o.revision, approvedHash: o.contentHash };
@@ -303,6 +305,9 @@ describe("goods receipt and stock", () => {
     const reviewed = await flagOrderForReview(ctx.ownerAccess, o.id, "NCC giao thiếu, chờ xác nhận", (await getOrder(ctx.ownerAccess, o.id)).version);
     expect(reviewed.status).toBe("NEEDS_REVIEW");
     await expect(receiveGoods(ctx.ownerAccess, o.id, { deliveryRef: "DN-LATE", lines: [{ orderLineId: lineId, qtyGood: 1 }] })).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
+    // spec 6.2: goods alone do not close an order; the 4 units that arrived must be paid or on credit terms
+    await expect(closeOrder(ctx.ownerAccess, o.id, "NCC giao thiếu, đã thống nhất")).rejects.toMatchObject({ code: "ORDER_NOT_SETTLED" });
+    await recordPayment(ctx.ownerAccess, o.id, (await getOrder(ctx.ownerAccess, o.id)).version, { amountMinor: "40000", paidOn: storeToday("Asia/Ho_Chi_Minh"), method: "CASH" });
     const closed = await closeOrder(ctx.ownerAccess, o.id, "NCC giao thiếu, đã thống nhất");
     expect(closed.status).toBe("CLOSED");
     const line = closed.lines[0]!;
@@ -340,7 +345,7 @@ describe("goods receipt and stock", () => {
 describe("buyer protection (off-chain, ADR-001)", () => {
   it("a dispute needs a delivered order; a second open dispute is refused; only the owner resolves", async () => {
     const ctx = await setup();
-    const draftQuote = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceVnd: 10000 }]);
+    const draftQuote = await confirmedQuote(ctx.ownerAccess, ctx.supplierId, [{ productId: ctx.p1.id, unitPriceMinor: 10000 }]);
     const draft = await createOrder(ctx.ownerAccess, { supplierId: ctx.supplierId, quoteId: draftQuote, lines: [{ productId: ctx.p1.id, qtyOrdered: 2 }] });
     await expect(openDispute(ctx.ownerAccess, draft.id, { reason: "NOT_DELIVERED", description: "chưa nhận" })).rejects.toMatchObject({ code: "DISPUTE_NOT_ALLOWED" });
 
@@ -413,13 +418,13 @@ describe("tenancy, RBAC and audit", () => {
     const ctx = await setup();
     const cheap = await createSupplier(ctx.ownerAccess, { name: "Rẻ nhưng MOQ cao" });
     const fair = await createSupplier(ctx.ownerAccess, { name: "Vừa phải" });
-    await confirmedQuote(ctx.ownerAccess, cheap.id, [{ productId: ctx.p1.id, unitPriceVnd: 9000, moqUnits: 50 }], 0);
-    await confirmedQuote(ctx.ownerAccess, fair.id, [{ productId: ctx.p1.id, unitPriceVnd: 10000, moqUnits: 1 }], 20000);
+    await confirmedQuote(ctx.ownerAccess, cheap.id, [{ productId: ctx.p1.id, unitPriceMinor: 9000, moqUnits: 50 }], 0);
+    await confirmedQuote(ctx.ownerAccess, fair.id, [{ productId: ctx.p1.id, unitPriceMinor: 10000, moqUnits: 1 }], 20000);
     const [line] = await compareQuotes(ctx.ownerAccess, [ctx.p1.id], 10);
     const byName = Object.fromEntries(line!.candidates.map((r) => [r.supplierName, r]));
     expect(byName["Rẻ nhưng MOQ cao"]!.eligible).toBe(false);
     expect(byName["Vừa phải"]!.eligible).toBe(true);
-    expect(byName["Vừa phải"]!.landedTotalVnd).toBe("120000");
+    expect(byName["Vừa phải"]!.landedTotalMinor).toBe("120000");
   });
 });
 
