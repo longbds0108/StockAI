@@ -111,7 +111,7 @@ export function parseAmountToken(token: string, currency: CurrencyCode): number 
 }
 
 const MARKS: [CurrencyCode, RegExp][] = [
-  ["VND", /vnđ|\bvnd\b|₫|\dđ(?![a-zà-ỹ])|đồng/giu],
+  ["VND", /vnđ|\bvnd\b|₫|\d\s?đ(?![a-zà-ỹ])|đồng/giu],
   ["USDC", /\busdc\b/gi],
   ["USD", /\busd\b|us\$/gi],
   ["EUR", /\beur\b|€/gi],
@@ -331,7 +331,7 @@ export function parseInvoiceText(lines: TextLine[], opts: InvoiceParseOptions = 
   if (total === null) warnings.push("NO_TOTAL");
   if (!supplierName) warnings.push("NO_SUPPLIER");
   if (!documentDate) warnings.push("NO_DATE");
-  if (!detected && fallback !== LEGACY_CURRENCY) warnings.push("CURRENCY_ASSUMED");
+  if (!detected && opts.defaultCurrency) warnings.push("CURRENCY_ASSUMED");
   const totalMinor = total === null ? null : minor(total);
   const shippingMinor = shipping === null ? null : minor(shipping);
   let docFactor = 1;

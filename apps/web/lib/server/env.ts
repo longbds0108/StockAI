@@ -26,7 +26,7 @@ const schema = z
     ENABLE_ARC_TESTNET: bool,
     CHAIN_MODE: z.enum(["disabled", "mock", "testnet"]).default("disabled"),
     ARC_CHAIN_ID: z.coerce.number().int().optional(),
-    // Read-only Arc Testnet RPC for balances; empty = the public endpoint from viem's arcTestnet chain.
+    // Read-only Arc Testnet RPC for balances; empty = https://rpc.testnet.arc.io.
     ARC_RPC_URL: z.string().optional().default(""),
     // Circle server API key (developer-controlled executor, M5). Never sent to the browser.
     CIRCLE_API_KEY: z.string().optional().default(""),

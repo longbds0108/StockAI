@@ -16,6 +16,8 @@ import { ARC_TESTNET_CHAIN_ID, getEnv } from "../env";
  */
 
 export const ARC_TESTNET_USDC = "0x3600000000000000000000000000000000000000" as const;
+/** docs.arc.io/arc/references/rpc-endpoints. The default inside viem (rpc.testnet.arc.network) no longer answers. */
+export const ARC_TESTNET_RPC = "https://rpc.testnet.arc.io";
 const USDC_DECIMALS = 6; // ERC-20 interface; the native gas balance uses 18 and is never mixed in
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
@@ -109,7 +111,7 @@ let rpcChecked: string | null = null;
 
 /** Test USDC (ERC-20, 6 decimals) held by `address` on Arc Testnet, as a decimal string. */
 export async function readUsdcBalance(address: `0x${string}`): Promise<string> {
-  const url = getEnv().ARC_RPC_URL || arcTestnet.rpcUrls.default.http[0];
+  const url = getEnv().ARC_RPC_URL || ARC_TESTNET_RPC;
   const client = createPublicClient({ chain: arcTestnet, transport: http(url, { timeout: 10_000, retryCount: 1 }) });
   try {
     if (rpcChecked !== url) {

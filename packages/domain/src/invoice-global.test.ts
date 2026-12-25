@@ -25,6 +25,16 @@ describe("invoices in other currencies (ADR-005)", () => {
     expect(d.currency).toBe("EUR");
     expect(d.warnings).toContain("CURRENCY_ASSUMED");
   });
+  it("a dong mark after a space is dong, also in a USDC store", () => {
+    const d = parseInvoiceText(lines("ACME Ltd\nGreen tea bottle 10 9.000 90.000\nTotal 90.000 đ"), { defaultCurrency: "USDC" });
+    expect(d.currency).toBe("VND");
+    expect(d.warnings).not.toContain("CURRENCY_ASSUMED");
+  });
+  it("a VND store is warned too when a foreign invoice shows no currency (OCR drops ¥ and ฿)", () => {
+    const d = parseInvoiceText(lines("Osaka Trading\nGreen tea bottle 10 150 1,500\nTotal 1,500"), { defaultCurrency: "VND" });
+    expect(d.warnings).toContain("CURRENCY_ASSUMED");
+    expect(parseInvoiceText(lines("Công ty A\nTổng cộng: 503.000"), { defaultCurrency: "VND" }).warnings).not.toContain("CURRENCY_ASSUMED");
+  });
   it("without options an invoice is read as before: whole dong", () => {
     const d = parseInvoiceText(lines("Công ty A\nNgày 20/12/2026\nTổng tiền thanh toán: 503.000"));
     expect(d).toMatchObject({ currency: "VND", totalMinor: "503000", documentDate: "2026-12-20" });
