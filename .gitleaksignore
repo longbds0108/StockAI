@@ -1,2 +1,0 @@
-# One false alarm: a made-up idempotency key (UUID) in a test. It never opened anything. The test now makes a random one.
-2bd0fe3dfb5a97f0d3b5ec41100da11df4f0116d:apps/payment-worker/src/payment-worker.test.ts:generic-api-key:86

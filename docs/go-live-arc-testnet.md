@@ -4,77 +4,115 @@ Dành cho chủ dự án. Chỉ dùng **USDC thử nghiệm**, chuỗi 5042002. 
 
 **Không gửi mật khẩu, API key, 12 từ khôi phục hay chuỗi kết nối qua chat.** Các script hỏi trực tiếp trên máy và không hiện lại.
 
-## 1. Cần có trước
+## 1. Thông số đã xác nhận
 
-| Thứ cần có | Lấy ở đâu | Dán vào đâu | Bí mật? |
-|---|---|---|---|
-| Chuỗi kết nối tài khoản chủ, của **branch thử** và của production | Neon Console, nút Connect (tắt "Connection pooling") | Script hỏi trên máy | **Có** |
-| Circle **API key** loại Testnet (`TEST_API_KEY:…`) | Circle Console, Keys | `.env` trên máy, sau đó Railway `payment-worker` | **Có** |
-| Circle **Client Key**, giới hạn đúng tên miền | Circle Console, Keys | Vercel, Production | Không |
-| Tên miền passkey | Circle Console, Modular Wallets, Configurator | Tại Circle | Không |
-| Ví deploy `stockai-deployer` | Tạo bằng lệnh ở bước 4 | Ở lại trên máy, có mật khẩu | **Có** |
-| Ví người phân xử | Một ví trình duyệt riêng, không phải ví của chủ, nhà cung cấp hay ví thực thi | Chỉ địa chỉ `0x…`, trên Vercel | Địa chỉ: không |
-| Ví nhà cung cấp thử nghiệm | Một ví trình duyệt riêng nữa | Tự kết nối qua liên kết trong app | Địa chỉ: không |
+Đọc từ mạng thật ngày 2026-12-25, chỉ đọc, không gửi giao dịch.
 
-USDC thử nghiệm lấy ở https://faucet.circle.com, chọn **Arc Testnet**:
-
-| Ví | Cần | Để làm gì |
-|---|---|---|
-| Deploy | 1 | Phí của một giao dịch. Ước tính 2026-12-25: tối đa 0,58 |
-| Thực thi (Circle) | 1 | Phí mỗi lần khóa tiền cho đơn |
-| Chủ cửa hàng | 10 | Tiền nạp vào két. Phí của ví này do Circle tài trợ trên testnet |
-| Nhà cung cấp, người phân xử | 1 mỗi ví | Phí khi họ xác nhận, giao hàng, quyết định |
+| Thông số | Giá trị |
+|---|---|
+| Mạng | Arc **Testnet**, chain ID `5042002` |
+| RPC | `https://rpc.testnet.arc.io` |
+| USDC | `0x3600000000000000000000000000000000000000`, 6 chữ số thập phân |
+| Tài khoản deploy | `stockai-deployer`, **chưa tạo** (bước A2). Địa chỉ phải được chủ dự án xác nhận trước bước C |
+| Phí deploy | Ước tính tối đa **0,58 USDC** thử nghiệm. Ví chỉ được nạp 1 USDC, nên không thể mất quá 1 |
+| Hạn mức cố định của mọi két | 2 mỗi đơn, 4 mỗi ngày, 8 trong 30 ngày, khóa tối đa 4 USDC. Không sửa được sau khi deploy |
 
 ## 2. Thứ tự làm
 
-Dấu ⛔ là chỗ dừng: chỉ làm sau khi chủ dự án duyệt riêng bước đó.
+Bốn đợt. Dấu ⛔ là chỗ dừng: chỉ làm sau khi chủ dự án duyệt riêng.
 
-1. **CI xanh** trên nhánh `feat/p0-completion`.
-2. **Thử migration trên branch Neon.** Neon Console, Branches, New branch từ `production`, đặt tên `mvp-check`. Copy chuỗi kết nối của branch, rồi:
-   ```bash
-   bash ~/Downloads/StorkAi/packages/db/scripts/neon-branch-check.sh
-   ```
-   Script từ chối nếu nhầm sang production. Phải thấy mọi dòng `ĐẠT`. Xong thì xóa branch.
-3. ⛔ **Migration production**, rồi tạo vai trò cho payment worker:
-   ```bash
-   bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh --production
-   bash ~/Downloads/StorkAi/packages/db/scripts/setup-payments.sh
-   ```
-   Migration chỉ thêm bảng và cột, bản đang chạy vẫn dùng được. Lệnh thứ hai để chuỗi kết nối vào clipboard cho bước 7.
-   ⛔ Sau đó mới **merge vào `main`**: Vercel tự deploy bản mới. Thanh toán vẫn tắt vì `ENABLE_ARC_TESTNET` chưa bật.
-4. **Mô phỏng deploy**, không gửi gì:
-   ```bash
-   ~/.foundry/bin/cast wallet new ~/.foundry/keystores stockai-deployer
-   bash ~/Downloads/StorkAi/contracts/scripts/deploy-testnet.sh
-   ```
-5. ⛔ **Deploy `MerchantVaultFactory`**: một giao dịch thật.
-   ```bash
-   bash ~/Downloads/StorkAi/contracts/scripts/deploy-testnet.sh --broadcast
-   ```
-   Hạn mức cố định 2 / 4 / 8 / 4 USDC, không sửa được sau đó. `MerchantVault` không deploy riêng: mỗi cửa hàng tự tạo két từ factory. Địa chỉ được ghi vào `contracts/deployments/arc-testnet.json`.
-6. **Tạo ví thực thi ở Circle**, không có giao dịch:
-   ```bash
-   cd ~/Downloads/StorkAi && pnpm --filter @stockai/payment-worker setup:executor
-   ```
-   Chép file khôi phục trong `.data/circle` ra nơi an toàn ngoài máy, rồi gửi 1 USDC thử nghiệm tới địa chỉ vừa in ra.
-7. **Railway, dịch vụ `payment-worker`.** Tạo dịch vụ trống trước, để nó không khởi động khi còn thiếu cấu hình:
-   ```bash
-   railway add --service payment-worker
-   ```
-   Trong dashboard, điền `DATABASE_URL` (bước 3), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID` (đều nằm trong `.env` sau bước 6, trừ địa chỉ factory). Xem trước rồi ⛔ áp dụng:
-   ```bash
-   npm install --no-save railway@3.26.0
-   railway config plan      # không được có dòng xóa nào
-   railway config apply
-   ```
-   Log phải có `payments.start`.
-8. **Vercel, Production:** `CIRCLE_CLIENT_KEY`, `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `ARC_RESOLVER_ADDRESS`, `ENABLE_ARC_TESTNET=true`, rồi Redeploy. **Tên miền chính thức phải được chốt trước bước này**: ví passkey gắn với `APP_URL`.
-9. **R2:** không cần đổi gì. Chỉ khi đổi tên miền thì sửa `AllowedOrigins` trong CORS của bucket.
-10. **Kiểm tra:** `bash packages/db/scripts/check-production.sh`, và `/api/health/ready` trả về `ready`.
+### Đợt A. Chuẩn bị, làm một lần, không cần duyệt
+
+Không có giao dịch từ StockAI, không chạm production.
+
+**A1. Chốt hai điều**
+- **Tên miền chính thức.** Ví passkey gắn với tên miền này. Đổi về sau thì chỉ mở ví được bằng 12 từ khôi phục.
+- **Tranh chấp không có quyết định** (ADR-006, N1). Nếu người phân xử không quyết và hai bên không thỏa thuận, tiền của đơn đó bị khóa mãi, tối đa 4 USDC thử nghiệm. Không sửa được sau khi deploy.
+
+**A2. Tạo các ví.** Mỗi vai trò một ví, không dùng chung.
+
+| Ví | Cách tạo | USDC thử nghiệm cần nạp |
+|---|---|---|
+| Deploy | `~/.foundry/bin/cast wallet new ~/.foundry/keystores stockai-deployer` rồi tự đặt mật khẩu | 1 |
+| Thực thi | `cd ~/Downloads/StorkAi && pnpm --filter @stockai/payment-worker setup:executor` (cần `CIRCLE_API_KEY` trong `.env`) | 1 |
+| Người phân xử | Một ví trình duyệt mới | 1 |
+| Nhà cung cấp thử nghiệm | Một ví trình duyệt mới nữa | 1 |
+
+Sau lệnh thứ hai, chép file khôi phục trong `.data/circle` ra nơi an toàn ngoài máy.
+
+**A3. Nạp USDC thử nghiệm** cho cả bốn ví một lượt tại https://faucet.circle.com, chọn **Arc Testnet**.
+
+**A4. Circle Console**, theo tên miền ở A1:
+- Keys: Client Key giới hạn đúng tên miền đó.
+- Modular Wallets, Configurator: đặt tên miền passkey.
+
+**A5. Thử migration trên branch Neon.** Neon Console, Branches, New branch từ `production`, tên `mvp-check`. Nút Connect, tài khoản chủ, tắt "Connection pooling", copy chuỗi, rồi:
+```bash
+bash ~/Downloads/StorkAi/packages/db/scripts/neon-branch-check.sh
+```
+Script từ chối nếu nhầm sang production. Mọi dòng phải là `ĐẠT`. Xong thì xóa branch.
+
+**A6. Mô phỏng deploy**, không gửi gì:
+```bash
+bash ~/Downloads/StorkAi/contracts/scripts/deploy-testnet.sh
+```
+
+Gửi lại cho người phát triển: tên miền, câu trả lời về tranh chấp, **ba địa chỉ `0x…`** (deploy, thực thi, người phân xử), và phần chữ in ra ở A5, A6. Không gửi mật khẩu, khóa hay chuỗi kết nối.
+
+### Đợt B. ⛔ Production: database rồi code
+
+```bash
+bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh --production
+bash ~/Downloads/StorkAi/packages/db/scripts/setup-payments.sh
+```
+Migration chỉ thêm bảng và cột, bản đang chạy vẫn dùng được. Lệnh thứ hai tạo vai trò cho payment worker và để chuỗi kết nối vào clipboard: dán ngay vào Railway ở đợt D, hoặc chạy lại lệnh khi cần (chuỗi cũ sẽ hết hiệu lực).
+
+Sau đó merge vào `main` bằng **một commit gộp (squash)**. Vercel tự deploy. Thanh toán vẫn tắt vì `ENABLE_ARC_TESTNET` chưa bật.
+
+### Đợt C. ⛔ Deploy `MerchantVaultFactory`: một giao dịch thật
+
+```bash
+bash ~/Downloads/StorkAi/contracts/scripts/deploy-testnet.sh --broadcast
+```
+Script kiểm tra chain ID, in địa chỉ và số dư ví, rồi đợi gõ chữ `deploy`. Địa chỉ hợp đồng được ghi vào `contracts/deployments/arc-testnet.json`. `MerchantVault` không deploy riêng: mỗi cửa hàng tự tạo két từ factory.
+
+### Đợt D. ⛔ Cấu hình, làm chung một lượt
+
+**D1. Railway.** Tạo dịch vụ trống trước, để nó không khởi động khi còn thiếu cấu hình:
+```bash
+cd ~/Downloads/StorkAi && railway link --project stockai --environment production
+railway add --service payment-worker
+```
+
+**D2. Điền biến** trong hai dashboard:
+
+| Biến | Railway `payment-worker` | Vercel, Production | Lấy ở đâu | Bí mật? |
+|---|---|---|---|---|
+| `DATABASE_URL` | có | không đổi | `setup-payments.sh` (đợt B) | **Có** |
+| `CIRCLE_API_KEY` | có | **không bao giờ** | `.env` | **Có** |
+| `CIRCLE_ENTITY_SECRET` | có | **không bao giờ** | `.env` | **Có** |
+| `CIRCLE_EXECUTOR_WALLET_ID` | có | không | `.env` | Không |
+| `ARC_EXECUTOR_ADDRESS` | có | có | `.env` | Không |
+| `ARC_FACTORY_ADDRESS` | có | có | `contracts/deployments/arc-testnet.json` | Không |
+| `ARC_RESOLVER_ADDRESS` | không | có | Ví ở A2 | Không |
+| `CIRCLE_CLIENT_KEY` | không | có | Circle Console | Không |
+| `ENABLE_ARC_TESTNET` = `true` | đã có trong cấu hình | có | | Không |
+
+**D3. Áp dụng.**
+```bash
+npm install --no-save railway@3.26.0
+railway config plan      # không được có dòng xóa nào
+railway config apply
+```
+Trên Vercel bấm Redeploy.
+
+**D4. R2** không cần đổi. Chỉ khi đổi tên miền thì sửa `AllowedOrigins` trong CORS của bucket, và `APP_URL` trên Vercel.
+
+**D5. Kiểm tra:** log Railway có `payments.start`; `/api/health/ready` trả về `ready`; `bash packages/db/scripts/check-production.sh` đạt.
 
 ## 3. Golden Arc Testnet Demo
 
-Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC)`. ⛔ Mỗi giao dịch được chủ dự án duyệt riêng, sau khi app hiện số tiền và người nhận. "Két" là số dư khả dụng, "Khóa" là tiền đang giữ cho đơn.
+Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC)`. Sau bước 1, nạp **10 USDC** thử nghiệm từ faucet vào địa chỉ ví chủ hiện trên trang (nếu faucet cho ít hơn thì xin thêm). Phí của ví này do Circle tài trợ trên testnet. ⛔ Mỗi giao dịch được chủ dự án duyệt riêng, sau khi app hiện số tiền và người nhận. "Két" là số dư khả dụng, "Khóa" là tiền đang giữ cho đơn.
 
 | # | Ai | Làm gì | Phải thấy | Két | Khóa |
 |---|---|---|---|---|---|

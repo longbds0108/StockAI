@@ -66,7 +66,7 @@ All on one Mac (Apple, 8 GB), PostgreSQL 16, Node 24 (production uses 22), Found
 - An earlier full browser run on the same day had one failure, a connection reset between the test and the development server. The test passed when repeated, and the full run in the table, made after the last change to the pages, had none.
 - The contract tests, the migration drill, the guard scripts and the simulation were run before the last small changes to pages and demo data, which do not touch them.
 
-**On GitHub Actions**, commit `2bd0fe3`, [run 51804000038](https://github.com/longbds0108/StockAI/actions/runs/51804000038): the main job (lint, types, tests, drills, build, both browser runs), the contracts with Slither, and the images of both workers passed. The secret scan failed on a false alarm: a made-up UUID in a test of the payment worker. The test now makes a random one, and `.gitleaksignore` names that single line of that commit.
+**On GitHub Actions**, commit `2bd0fe3`, [run 51804000038](https://github.com/longbds0108/StockAI/actions/runs/51804000038): the main job (lint, types, tests, drills, build, both browser runs), the contracts with Slither, and the images of both workers passed. The secret scan failed on a false alarm: a made-up UUID in a test of the payment worker. The test now makes a random one. The scanner's rules were not changed and nothing is ignored, so a scan of the whole history still names that line of `2bd0fe3`; a squash merge keeps it out of `main`.
 
 Not run on this computer: the Docker images of the two workers (no Docker on this computer: the same build steps were run in a folder holding exactly the files of the image context; CI builds both images), gitleaks (runs in CI; a search for every value of the local `.env` and for known key formats in all files that could be committed found nothing secret), and Slither again (contracts unchanged since its last run: 0 High, 4 Medium judged intended or false, 13 Low, see the [threat model](../security/M4-threat-model.md)).
 
@@ -120,10 +120,10 @@ In this order. Every step, with the demo script: [go-live guide in Vietnamese](.
 
 1. Done on 2026-12-25: the **commit** and the **push of the branch** were approved.
 2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Open: that a dispute without a decision stays locked (ADR-006, N1), before the deployment; the final **domain** for passkeys (Q7), before the first wallet.
-3. Rehearse and apply the **Neon migration**, then approve the merge to `main`, which deploys production.
-4. Approve the **contract deployment**: one transaction, at most about 0.6 test USDC for the fee.
-5. Create the **executor** at Circle, and name the **resolver's** address.
-6. Get **test USDC** for the deployer, the executor and the owner's wallet.
+3. Prepare: wallets, test USDC, Circle Console, the migration on a Neon branch, the simulated deployment.
+4. Approve the **Neon migration** and the merge to `main`, which deploys production.
+5. Approve the **contract deployment**: one transaction, at most about 0.6 test USDC for the fee.
+6. Approve the settings of Railway and Vercel, which turn payments on.
 7. Approve **each transaction** of the first run in the app. Then `pnpm proof <vault>` writes the evidence.
 
 ## 9. Remaining risks
