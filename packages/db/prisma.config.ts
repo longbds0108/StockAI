@@ -6,7 +6,9 @@ import { migrationUrl } from "./src/urls";
 // One env file at the repo root for every workspace (absent in containers and on Vercel).
 config({ path: path.resolve(import.meta.dirname, "../../.env"), quiet: true });
 
-const url = migrationUrl(process.env);
+// `prisma generate` runs at every install (also on Vercel, where only the pooled DATABASE_URL is set) and never
+// connects, so the direct-connection rule applies to every other command but not to it.
+const url = process.argv.includes("generate") ? undefined : migrationUrl(process.env);
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -14,6 +16,5 @@ export default defineConfig({
     path: "prisma/migrations",
     seed: "tsx prisma/seed.ts",
   },
-  // `prisma generate` runs at install time, where no database exists: only migrate commands need a URL.
   ...(url ? { datasource: { url } } : {}),
 });

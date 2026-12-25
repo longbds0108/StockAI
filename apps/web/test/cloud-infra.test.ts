@@ -328,6 +328,10 @@ describe("outages", () => {
     resetHealthCacheForTests();
     mem.down = true;
     expect(await readiness()).toMatchObject({ ready: false, checks: { database: "ok", storage: "fail" } });
+    // storage not configured yet: the database is still reported
+    vi.stubEnv("STORAGE_DRIVER", "r2");
+    resetEnvCacheForTests();
+    expect(await readiness()).toMatchObject({ ready: false, checks: { config: "fail", database: "ok", timezone: "ok" } });
   });
 });
 

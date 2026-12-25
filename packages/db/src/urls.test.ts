@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { describeUrl, isPooledUrl, migrationUrl } from "./urls";
 
@@ -30,4 +32,18 @@ describe("connection strings", () => {
     expect(isPooledUrl(POOLED)).toBe(true);
     expect(isPooledUrl(DIRECT)).toBe(false);
   });
+});
+
+describe("Prisma commands with only the pooled URL, as on Vercel", () => {
+  const prisma = (...args: string[]) => {
+    const r = spawnSync("pnpm", ["exec", "prisma", ...args], { cwd: path.resolve(import.meta.dirname, ".."), encoding: "utf8", env: { ...process.env, DATABASE_URL: POOLED, DIRECT_URL: "" } });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  it("generate works at install time; migrate refuses before it connects", () => {
+    expect(prisma("generate").code).toBe(0);
+    const m = prisma("migrate", "status");
+    expect(m.code).not.toBe(0);
+    expect(m.out).toContain("direct connection");
+    expect(m.out).not.toContain("web:pw");
+  }, 60_000);
 });
