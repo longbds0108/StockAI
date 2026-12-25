@@ -90,12 +90,14 @@ export type LedgerEntry = {
  * guarded statement (row lock, never below zero, optional version check), then appends the movement.
  * A duplicate source tuple raises a unique violation, which rolls the whole transaction back.
  * The caller then passes its movements to recordCosts() once, in the same transaction.
+ * The recording time comes from the database, read while the balance row is locked: for one product the order of
+ * created_at is the order of the ledger, whichever server wrote the line. Corrections rely on it (countedSince).
  */
 export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow> {
   if (!Number.isSafeInteger(e.delta) || e.delta === 0) throw new AppError("VALIDATION_FAILED", "Movement must change stock");
   const counted = e.markCounted ? Prisma.sql`now()` : Prisma.sql`NULL`;
 
-  let rows: { on_hand: number; version: number }[];
+  let rows: { on_hand: number; version: number; at: Date }[];
   if (e.expectedVersion === 0) {
     // first record for this product: only an insert is valid
     if (e.delta < 0) throw new AppError("INSUFFICIENT_STOCK", "Not enough stock");
@@ -103,7 +105,7 @@ export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow
       INSERT INTO inventory_balances (product_id, store_id, on_hand, version, last_counted_at, updated_at)
       VALUES (${e.productId}::uuid, ${e.storeId}::uuid, ${e.delta}, 1, ${counted}, now())
       ON CONFLICT (product_id, store_id) DO NOTHING
-      RETURNING on_hand, version`;
+      RETURNING on_hand, version, clock_timestamp() AS at`;
     if (rows.length === 0) throw new AppError("VERSION_CONFLICT", "Stock changed since it was read");
   } else if (e.expectedVersion !== undefined) {
     rows = await tx.$queryRaw`
@@ -112,7 +114,7 @@ export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow
              last_counted_at = COALESCE(${counted}, last_counted_at)
        WHERE product_id = ${e.productId}::uuid AND store_id = ${e.storeId}::uuid
          AND version = ${e.expectedVersion} AND on_hand + ${e.delta} >= 0
-      RETURNING on_hand, version`;
+      RETURNING on_hand, version, clock_timestamp() AS at`;
     if (rows.length === 0) throw new AppError("VERSION_CONFLICT", "Stock changed since it was read");
   } else if (e.delta < 0) {
     // removing stock: only an existing balance can be reduced, and never below zero
@@ -121,7 +123,7 @@ export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow
          SET on_hand = on_hand + ${e.delta}, version = version + 1, updated_at = now(),
              last_counted_at = COALESCE(${counted}, last_counted_at)
        WHERE product_id = ${e.productId}::uuid AND store_id = ${e.storeId}::uuid AND on_hand + ${e.delta} >= 0
-      RETURNING on_hand, version`;
+      RETURNING on_hand, version, clock_timestamp() AS at`;
     if (rows.length === 0) throw new AppError("INSUFFICIENT_STOCK", "Not enough stock");
   } else {
     rows = await tx.$queryRaw`
@@ -132,7 +134,7 @@ export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow
              version = inventory_balances.version + 1,
              updated_at = now(),
              last_counted_at = COALESCE(${counted}, inventory_balances.last_counted_at)
-      RETURNING on_hand, version`;
+      RETURNING on_hand, version, clock_timestamp() AS at`;
   }
 
   return tx.inventoryMovement.create({
@@ -148,6 +150,7 @@ export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow
       sourceLine: e.sourceLine ?? 0,
       actorId: e.actorId,
       reason: e.reason ?? null,
+      createdAt: rows[0]!.at,
       correctsId: e.correctsId ?? null,
     },
   });
@@ -245,6 +248,7 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
     const delta = input.countedQty - expectedQty;
 
     let movement: MovementRow | null = null;
+    let recordedAt: Date;
     await lockStoreRow(tx, access.storeId);
     if (delta !== 0) {
       movement = await applyMovement(tx, {
@@ -261,19 +265,22 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
         markCounted: true,
       });
       await recordCosts(tx, access.storeId, [{ movement }]);
+      recordedAt = movement.createdAt;
     } else if (bal) {
-      const touched = await tx.inventoryBalance.updateMany({
-        where: { productId: input.productId, storeId: access.storeId, version },
-        data: { lastCountedAt: new Date() },
-      });
-      if (touched.count === 0) throw new AppError("VERSION_CONFLICT", "Stock changed since it was read");
+      const touched = await tx.$queryRaw<{ at: Date }[]>`
+        UPDATE inventory_balances SET last_counted_at = clock_timestamp(), updated_at = now()
+         WHERE product_id = ${input.productId}::uuid AND store_id = ${access.storeId}::uuid AND version = ${version}
+        RETURNING clock_timestamp() AS at`;
+      if (touched.length === 0) throw new AppError("VERSION_CONFLICT", "Stock changed since it was read");
+      recordedAt = touched[0]!.at;
     } else {
       // counted zero for a product never recorded: create the record so it is no longer "unknown"
-      const created: unknown[] = await tx.$queryRaw`
+      const created = await tx.$queryRaw<{ at: Date }[]>`
         INSERT INTO inventory_balances (product_id, store_id, on_hand, version, last_counted_at, updated_at)
         VALUES (${input.productId}::uuid, ${access.storeId}::uuid, 0, 1, now(), now())
-        ON CONFLICT (product_id, store_id) DO NOTHING RETURNING 1`;
+        ON CONFLICT (product_id, store_id) DO NOTHING RETURNING clock_timestamp() AS at`;
       if (created.length === 0) throw new AppError("VERSION_CONFLICT", "Stock changed since it was read");
+      recordedAt = created[0]!.at;
     }
 
     await tx.inventoryCount.create({
@@ -288,6 +295,7 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
         countedAt,
         actorId: access.userId,
         movementId: movement?.id ?? null,
+        createdAt: recordedAt,
       },
     });
     const result: CountResultDto = {
@@ -311,7 +319,30 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
   });
 }
 
-/** Reverses one movement with a compensating CORRECTION entry. The original row is never edited. */
+export type CountSince = { countedQty: number; countedAt: string };
+
+/**
+ * For each of these movements, the latest count recorded after it, if any. Such a count set stock to what was really on
+ * the shelf, so its adjustment already contains the opposite of every mistake before it. What counts is the order of
+ * recording, not the time typed in. A count that was itself reversed no longer stands and is left out.
+ */
+export async function countedSince(db: Tx, storeId: string, movementIds: string[]): Promise<Map<string, CountSince>> {
+  if (movementIds.length === 0) return new Map();
+  const rows = await db.$queryRaw<{ id: string; counted_qty: number; counted_at: Date }[]>`
+    SELECT DISTINCT ON (m.id) m.id, c.counted_qty, c.counted_at
+      FROM inventory_movements m
+      JOIN inventory_counts c ON c.store_id = m.store_id AND c.product_id = m.product_id AND c.created_at >= m.created_at
+                             AND c.movement_id IS DISTINCT FROM m.id
+     WHERE m.store_id = ${storeId}::uuid AND m.id IN (${Prisma.join(movementIds.map((id) => Prisma.sql`${id}::uuid`))})
+       AND NOT EXISTS (SELECT 1 FROM inventory_movements r WHERE r.corrects_id = c.movement_id)
+     ORDER BY m.id, c.created_at DESC`;
+  return new Map(rows.map((r) => [r.id, { countedQty: r.counted_qty, countedAt: r.counted_at.toISOString() }]));
+}
+
+/**
+ * Reverses one movement with a compensating CORRECTION entry. The original row is never edited.
+ * Refused when the product was counted since: the way to put stock right is then another count.
+ */
 export async function correctMovement(access: StoreAccess, movementId: string, reason: string, requestId?: string): Promise<MovementDto> {
   if (!isUuid(movementId)) throw new AppError("NOT_FOUND", "Movement not found");
   try {
@@ -319,9 +350,12 @@ export async function correctMovement(access: StoreAccess, movementId: string, r
       const orig = await tx.inventoryMovement.findFirst({ where: { id: movementId, storeId: access.storeId } });
       if (!orig) throw new AppError("NOT_FOUND", "Movement not found");
       if (orig.type === "CORRECTION") throw new AppError("BAD_REQUEST", "A correction cannot be corrected; record a new movement instead");
+      // the checks come after the lock: a count or a correction that is being saved right now is then seen, not overtaken
+      await lockStoreRow(tx, access.storeId);
       const already = await tx.inventoryMovement.findFirst({ where: { correctsId: orig.id, storeId: access.storeId }, select: { id: true } });
       if (already) throw new AppError("ALREADY_CORRECTED", "This movement was already corrected");
-      await lockStoreRow(tx, access.storeId);
+      const count = (await countedSince(tx, access.storeId, [orig.id])).get(orig.id);
+      if (count) throw new AppError("COUNTED_SINCE", "The product was counted after this movement; count it again instead", count);
       const row = await applyMovement(tx, {
         storeId: access.storeId,
         productId: orig.productId,

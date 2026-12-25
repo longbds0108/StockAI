@@ -36,6 +36,8 @@ bash packages/db/scripts/migrate-neon.sh --production    # 2. production, only a
 ```
 Each asks for the owner string (hidden) and works out by itself whether the database is production or a copy: production's worker writes a heartbeat every 30 seconds, a branch's stands still. If it cannot tell, it changes nothing. `migrate-neon.sh` without `--production` accepts only a branch. Both refuse migrations that drop, delete or rewrite data, and compare a checksum of every existing table before and after. The proof is written to `.data/migration-evidence/` (ignored by Git; no data, host name or password in it). No password is changed. `setup-neon.sh` is for a new project only: it sets new passwords. A migration that adds a table must add its grants to both `scripts/neon-guard.sh` and `prisma/roles.sql`.
 
+After a release, check production without changing it: `bash packages/db/scripts/check-production.sh`. It needs the server address but not the owner's password: it puts a short text on the clipboard that creates a temporary read-only role in Neon's SQL Editor, and a second one that removes it ([details](evidence/M3.2-hardening.md#12-read-only-check-of-production)).
+
 ## 2. Cloudflare R2
 
 1. Create the bucket (location hint: Asia-Pacific). Leave public access and the `r2.dev` address **off**.

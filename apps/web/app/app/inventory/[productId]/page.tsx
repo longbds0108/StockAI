@@ -12,7 +12,7 @@ import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, isUuid, requireStoreAccess } from "@/lib/server/permissions/access";
 import { productCostSummary } from "@/lib/server/services/finance";
-import { getInventoryItem, listMovements } from "@/lib/server/services/inventory";
+import { countedSince, getInventoryItem, listMovements, type CountSince } from "@/lib/server/services/inventory";
 import { COST_BASIS_LABEL, COST_GAP_LABEL, MOVEMENT_LABEL, STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
 
 export const generateMetadata = pageTitle("inventory.stockHistoryPageTitle");
@@ -38,6 +38,7 @@ export default async function InventoryItemPage({ params, searchParams }: { para
   const canMove = hasPermission(access, "inventory.move");
   const canCount = hasPermission(access, "inventory.count");
   const canCorrect = hasPermission(access, "inventory.correct");
+  const counted = canCorrect ? await countedSince(getDb(), access.storeId, movements.map((m) => m.id)) : new Map<string, CountSince>();
   const stockItem = { productId: item.productId, name: item.name, sku: item.sku, baseUnit: item.baseUnit, onHand: item.onHand, version: item.version };
   const tone = { UNKNOWN: "badge-neutral", OUT: "badge-danger", LOW: "badge-warning", OK: "badge-success" }[item.status];
 
@@ -154,7 +155,7 @@ export default async function InventoryItemPage({ params, searchParams }: { para
                       <td className="max-w-[220px] truncate text-muted" title={m.reason ?? undefined}>{m.reason ?? "—"}</td>
                       <td className="text-right">
                         {canCorrect && m.type !== "CORRECTION" && !corrected.has(m.id) && (
-                          <CorrectMovementButton storeId={store.id} movementId={m.id} label={t(MOVEMENT_LABEL[m.type] ?? m.type)} delta={m.delta} unit={fmt.unit(item.baseUnit)} />
+                          <CorrectMovementButton storeId={store.id} movementId={m.id} label={t(MOVEMENT_LABEL[m.type] ?? m.type)} delta={m.delta} unit={fmt.unit(item.baseUnit)} countedSince={counted.get(m.id)} />
                         )}
                       </td>
                     </tr>
@@ -173,7 +174,7 @@ export default async function InventoryItemPage({ params, searchParams }: { para
                     <p className="text-[12px] text-muted">{fmt.dateTime(m.happenedAt)} · {t(SOURCE_LABEL[m.sourceType] ?? m.sourceType)}</p>
                     {m.reason && <p className="mt-0.5 truncate text-[12px] text-muted">{m.reason}</p>}
                     {canCorrect && m.type !== "CORRECTION" && !corrected.has(m.id) && (
-                      <div className="mt-2"><CorrectMovementButton storeId={store.id} movementId={m.id} label={t(MOVEMENT_LABEL[m.type] ?? m.type)} delta={m.delta} unit={fmt.unit(item.baseUnit)} /></div>
+                      <div className="mt-2"><CorrectMovementButton storeId={store.id} movementId={m.id} label={t(MOVEMENT_LABEL[m.type] ?? m.type)} delta={m.delta} unit={fmt.unit(item.baseUnit)} countedSince={counted.get(m.id)} /></div>
                     )}
                   </div>
                   <div className="shrink-0 text-right">

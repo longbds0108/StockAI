@@ -6,8 +6,15 @@ currency (USDC, USD, EUR, SGD, THB, JPY, VND). Two separate modes:
 - **Store**: Web2 workflow for real pilot stores, in any supported currency. No wallet needed.
 - **Arc Testnet demo**: test USDC on Arc Testnet (chain 5042002) only. No mainnet, no real funds.
 
-Specification: `StockAI_MVP_Technical_Specification.md`. Built milestone by milestone (M0–M7).
-Current status and actual test results: [`docs/evidence/`](docs/evidence/).
+Specification: `StockAI_MVP_Technical_Specification.md` (internal, not in this repository), as changed by the
+[decisions](docs/decisions/). Built milestone by milestone (M0–M7).
+
+| Milestone | Status |
+|---|---|
+| M0 to M3.2 | Built and live, **but not complete**: required (P0) parts of the specification are missing, see [the backlog](docs/backlog.md#missing-p0-parts) |
+| M4 to M7 | Not started. No contract exists |
+
+Test results: [`docs/evidence/`](docs/evidence/). Known limits and open maintenance: [`docs/backlog.md`](docs/backlog.md).
 
 ## Stack
 
@@ -108,6 +115,7 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm --filter @stockai/worker storage:migrate` | Copy local documents to R2 with checksum checks (dry run unless `--apply`) |
 | `packages/db/scripts/neon-branch-check.sh` | Rehearse new migrations on a Neon branch: old and new app versions, rollback, checksums. Refuses production |
 | `packages/db/scripts/migrate-neon.sh` | Apply new migrations to a Neon branch, or to production with `--production` after a passed rehearsal. Changes no password |
+| `packages/db/scripts/check-production.sh` | Read-only check of production: migrations, permissions, worker, stock against ledger. Uses a temporary read-only role, never the owner's password. Repairs nothing |
 | `packages/db/scripts/backup.sh`, `restore.sh`, `drill.sh` | Database backup, restore into an empty database, and a drill on test databases |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |

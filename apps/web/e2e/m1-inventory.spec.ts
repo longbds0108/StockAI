@@ -15,7 +15,8 @@ async function signInNewStore(page: Page, store: string) {
 
 const visible = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).filter({ visible: true }).first();
 
-/** Spec §12.1 golden inventory flow: opening count 30 → receipt 48 → recount 102, history kept, correction reverses. */
+/** Spec §12.1 golden inventory flow: opening count 30 → receipt 48 → recount 102, history kept. A line from before the
+ * count can no longer be reversed, because the count already made up for it; a line recorded after the count can. */
 test("count, receive, recount and correct stock", async ({ page }) => {
   await signInNewStore(page, "Kho E2E");
   await page.goto("/app/products?new=1&barcode=8934588012228");
@@ -65,7 +66,7 @@ test("count, receive, recount and correct stock", async ({ page }) => {
   await drawer.getByRole("button", { name: "Lưu kiểm kê" }).click();
   await expect(drawer).toBeHidden();
 
-  // history keeps every line; owner reverses the receipt
+  // history keeps every line
   await page.getByRole("link", { name: "Nước suối 500ml" }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/app\/inventory\/[0-9a-f-]{36}/);
   await expect(page.getByText("102", { exact: true }).filter({ visible: true }).first()).toBeVisible();
@@ -75,11 +76,31 @@ test("count, receive, recount and correct stock", async ({ page }) => {
   const receiptRow = page.locator("tr, li").filter({ visible: true }).filter({ hasText: "Nhập hàng" }).filter({ hasText: "+48" }).first();
   await receiptRow.getByRole("button", { name: "Điều chỉnh" }).click();
   drawer = page.getByRole("dialog", { name: "Điều chỉnh biến động" });
+  await expect(drawer.getByText(/Đã kiểm kê sau đó: 102 chai/)).toBeVisible();
+  await expect(drawer.getByText(/bấm “Kiểm kê”/)).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Ghi điều chỉnh" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Đóng" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText("102", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+  // a receipt recorded after the count is reversed as before: 102 → 107 → 102
+  await page.goto("/app/inventory");
+  await visible(page, "Ghi nhận").click();
+  drawer = page.getByRole("dialog", { name: "Nước suối 500ml" });
+  await drawer.getByText("Nhập hàng", { exact: true }).click();
+  await drawer.getByLabel(/Số lượng/).fill("5");
+  await drawer.getByRole("button", { name: "Ghi nhập hàng" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText("107", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("link", { name: "Nước suối 500ml" }).filter({ visible: true }).first().click();
+  await page.locator("tr, li").filter({ visible: true }).filter({ hasText: "Nhập hàng" }).filter({ hasText: "+5" }).first().getByRole("button", { name: "Điều chỉnh" }).click();
+  drawer = page.getByRole("dialog", { name: "Điều chỉnh biến động" });
   await drawer.getByLabel("Lý do").fill("Nhập nhầm phiếu");
   await drawer.getByRole("button", { name: "Ghi điều chỉnh" }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByText("54", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("Đã điều chỉnh").filter({ visible: true }).first()).toBeVisible();
+  await page.goto("/app/inventory");
+  await expect(page.getByText("102", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
   // unknown barcode offers to create the product, nothing else
   await page.goto("/app/inventory?barcode=0000000000000");

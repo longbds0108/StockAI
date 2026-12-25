@@ -69,6 +69,7 @@ export const ERROR_TEXT: Record<string, string> = {
   INSUFFICIENT_STOCK: "common.notEnoughStockForThisCount",
   OPENING_EXISTS: "common.thisProductAlreadyHasAStock",
   ALREADY_CORRECTED: "common.thisMovementWasAlreadyCorrected",
+  COUNTED_SINCE: "common.countedSinceThisMovement",
   IMPORT_DUPLICATE: "common.thisFileWasImportedBeforeStockai",
   IMPORT_INVALID: "common.theFileHasLinesWithErrors",
   FILE_TOO_LARGE: "common.theFileIsTooLargeAt",

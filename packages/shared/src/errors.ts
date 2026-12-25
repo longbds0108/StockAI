@@ -25,6 +25,8 @@ export const ERROR_STATUS = {
   INSUFFICIENT_STOCK: 409,
   OPENING_EXISTS: 409,
   ALREADY_CORRECTED: 409,
+  /** the product was counted after this movement: the count already made up for a wrong quantity, so reversing it would do so twice */
+  COUNTED_SINCE: 409,
   IMPORT_DUPLICATE: 409,
   IMPORT_INVALID: 422,
   FILE_TOO_LARGE: 413,
