@@ -1,6 +1,6 @@
 # ADR-004: Cloud infrastructure (Vercel, Neon, Cloudflare R2, Railway)
 
-- Status: accepted for M3.1 (2026-12-25, owner request). The code is complete; nothing has been run against a cloud account yet (see `docs/evidence/M3.1.md`).
+- Status: accepted for M3.1 (2026-12-25, owner request). The code is complete; what has run in the cloud so far is listed in the evidence (see `docs/evidence/M3.1.md`).
 - Keeps: ADR-002 (PostgreSQL outbox queue). No Redis, BullMQ or MinIO in the cloud.
 - Corrects: ADR-003 §6 (link token in the URL path, in-memory rate limit).
 - Scope: hosting, storage, delivery of jobs. No change to business rules, UI, or the Arc Testnet restriction (chain 5042002, hard-coded).

@@ -1,7 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { logEvent, redact, safeErrorMessage } from "./log";
 
-const TOKEN = "q3Jx0bKZ9sVtT1mYF7cR2nWqL5uHd8aGp4eXiOzB6kE"; // synthetic, 43 characters like a real link token
+const TOKEN = randomBytes(32).toString("base64url"); // the shape of a supplier link token
 
 describe("log redaction", () => {
   it.each([
