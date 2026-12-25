@@ -112,7 +112,7 @@ pnpm --filter @stockai/worker storage:migrate -- --from "$PWD/.data/documents" -
 | Older, or the Neon account is lost | `DIRECT_URL=… packages/db/scripts/backup.sh <encrypted folder>` daily | Only as recent as the last run |
 | Documents | R2 has no version history. Copy the bucket to a second one (for example `rclone sync`) weekly | Not automated in M3.1 |
 
-`pg_dump` on your machine must not be older than the server (16).
+`pg_dump` on your machine must not be older than the server. The staging database is PostgreSQL 18, so version 18 of the client tools is needed (`brew install postgresql@18`, then put its `bin` folder first in `PATH`).
 
 Restore, always into a new, empty database:
 ```bash
