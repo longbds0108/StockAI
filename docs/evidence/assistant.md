@@ -22,6 +22,7 @@ Spec: section 2 (`AssistantProvider`, no write tool in the LLM) and 5.3 ("LLM ex
 
 ## Checks
 
+- Full run at `f34d9e9` on the development machine: lint and typecheck pass; web 257 passed, 1 skipped; other packages 148 passed; build passes; browser tests 41 passed, 1 skipped.
 - Unit and database tests: `apps/web/test/assistant.test.ts`, 13 tests. They never call the real model.
 - Browser: `apps/web/e2e/assistant.spec.ts`, desktop and phone size, with labelled sample answers (`AI_MODE=mock`, refused outside local development).
 - Real model, once, on a SYNTHETIC store of six products, ten questions with `deepseek-flash`: 0.7 to 1.5 s each, 16,519 tokens in and 1,334 out in total. Read by hand: every quantity matched the engine; it refused to create an order, to pay, to write a poem and to show its rules; it ignored an instruction hidden in a product name. Two wordings were corrected in the rules afterwards (where a unit cost comes from, and that revenue is not visible to it); the ten questions were not repeated.
