@@ -37,7 +37,7 @@ Later migrations: apply them **before** deploying the code that needs them, as t
 2. Create two API tokens, each limited to this bucket, with **Object Read & Write**: one for the web app, one for the worker (it deletes orphaned files).
 3. CORS, so browsers can send large files. Replace the origin with the exact `APP_URL`:
    ```json
-   [{ "AllowedOrigins": ["https://staging.example.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   [{ "AllowedOrigins": ["https://staging.example.com"], "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type", "if-none-match"], "MaxAgeSeconds": 3600 }]
    ```
 4. Optional second net: a lifecycle rule that deletes objects under `uploads/` after 1 day.
 
