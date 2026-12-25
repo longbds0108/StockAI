@@ -80,12 +80,14 @@ export const ERROR_TEXT: Record<string, string> = {
   PASSKEY_INVALID: "Không xác minh được passkey. Hãy thử lại và dùng đúng passkey của ví.",
   WALLET_ADDRESS_MISMATCH: "Địa chỉ ví Circle trả về không khớp với passkey. Ví chưa được lưu.",
   UPSTREAM_UNAVAILABLE: "Dịch vụ bên ngoài (Circle hoặc Arc Testnet) tạm thời không phản hồi. Vui lòng thử lại sau.",
+  ASSISTANT_UNAVAILABLE: "Trợ lý AI chưa trả lời được. Hãy thử lại sau ít phút.",
   INTERNAL: "Đã có lỗi xảy ra. Vui lòng thử lại.",
 };
 
 export const errorText = (code: string) => ERROR_TEXT[code] ?? ERROR_TEXT.INTERNAL!;
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
+  "assistant.asked": "Hỏi Trợ lý AI",
   "store.create": "Tạo cửa hàng",
   "wallet.link": "Liên kết ví chủ cửa hàng",
   "wallet.relink": "Cập nhật ví chủ cửa hàng",

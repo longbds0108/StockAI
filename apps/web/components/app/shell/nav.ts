@@ -55,7 +55,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: "/app/forecast", label: "Dự báo nhu cầu", icon: LineChart, ready: true },
       { href: "/app/forecast/recommendations", label: "Đề xuất nhập", icon: ClipboardCheck, ready: true },
       { href: "/app/forecast/risk", label: "Rủi ro tồn kho", icon: ShieldAlert, ready: true },
-      { href: "/app/agent", label: "Trợ lý AI", icon: Bot, ready: false },
+      { href: "/app/agent", label: "Trợ lý AI", icon: Bot, ready: true },
     ],
   },
   {

@@ -4,6 +4,9 @@ import { config } from "dotenv";
 /** Loads the root .env and returns the dedicated test database URL. */
 export function loadTestEnv(): string {
   config({ path: path.resolve(import.meta.dirname, "../../../.env"), quiet: true });
+  // the developer's own assistant settings and paid key never reach a test
+  process.env.AI_MODE = "";
+  process.env.LLM_API_KEY = "";
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("TEST_DATABASE_URL is not set");
   const dbName = new URL(url).pathname.replace(/^\//, "");

@@ -60,6 +60,7 @@ Later migrations: apply them **before** deploying the code that needs them, as t
 | `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | bucket and the **web** token |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Redirect URI: `<APP_URL>/api/auth/callback/google` |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | optional: `resend`, a sender on a domain verified there, and its key |
+| `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the read-only assistant on; empty model = `deepseek-flash`. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
 | `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY`, `ARC_RPC_URL` | optional, Arc Testnet demo stores only |
 
 Set up Google or email before the first sign-in: a passkey can only be added by someone who is already signed in. Do **not** set `DIRECT_URL`, `CIRCLE_API_KEY` or `CIRCLE_ENTITY_SECRET` here in M3.1. Passkeys belong to the host in `APP_URL`; changing the domain later means adding them again.
@@ -145,6 +146,7 @@ Prices from the providers' pages in December 2026; check them before you decide.
 | Neon | 100 compute-hours and 1 GB per project per month | The worker polls all day, so the database never sleeps: about 180 hours at 0.25 CU. Launch is $0.106 per compute-hour, about $19 a month, plus $0.35 per GB |
 | R2 | 10 GB, 1 million writes, 10 million reads, no egress fee | 10 GB is thousands of invoice photos |
 | Railway | a small trial credit only | Charged for the memory and CPU used, all day. One replica, `WORKER_CONCURRENCY=1`. Set a usage limit in the workspace |
+| DeepSeek | none; prepaid balance | About 1,650 tokens in and 130 out per question: under $0.001 at the December 2026 peak price of `deepseek-flash`. Limits in code: 30 questions per person per hour, 100 per store and 500 in total per day |
 | Vercel | Hobby is for non-commercial use | A shop with paying customers needs Pro. Set a spend limit |
 
 Stopping the worker outside opening hours lets Neon sleep. Uploads made meanwhile wait and are read when it starts again.

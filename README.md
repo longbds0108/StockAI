@@ -124,7 +124,7 @@ Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to orde
 
 - The worker computes a run; the web app only queues it. Runs are scheduled once a day per store and again after new sales, counts or stock movements (cooldown 10 minutes). Changing a product setting that feeds the forecast (estimated daily sales, safety stock, lead time, MOQ, review days, pack size, active) queues a refresh in the same transaction; several changes while one run is still queued become one run. A user can also press "Tính lại dự báo" (rate limit 12 per hour per store).
 - Worker environment: `FORECAST_JOB_STALE_MS` (default 600000) is how long a claimed job may stay silent before another worker takes it over. `FORECAST_SCHEDULER=off` turns off automatic runs (the harnesses use it).
-- No paid AI API and no LLM is used. Calculations are deterministic and the method and parameters are saved with each run (`algorithmVersion` `m2.0.0`).
+- No paid AI API and no LLM is used for forecasts. Calculations are deterministic and the method and parameters are saved with each run (`algorithmVersion` `m2.0.0`).
 - Missing days are not zero sales. Receipts are never sales. Sales history, CSV and the inventory ledger are not counted twice.
 - Design and limits: [docs/evidence/M2.md](docs/evidence/M2.md). Algorithm decision: [docs/decisions/ADR-002-postgres-job-queue.md](docs/decisions/ADR-002-postgres-job-queue.md).
 

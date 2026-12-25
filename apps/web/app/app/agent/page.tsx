@@ -1,28 +1,30 @@
 import { Bot } from "lucide-react";
-import { ModuleUnavailable } from "@/components/app/ModuleUnavailable";
+import { AssistantChat } from "@/components/app/assistant/AssistantChat";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { getAppContext } from "@/lib/server/active-store";
+import { assistantMode } from "@/lib/server/env";
+import { requireStoreAccess } from "@/lib/server/permissions/access";
 
 export const metadata = { title: "Trợ lý AI · StockAI" };
 
-export default function AgentPage() {
+export default async function AgentPage() {
+  const { actor, store } = await getAppContext();
+  await requireStoreAccess(actor, store.id, "forecast.read");
+  const mode = assistantMode();
   return (
-    <ModuleUnavailable
-      info={{
-        title: "Trợ lý AI",
-        icon: Bot,
-        summary: "Trợ lý kinh doanh tiếng Việt: đề xuất nhập hàng và chờ bạn duyệt.",
-        milestone: "Giai đoạn M2 (đề xuất) và M5 (thực thi trên Arc Testnet)",
-        capabilities: [
-          "Trò chuyện tiếng Việt, câu trả lời ngắn và có thẻ hành động",
-          "Đề xuất nhập hàng và lịch sử hoạt động",
-          "Mức tự chủ và chính sách chi tiêu",
-          "Danh sách chờ duyệt: mọi hành động cần người duyệt",
-          "Nút đóng băng khẩn cấp",
-        ],
-        principles: [
-          "Phân biệt rõ “AI đề xuất” và “đã thực hiện”.",
-          "AI không tự chi tiền; thanh toán chỉ chạy sau khi chủ cửa hàng duyệt đúng đơn.",
-        ],
-      }}
-    />
+    <>
+      <PageHeader title="Trợ lý AI" subtitle="Hỏi bằng tiếng Việt về tồn kho, dự báo và đơn nhập. Trợ lý chỉ đọc và giải thích, bạn là người quyết định." />
+      {mode ? (
+        // a new store starts a new chat
+        <AssistantChat key={store.id} storeId={store.id} isMock={mode === "mock"} />
+      ) : (
+        <div className="app-card">
+          <EmptyState icon={Bot} title="Trợ lý AI chưa được bật">
+            Máy chủ này chưa có khóa DeepSeek. Dự báo và đề xuất nhập vẫn hoạt động bình thường.
+          </EmptyState>
+        </div>
+      )}
+    </>
   );
 }

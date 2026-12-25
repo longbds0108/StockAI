@@ -227,3 +227,16 @@ export const dailySalesSchema = z.object({
     .refine((ls) => new Set(ls.map((l) => l.productId)).size === ls.length, "Each product once"),
 });
 export type DailySalesInput = z.infer<typeof dailySalesSchema>;
+
+/* ---------- Assistant (read-only) ---------- */
+export const ASSISTANT_QUESTION_MAX = 500;
+/** App pages an answer may point to. The model picks from this list; it never writes a link itself. */
+export const ASSISTANT_PAGES = ["recommendations", "risk", "forecast", "inventory", "products", "sales", "orders", "incoming", "documents"] as const;
+export const askAssistantSchema = z.object({
+  question: trimmed(2, ASSISTANT_QUESTION_MAX),
+  /** earlier turns of this chat, kept by the browser only */
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: trimmed(1, 2000) })).max(6).default([]),
+  /** the person has seen that store figures go to the model's provider */
+  consent: z.literal(true),
+});
+export type AskAssistantInput = z.infer<typeof askAssistantSchema>;

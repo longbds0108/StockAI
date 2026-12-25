@@ -39,6 +39,8 @@ export const ERROR_STATUS = {
   PASSKEY_INVALID: 400,
   WALLET_ADDRESS_MISMATCH: 409,
   UPSTREAM_UNAVAILABLE: 502,
+  /** the language model did not answer usefully; nothing was changed; safe to ask again */
+  ASSISTANT_UNAVAILABLE: 503,
   INTERNAL: 500,
   NOT_READY: 503,
   // M3 procurement

@@ -51,6 +51,9 @@ export default defineConfig({
         APP_URL: `http://localhost:${PORT}`,
         AUTH_URL: `http://localhost:${PORT}`,
         ENABLE_ARC_TESTNET: "false",
+        // sample answers: end-to-end tests never call the paid model
+        AI_MODE: "mock",
+        LLM_API_KEY: "",
         STORAGE_LOCAL_DIR: E2E_STORAGE,
       },
     },
