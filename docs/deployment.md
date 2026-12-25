@@ -17,21 +17,19 @@ Tests refuse any database whose name does not contain `test` or `e2e`. Do not po
 
 1. Create a project in **Singapore** (`aws-ap-southeast-1`), PostgreSQL 16, database `stockai`.
 2. Copy both connection strings of the owner role: the direct one (no `-pooler`) and the pooled one.
-3. Apply the migrations from your machine, at the commit you will deploy:
+3. Apply the migrations and create the two limited roles, at the commit you will deploy. The script asks for the owner string (hidden), checks the result, and puts the two strings below on the clipboard, one after the other:
    ```bash
-   read -rs DIRECT_URL && export DIRECT_URL        # paste the DIRECT string; it is not shown or saved in history
-   DATABASE_URL="$DIRECT_URL" pnpm db:migrate
+   bash packages/db/scripts/setup-neon.sh
    ```
-4. Create the two limited roles. Keep the passwords for steps 3 and 4 below:
-   ```bash
-   WEB_PW=$(openssl rand -hex 32); WORKER_PW=$(openssl rand -hex 32)
-   psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -v web_password="$WEB_PW" -v worker_password="$WORKER_PW" -f packages/db/prisma/roles.sql
-   ```
-5. The services use these roles, not the owner:
-   - web: `postgresql://stockai_web:<WEB_PW>@<host with -pooler>/stockai?sslmode=require`
-   - worker: `postgresql://stockai_worker:<WORKER_PW>@<host without -pooler>/stockai?sslmode=require`
+4. The services use these roles, never the owner:
+   - web (Vercel): `stockai_web`, pooled host
+   - worker (Railway): `stockai_worker`, host without `-pooler`
 
-Later migrations: apply them **before** deploying the code that needs them, as the same owner role, then run `roles.sql` again (a new table is not visible to the worker until it is granted there).
+If you use Vercel's Neon integration, it adds the **owner's** credentials to the project, for Preview too. Remove that connection (not the database) and set `DATABASE_URL` yourself, for Production only.
+
+By hand instead of the script: `DATABASE_URL="$DIRECT_URL" pnpm db:migrate`, then `packages/db/prisma/roles.sql` as its header describes.
+
+Later migrations: apply them **before** deploying the code that needs them, as the same owner role, then run `roles.sql` again with the current passwords (a new table is not visible to the worker until it is granted there). `setup-neon.sh` does both but sets new passwords.
 
 ## 2. Cloudflare R2
 
