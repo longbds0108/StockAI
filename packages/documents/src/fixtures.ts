@@ -77,3 +77,28 @@ ${lines.map((l, i) => `<text x="40" y="${60 + i * lineH}" font-family="Arial, He
 </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
+
+export const SYNTHETIC_TABLE_ROWS = [
+  ["Tên hàng", "ĐVT", "SL", "Đơn giá", "Thành tiền"],
+  ["Coca-Cola lon 330ml", "lon", "24", "8.000", "192.000"],
+  ["Mì Hảo Hảo tôm chua cay", "gói", "30", "4.000", "120.000"],
+  ["Nước suối Lavie 500ml", "thùng", "5", "90.000", "450.000"],
+  ["Dầu ăn Tường An 1L", "chai", "6", "45.000", "270.000"],
+];
+
+/** An invoice with a table, with or without borders, optionally tilted like a hand-held photo. */
+export async function makeTableInvoicePng(opts: { border?: number; fontSize?: number; tilt?: number; width?: number } = {}): Promise<Buffer> {
+  const { border = 2, fontSize = 24, tilt = 0, width = 1400 } = opts;
+  const xs = [40, 0.46, 0.57, 0.66, 0.81, 1].map((v) => (v === 40 ? 40 : Math.round(40 + v * (width - 80))));
+  const rowH = Math.round(fontSize * 2.1);
+  const top = 260;
+  const bottom = top + SYNTHETIC_TABLE_ROWS.length * rowH;
+  const t = (x: number, y: number, s: string) => `<text x="${x}" y="${y}" font-family="Arial, Helvetica, DejaVu Sans, sans-serif" font-size="${fontSize}" fill="#111111">${s}</text>`;
+  const line = (x1: number, y1: number, x2: number, y2: number) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#222222" stroke-width="${border}"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${bottom + 120}"><rect width="100%" height="100%" fill="#ffffff"/>
+${["Nhà cung cấp: Công ty Mẫu SYNTHETIC", "Số hóa đơn: SYN-0043", "Ngày: 25/12/2026"].map((s, i) => t(40, 60 + i * 60, s)).join("")}
+${SYNTHETIC_TABLE_ROWS.map((r, y) => r.map((c, x) => t(xs[x]! + 14, top + y * rowH + Math.round(rowH * 0.66), c)).join("")).join("")}
+${border > 0 ? xs.map((x) => line(x, top, x, bottom)).join("") + Array.from({ length: SYNTHETIC_TABLE_ROWS.length + 1 }, (_, i) => line(40, top + i * rowH, width - 40, top + i * rowH)).join("") : ""}
+${t(40, bottom + 70, "Tổng cộng: 1.032.000")}</svg>`;
+  return sharp(Buffer.from(svg)).rotate(tilt, { background: "#ffffff" }).png().toBuffer();
+}

@@ -5,7 +5,8 @@ import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseInvoiceText } from "@stockai/domain";
 import { ExtractionError, PdfTextProvider, TesseractProvider } from "./extract";
-import { makeBlankPdf, makeInvoicePng, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "./fixtures";
+import { makeBlankPdf, makeInvoicePng, makeTableInvoicePng, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "./fixtures";
+import { eraseRuling } from "./ruling";
 import { DOCUMENT_LIMITS, inspectFile, sniffType } from "./sniff";
 import { LocalFsStorage, newObjectKey } from "./storage";
 
@@ -96,6 +97,22 @@ describe("Tesseract OCR (real engine, Vietnamese model, synthetic image)", () =>
     expect(got).toEqual(expect.arrayContaining([[2, "180000", "360000"], [12, "4000", "48000"]]));
     expect(d.totalMinor).toBe("503000");
   }, 120_000);
+
+  it.each([
+    ["straight", { border: 2 }],
+    ["thick borders, small text", { border: 4, fontSize: 18 }],
+    ["tilted by 2 degrees", { border: 2, tilt: 2 }],
+  ])("reads every row of a table with borders: %s", async (_name, opts) => {
+    const out = await ocr.extract(await makeTableInvoicePng(opts));
+    const draft = parseInvoiceText(out.lines);
+    expect(draft.lines.map((l) => [l.qty, l.unitCostMinor])).toEqual([[24, "8000"], [30, "4000"], [5, "90000"], [6, "45000"]]);
+    expect(draft.totalMinor).toBe("1032000");
+  }, 60_000);
+
+  it("leaves a page without borders untouched", async () => {
+    const page = await makeTableInvoicePng({ border: 0 });
+    expect(await eraseRuling(page)).toBe(page);
+  });
 
   it("fails cleanly on an image without text", async () => {
     const blank = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#fff" } }).png().toBuffer();

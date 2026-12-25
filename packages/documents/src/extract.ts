@@ -3,6 +3,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { getDocumentProxy } from "unpdf";
 import type { TextLine } from "@stockai/domain";
+import { eraseRuling } from "./ruling";
 import type { AcceptedType } from "./sniff";
 
 /**
@@ -109,7 +110,7 @@ export class TesseractProvider implements ExtractionProvider {
     const meta = await img.metadata();
     const width = meta.autoOrient?.width ?? meta.width ?? 0;
     const target = width > 2400 ? 2400 : width < 1200 ? Math.min(width * 2, 2400) : width;
-    const prepared = await img.resize({ width: target, withoutEnlargement: false }).grayscale().normalize().png().toBuffer();
+    const prepared = await eraseRuling(await img.resize({ width: target, withoutEnlargement: false }).grayscale().normalize().png().toBuffer());
 
     const worker = await this.getWorker().catch((e) => {
       throw new ExtractionError("ENGINE_FAILED", true, String((e as Error)?.message ?? e));
