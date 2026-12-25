@@ -66,22 +66,25 @@ Set up Google or email before the first sign-in: a passkey can only be added by 
 
 ## 4. Railway (worker)
 
-1. Create a project and connect the repository. In the repository, preview and apply the service definition:
+The Free plan allows one project, 0.5 GB of memory and puts idle services to sleep; the worker needs the Hobby plan.
+
+1. Create an empty project `stockai` with an empty service `worker`, so no deployment starts without its settings:
    ```bash
-   npm install --global @railway/cli && railway login && railway link
+   npm install --global @railway/cli && railway login
+   railway init --name stockai && railway add --service worker
+   ```
+2. Store the secrets. The script asks for the Neon owner string and the **worker** R2 token (hidden), tests both, sets a new password for `stockai_worker` only, and fills the Railway variables:
+   ```bash
+   bash apps/worker/scripts/setup-railway.sh
+   ```
+   By hand instead, in the dashboard: `DATABASE_URL` (role `stockai_worker`, **direct** host), `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` (same bucket, the worker token).
+3. Set `APP_ENV` in `.railway/railway.ts` to the environment, then preview and apply. This connects the repository and starts the first deployment:
+   ```bash
    npm install --no-save railway@3.26.0        # the module .railway/railway.ts imports
    railway config plan
    railway config apply
    ```
-   Without the CLI, set the same values by hand from `.railway/railway.ts`: Dockerfile path `apps/worker/Dockerfile`, health check `/health`, one replica in Singapore.
-2. Set `APP_ENV` in `.railway/railway.ts` to the environment, and type these into the dashboard:
-
-| Variable | Value |
-|---|---|
-| `DATABASE_URL` | role `stockai_worker`, **direct** host |
-| `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | same bucket, the **worker** token |
-
-3. The log must show `worker.start` with `"storage":"r2"`. `/api/health/ready` on the web app then reports `"worker":"ok"`.
+4. The log must show `worker.start` with `"storage":"r2"`. `/api/health/ready` on the web app then reports `"worker":"ok"`.
 
 If the log shows `worker.config`, the message names the setting that is missing or must be removed.
 

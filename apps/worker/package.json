@@ -16,6 +16,7 @@
     "perf": "tsx scripts/forecast-perf.ts",
     "bench:ocr": "tsx scripts/ocr-bench.ts",
     "bench:db": "tsx scripts/db-bench.ts",
+    "storage:check": "tsx scripts/storage-check.ts",
     "storage:migrate": "tsx scripts/storage-migrate.ts"
   },
   "dependencies": {
