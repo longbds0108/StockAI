@@ -4,8 +4,9 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, PackagePlus, RotateCcw, Trash2, Undo2 } from "lucide-react";
-import { Drawer } from "@/components/ui/Drawer";
 import { Form } from "@/components/ui/Form";
+import { AmountInput } from "@/components/app/finance/AmountInput";
+import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 
@@ -65,8 +66,13 @@ export function StockActionDrawer({
   );
 }
 
+/** movements that can carry an amount: what the goods cost, or what was refunded */
+const AMOUNT_LABEL: Record<string, string> = { RECEIPT: "finance.whatTheseGoodsCost", OPENING: "finance.whatTheseGoodsCost", CUSTOMER_RETURN: "finance.totalRefunded" };
+
 function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockItem; onDone: () => void }) {
-  const { t, fmt } = useI18n();
+  const { t, fmt, currency: storeCurrency } = useI18n();
+  const [amountText, setAmountText] = useState("");
+  const [currency, setCurrency] = useState<string>(storeCurrency);
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -86,9 +92,11 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
     if (!valid) return setError(t("inventory.enterAWholeNumberGreaterThan"));
     if (after !== null && after < 0) return setError(fmt.error("INSUFFICIENT_STOCK"));
     if (type === "SHRINKAGE" && !reason.trim()) return setError(t("inventory.shrinkageNeedsAReason"));
+    const minor = AMOUNT_LABEL[type] && amountText.trim() ? fmt.parseMoney(amountText, currency) : undefined;
+    if (minor === null) return setError(t("region.amountUnclear"));
     setPending(true);
     setError(null);
-    const body = { productId: item.productId, type, qty: n, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+    const body = { productId: item.productId, type, qty: n, ...(minor === undefined ? {} : { amount: { minor, currency } }), ...(reason.trim() ? { reason: reason.trim() } : {}) };
     const r = await apiWrite("POST", `/api/v1/stores/${storeId}/inventory/movements`, body, { key: idem.keyFor(JSON.stringify(body)) });
     setPending(false);
     if (!r.ok) return setError(r.error.code === "VALIDATION_FAILED" ? t("inventory.pleaseCheckTheQuantityAndThe") : fmt.error(r.error.code));
@@ -122,6 +130,9 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
           </p>
         )}
       </div>
+      {AMOUNT_LABEL[type] && (
+        <AmountInput id="mv-amount" label={`${t(AMOUNT_LABEL[type])} ${t("inventory.optional")}`} hint={t(type === "CUSTOMER_RETURN" ? "finance.refundHint" : "finance.goodsCostHint")} value={amountText} currency={currency} onValue={setAmountText} onCurrency={setCurrency} />
+      )}
       <div>
         <label htmlFor="mv-reason" className="label">{t("common.reason")}{" "}{type === "SHRINKAGE" ? "" : <span className="text-subtle">{t("inventory.optional")}</span>}</label>
         <input id="mv-reason" className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={type === "SHRINKAGE" ? t("inventory.example2DentedCansExpired") : ""} />

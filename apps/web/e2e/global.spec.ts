@@ -22,7 +22,7 @@ async function newStore(page: Page) {
 }
 
 const VIETNAMESE = /[àáảãạăắằẳẵặâấầẩẫậđèẻẽẹêếềểễệìỉĩịòỏõọôốồổỗộơớờởỡợùủũụưứừửữựỳỷỹỵ]/i;
-const KEY = /\b(common|orders|forecast|documents|inventory|settings|dashboard|sales|auth|nav|assistant|audit|treasury|transactions|onboarding|supplierLink|region|fx|import)\.[a-z][A-Za-z0-9]{3,}\b/;
+const KEY = /\b(common|orders|forecast|documents|inventory|settings|dashboard|sales|auth|nav|assistant|audit|treasury|transactions|onboarding|supplierLink|region|fx|import|finance)\.[a-z][A-Za-z0-9]{3,}\b/;
 
 test("a USDC store in English: product, foreign supplier, yen quote, order, every page translated", async ({ page }) => {
   test.setTimeout(240_000);
@@ -74,7 +74,7 @@ test("a USDC store in English: product, foreign supplier, yen quote, order, ever
   // no page shows a message key or Vietnamese text
   const product = (await (await page.request.get(`/api/v1/stores/${store.id}/products`)).json()).data[0].id as string;
   const supplier = (await (await page.request.get(`/api/v1/stores/${store.id}/suppliers`)).json()).data[0].id as string;
-  const pages = [`suppliers/${supplier}`, "dashboard", "inventory", `inventory/${product}`, "inventory/import", "products", `products/${product}`, "sales", "suppliers", "quotes", "orders", "incoming", "disputes", "documents", "forecast", "forecast/recommendations", "forecast/risk", `forecast/${product}`, "agent", "treasury", "transactions", "audit", "settings", "settings?tab=team", "settings?tab=security", "settings?tab=ai"];
+  const pages = [`suppliers/${supplier}`, "dashboard", "inventory", `inventory/${product}`, "inventory/import", "products", `products/${product}`, "sales", "finance", "finance?tab=stock", "finance?tab=missing", "suppliers", "quotes", "orders", "incoming", "disputes", "documents", "forecast", "forecast/recommendations", "forecast/risk", `forecast/${product}`, "agent", "treasury", "transactions", "audit", "settings", "settings?tab=team", "settings?tab=security", "settings?tab=ai"];
   // English country names with accents (São Tomé, Côte d’Ivoire) come from the browser and are correct
   const countries = await page.evaluate((codes) => codes.map((c) => new Intl.DisplayNames("en-SG", { type: "region" }).of(c) ?? c), [...COUNTRY_CODES]);
   for (const url of [order, ...pages.map((p) => `/app/${p}`)]) {

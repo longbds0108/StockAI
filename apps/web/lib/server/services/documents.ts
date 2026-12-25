@@ -9,6 +9,8 @@ import { hitRateLimit } from "../rate-limit";
 import { storeI18n } from "../text";
 import { recordAudit } from "./audit";
 import { getStorage, storeVerified } from "./uploads";
+import { invoiceLineCost, recordCosts, type CostedMovement } from "./costs";
+import { lockStoreRow } from "./procurement-common";
 import { applyMovement } from "./inventory";
 import { OPEN_ORDER_STATUSES, type OrderStatus } from "../procurement/state";
 import type { Tx } from "./procurement-common";
@@ -296,6 +298,7 @@ export async function confirmDocument(
   }
   try {
     return await db.$transaction(async (tx) => {
+      await lockStoreRow(tx, access.storeId);
       const included = input.lines.map((l, i) => ({ l, i })).filter(({ l }) => l.include);
       await assertProductsInStore(tx, access.storeId, included.map(({ l }) => l.productId!));
       const merged = mergeDraft(doc.draft!.validatedJson as unknown as ReviewDraft, input);
@@ -320,11 +323,12 @@ export async function confirmDocument(
 
       // a linked invoice adds no stock: its goods are counted once, by the goods receipt
       let units = 0;
+      const stocked: CostedMovement[] = [];
       const reason = (await storeI18n(access.storeId, tx)).t("reason.document", { name: input.invoiceNumber ?? doc.fileName }).slice(0, 500);
       for (const { l, i } of link.linkedOrderId ? [] : included) {
         const delta = l.qty * l.unitsPerUnit;
         units += delta;
-        await applyMovement(tx, {
+        const movement = await applyMovement(tx, {
           storeId: access.storeId,
           productId: l.productId!,
           type: "RECEIPT",
@@ -335,7 +339,9 @@ export async function confirmDocument(
           actorId: access.userId,
           reason,
         });
+        stocked.push({ movement, cost: invoiceLineCost(merged.currency, l) });
       }
+      await recordCosts(tx, access.storeId, stocked);
       const stockFromInvoice = !link.linkedOrderId;
       const result = {
         documentId: doc.id,

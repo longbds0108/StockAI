@@ -188,7 +188,10 @@ describe("sales CSV", () => {
     await expect(getDb().dailySale.updateMany({ where: { storeId: store.id }, data: { qty: 4 } })).rejects.toThrow(/append-only/);
     await expect(getDb().dailySale.deleteMany({ where: { storeId: store.id } })).rejects.toThrow(/append-only/);
     await expect(getDb().importBatch.deleteMany({ where: { storeId: store.id } })).rejects.toThrow(/append-only/);
-    await expect(getDb().$executeRawUnsafe(`TRUNCATE "daily_sales"`)).rejects.toThrow(/append-only/);
+    // sale_amounts references this table, so a plain TRUNCATE already stops at the foreign key; CASCADE gets past it and must meet the trigger
+    await expect(getDb().$executeRawUnsafe(`TRUNCATE "daily_sales"`)).rejects.toThrow(/foreign key/);
+    await expect(getDb().$executeRawUnsafe(`TRUNCATE "daily_sales" CASCADE`)).rejects.toThrow(/append-only/);
+    expect(await getDb().dailySale.count({ where: { storeId: store.id } })).toBe(1);
   });
 });
 

@@ -157,6 +157,9 @@ const happenedAt = z
   .datetime({ offset: true })
   .refine((v) => new Date(v).getTime() <= Date.now() + FUTURE_SKEW_MS, "Cannot be in the future");
 
+/** minor units of the currency named next to it */
+const moneyMinor = z.string().trim().regex(/^\d{1,15}$/, "Minor units as digits");
+
 export const recordMovementSchema = z
   .object({
     productId: z.uuid(),
@@ -164,7 +167,10 @@ export const recordMovementSchema = z
     qty: z.number().int().positive().max(MAX_QTY),
     reason: z.string().trim().max(500).optional(),
     happenedAt: happenedAt.optional(),
+    /** goods in and opening stock: what this quantity cost in total. Customer return: what was refunded. Left out = not known. */
+    amount: z.object({ minor: moneyMinor, currency: currencySchema }).optional(),
   })
+  .refine((v) => !v.amount || ["RECEIPT", "OPENING", "CUSTOMER_RETURN"].includes(v.type), { message: "This movement has no amount", path: ["amount"] })
   .refine((v) => v.type !== "SHRINKAGE" || (v.reason?.length ?? 0) > 0, { message: "Reason required for shrinkage", path: ["reason"] });
 export type RecordMovementInput = z.infer<typeof recordMovementSchema>;
 
@@ -199,12 +205,9 @@ export type ImportFileInput = z.infer<typeof importFileSchema>;
 export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price", "price_currency"] as const;
 /** Same file with the column stores in Vietnam already use. Both are accepted everywhere. */
 export const PRODUCT_CSV_COLUMNS_VND = [...PRODUCT_CSV_COLUMNS.slice(0, -2), "price_vnd"] as const;
-export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "source", "stockout_flag"] as const;
+export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "unit_price", "discount", "currency", "source", "stockout_flag"] as const;
 
 /* ---------------- Documents / OCR review (M1.5) ---------------- */
-
-/** minor units of the invoice's currency */
-const moneyMinor = z.string().trim().regex(/^\d{1,15}$/, "Minor units as digits");
 
 export const documentLineSchema = z.object({
   /** index into the OCR lines this row came from; null for a row the person added */
@@ -262,12 +265,62 @@ export const dailySalesSchema = z.object({
   /** also record SALE movements so stock goes down (default on in the UI) */
   deductStock: z.boolean(),
   lines: z
-    .array(z.object({ productId: z.uuid(), qty: z.number().int().min(0).max(1_000_000) }))
+    .array(
+      z.object({
+        productId: z.uuid(),
+        qty: z.number().int().min(0).max(1_000_000),
+        /** selling price of one unit that day. null = not known; left out = the shelf price, if it was already in force that day */
+        unitPriceMinor: moneyMinor.nullable().optional(),
+        currency: currencySchema.optional(),
+        /** total discount on this product that day */
+        discountMinor: moneyMinor.optional(),
+      }).refine((l) => (l.unitPriceMinor == null) || l.currency !== undefined, { message: "Name the currency of the price", path: ["currency"] })
+        .refine((l) => l.discountMinor === undefined || l.unitPriceMinor != null, { message: "A discount needs a price", path: ["discountMinor"] }),
+    )
     .min(1)
     .max(500)
     .refine((ls) => new Set(ls.map((l) => l.productId)).size === ls.length, "Each product once"),
 });
 export type DailySalesInput = z.infer<typeof dailySalesSchema>;
+
+/* ---------- Revenue and cost (M3.2 hardening) ---------- */
+const amountReason = z.string().trim().min(3).max(300);
+
+/** One recorded sale or customer return. expectedRevision: what the person saw (0 = no amount yet). A change needs a reason. */
+export const saleAmountSchema = z
+  .object({
+    saleId: z.uuid().optional(),
+    movementId: z.uuid().optional(),
+    currency: currencySchema,
+    /** a sale: price of one unit. A return: the total refund. */
+    amountMinor: moneyMinor,
+    discountMinor: moneyMinor.optional(),
+    expectedRevision: z.number().int().min(0),
+    reason: amountReason.optional(),
+  })
+  .refine((v) => (v.saleId === undefined) !== (v.movementId === undefined), { message: "Name one sale or one return", path: ["saleId"] })
+  .refine((v) => v.movementId === undefined || v.discountMinor === undefined, { message: "A refund has no discount", path: ["discountMinor"] })
+  .refine((v) => v.expectedRevision === 0 || v.reason !== undefined, { message: "Enter a reason", path: ["reason"] });
+export type SaleAmountInput = z.infer<typeof saleAmountSchema>;
+
+/** Fills in the price of one product's sales that have none, over a range of days. Never changes an existing price. */
+export const missingPricesSchema = z.object({
+  productId: z.uuid(),
+  from: z.iso.date(),
+  to: z.iso.date(),
+  unitPriceMinor: moneyMinor,
+  currency: currencySchema,
+}).refine((v) => v.from <= v.to, { message: "The first day is after the last", path: ["from"] });
+export type MissingPricesInput = z.infer<typeof missingPricesSchema>;
+
+/** The cost of the stock on hand: costMinor for every perUnits units. */
+export const productCostSchema = z.object({
+  costMinor: moneyMinor,
+  perUnits: z.number().int().min(1).max(1_000_000),
+  currency: currencySchema,
+  reason: amountReason,
+});
+export type ProductCostInput = z.infer<typeof productCostSchema>;
 
 /* ---------- Assistant (read-only) ---------- */
 export const ASSISTANT_QUESTION_MAX = 500;

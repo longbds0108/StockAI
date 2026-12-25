@@ -31,9 +31,10 @@ By hand instead of the script: `DATABASE_URL="$DIRECT_URL" pnpm db:migrate`, the
 
 Later migrations: apply them **before** deploying the code that needs them. Every push to `main` deploys, so run this first:
 ```bash
-bash packages/db/scripts/migrate-neon.sh
+bash packages/db/scripts/neon-branch-check.sh            # 1. on a Neon branch made for this: the full rehearsal
+bash packages/db/scripts/migrate-neon.sh --production    # 2. production, only after step 1 passed for the same migrations
 ```
-It asks for the owner string (hidden), applies the migrations and the grants of the new tables, compares row counts and totals before and after, and changes no password. `setup-neon.sh` is for a new project only: it sets new passwords. A migration that adds a table must add its grants to both `migrate-neon.sh` and `prisma/roles.sql`.
+Each asks for the owner string (hidden) and works out by itself whether the database is production or a copy: production's worker writes a heartbeat every 30 seconds, a branch's stands still. If it cannot tell, it changes nothing. `migrate-neon.sh` without `--production` accepts only a branch. Both refuse migrations that drop, delete or rewrite data, and compare a checksum of every existing table before and after. The proof is written to `.data/migration-evidence/` (ignored by Git; no data, host name or password in it). No password is changed. `setup-neon.sh` is for a new project only: it sets new passwords. A migration that adds a table must add its grants to both `scripts/neon-guard.sh` and `prisma/roles.sql`.
 
 ## 2. Cloudflare R2
 

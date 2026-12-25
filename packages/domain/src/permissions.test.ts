@@ -33,6 +33,10 @@ describe("permission matrix", () => {
     expect(can("STAFF", "quote.confirm")).toBe(false);
   });
 
+  it("revenue, cost and profit are for the owner and managers", () => {
+    for (const p of ["finance.read", "finance.manage"] as const) expect([can("MANAGER", p), can("STAFF", p), can("VIEWER", p)]).toEqual([true, false, false]);
+  });
+
   it("viewer is read-only", () => {
     const writes = PERMISSIONS.filter((p) => !p.endsWith(".read"));
     for (const p of writes) expect(can("VIEWER", p)).toBe(false);

@@ -177,6 +177,9 @@ model Store {
   disputes           Dispute[]
   disputeEvents      DisputeEvent[]
   deliveryProofs     DeliveryProof[]
+  saleAmounts        SaleAmount[]
+  costEntries        InventoryCostEntry[]
+  inventoryCosts     InventoryCost[]
 
   @@index([ownerUserId])
   @@map("stores")
@@ -224,6 +227,8 @@ model Product {
   /// shelf price in minor units of priceCurrency
   priceMinor          BigInt?  @map("price_vnd")
   priceCurrency       String   @default("VND") @map("price_currency")
+  /// since when this price has been in force (kept by a trigger); null = since before M3.2, at the latest updatedAt
+  priceSince          DateTime? @map("price_since") @db.Timestamptz(6)
   active              Boolean  @default(true)
   version             Int      @default(1)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -240,6 +245,9 @@ model Product {
   quoteLines      QuoteLine[]
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines    ReceiptLine[]
+  saleAmounts     SaleAmount[]
+  costEntries     InventoryCostEntry[]
+  cost            InventoryCost?
 
   @@unique([storeId, sku])
   @@unique([storeId, barcode])
@@ -315,8 +323,11 @@ model InventoryMovement {
   corrects    InventoryMovement?  @relation("MovementCorrection", fields: [correctsId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   correctedBy InventoryMovement[] @relation("MovementCorrection")
   countRecord InventoryCount?     @relation("CountMovement")
+  costEntry   InventoryCostEntry?
+  refunds     SaleAmount[]
 
   @@unique([storeId, sourceType, sourceId, sourceLine])
+  @@index([storeId, type, happenedAt])
   @@index([storeId, productId, happenedAt(sort: Desc)])
   @@index([storeId, happenedAt])
   @@map("inventory_movements")
@@ -409,11 +420,96 @@ model DailySale {
   store   Store        @relation(fields: [storeId], references: [id], onDelete: Restrict)
   product Product      @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
   batch   ImportBatch? @relation(fields: [batchId, storeId], references: [id, storeId], onDelete: Restrict)
+  amounts SaleAmount[]
 
   @@unique([storeId, productId, date, source, snapshotVersion])
   @@index([storeId, date])
   @@index([storeId, createdAt])
   @@map("daily_sales")
+}
+
+/**
+ * ---------------- Revenue & cost (M3.2 hardening) ----------------
+ */
+
+/// Append-only. What a recorded sale was worth when it was recorded (saleId), or what was refunded for a customer
+/// return (movementId). A correction is a new revision with a reason; the highest revision counts.
+model SaleAmount {
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  saleId         String?  @map("sale_id") @db.Uuid
+  movementId     String?  @map("movement_id") @db.Uuid
+  revision       Int      @default(1)
+  qty            Int
+  currency       String
+  unitPriceMinor BigInt?  @map("unit_price_minor")
+  grossMinor     BigInt   @map("gross_minor")
+  discountMinor  BigInt   @default(0) @map("discount_minor")
+  netMinor       BigInt   @map("net_minor")
+  /// ENTERED, SHELF_PRICE, CSV, or COMPLETED (entered later)
+  source         String
+  reason         String?
+  actorId        String?  @map("actor_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product  Product            @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  sale     DailySale?         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  movement InventoryMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+
+  @@unique([saleId, revision])
+  @@unique([movementId, revision])
+  @@index([storeId])
+  @@map("sale_amounts")
+}
+
+/// Append-only cost side of the stock ledger: one entry per movement, plus the costs a person sets (movementId null).
+model InventoryCostEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  storeId    String   @map("store_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  seq        Int
+  movementId String?  @unique @map("movement_id") @db.Uuid
+  basis      String
+  qtyDelta   Int      @map("qty_delta")
+  currency   String?
+  /// null = unknown, never "free"
+  valueDelta BigInt?  @map("value_delta")
+  qtyAfter   Int      @map("qty_after")
+  valueAfter BigInt?  @map("value_after")
+  reason     String?
+  actorId    String?  @map("actor_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product  Product            @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Restrict)
+  movement InventoryMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, seq])
+  @@index([storeId])
+  @@map("inventory_cost_entries")
+}
+
+/// Current cost per product: a cache of its last cost entry. Total cost of the units on hand; null = unknown.
+model InventoryCost {
+  storeId        String   @map("store_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  seq            Int
+  qty            Int
+  valueMinor     BigInt?  @map("value_minor")
+  currency       String?
+  gap            String?
+  lastValueMinor BigInt?  @map("last_value_minor")
+  lastQty        Int?     @map("last_qty")
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId, storeId], references: [id, storeId], onDelete: Cascade)
+
+  @@id([productId, storeId])
+  @@index([storeId])
+  @@map("inventory_costs")
 }
 
 /**

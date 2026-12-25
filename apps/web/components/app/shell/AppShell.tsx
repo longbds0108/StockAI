@@ -18,16 +18,17 @@ type Props = {
   store: ShellStore;
   user: ShellUser;
   canAudit: boolean;
+  canFinance: boolean;
   signOut: () => Promise<void>;
   children: React.ReactNode;
 };
 
-export function AppShell({ initialCollapsed, stores, store, user, canAudit, signOut, children }: Props) {
+export function AppShell({ initialCollapsed, stores, store, user, canAudit, canFinance, signOut, children }: Props) {
   const { t } = useI18n();
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawer, setDrawer] = useState(false);
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.needsAudit || canAudit) }));
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (!i.needsAudit || canAudit) && (!i.needsFinance || canFinance)) }));
 
   function toggle() {
     const next = !collapsed;

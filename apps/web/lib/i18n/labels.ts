@@ -107,6 +107,10 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "document.manual": "common.enteredADocumentByHand",
   "document.discard": "common.discardDocument",
   "sales.record": "common.recordDailySales",
+  "sale.amount": "finance.auditSaleAmount",
+  "sale.prices_filled": "finance.auditPricesFilled",
+  "cost.set": "finance.auditCostSet",
+  "cost.sync": "finance.auditCostSync",
 };
 
 export const MOVEMENT_LABEL: Record<string, string> = {
@@ -119,6 +123,20 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   COUNT_ADJUSTMENT: "common.stockCount",
   CORRECTION: "common.correct",
 };
+
+/** where the cost of a ledger line comes from */
+export const COST_BASIS_LABEL: Record<string, string> = {
+  PURCHASE_ORDER: "finance.basisOrder",
+  INVOICE: "finance.basisInvoice",
+  ENTERED: "common.manualEntry",
+  AVERAGE: "finance.averageCost",
+  REVERSAL: "common.correct",
+  UNKNOWN: "finance.basisUnknown",
+};
+export const COST_GAP_LABEL = {
+  COST_MISSING: "finance.costMissing",
+  MIXED_CURRENCY: "finance.costMixed",
+} as const;
 
 export const STOCK_STATUS_LABEL = {
   UNKNOWN: "common.noStockFigure",

@@ -106,7 +106,8 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm --filter @stockai/worker resilience` | Worker failure drills on `stockai_resilience_test`: kill -9, SIGTERM, database and storage outage. Needs the worker build |
 | `pnpm --filter @stockai/worker bench:ocr`, `bench:db` | OCR cost on this machine; database latency for the URL in `BENCH_DATABASE_URL` |
 | `pnpm --filter @stockai/worker storage:migrate` | Copy local documents to R2 with checksum checks (dry run unless `--apply`) |
-| `packages/db/scripts/migrate-neon.sh` | Apply new migrations to a hosted database without changing any password |
+| `packages/db/scripts/neon-branch-check.sh` | Rehearse new migrations on a Neon branch: old and new app versions, rollback, checksums. Refuses production |
+| `packages/db/scripts/migrate-neon.sh` | Apply new migrations to a Neon branch, or to production with `--production` after a passed rehearsal. Changes no password |
 | `packages/db/scripts/backup.sh`, `restore.sh`, `drill.sh` | Database backup, restore into an empty database, and a drill on test databases |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
@@ -119,6 +120,10 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm typecheck` | TypeScript in every package |
 | `pnpm test` | Unit + integration tests. Resets the database in `TEST_DATABASE_URL` (name must contain `test`) |
 | `pnpm test:e2e` | Playwright on a dev server at port 3100 plus a real worker (health on 3101), using `E2E_DATABASE_URL` (name must contain `e2e`) |
+
+## Revenue, inventory value and gross profit
+
+Page: `/app/finance` (owner and manager). Revenue comes from recorded sales only, at the price stored with each sale. Stock is valued at moving weighted average purchase cost, never at the selling price. A missing price or cost is shown as missing, not as 0, and gross profit appears only when both are known. Formulas and limits: [docs/evidence/M3.2-hardening.md](docs/evidence/M3.2-hardening.md).
 
 ## Forecasting (M2)
 

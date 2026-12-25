@@ -29,6 +29,7 @@ const KIND_INFO: Record<Kind, { label: string; columns: readonly string[]; requi
     notes: [
       "inventory.usedAsSalesHistoryForForecasting",
       "inventory.dateYyyyMmDdOrDd",
+      "inventory.salesPriceColumns",
       "inventory.daysThatAlreadyHaveSalesSame",
     ],
   },

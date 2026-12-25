@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { normalizeHeader, parseBoolLoose, parseCsv, parseDateLoose, parseDecimalLoose, parseIntLoose } from "@stockai/domain";
+import { createHash, randomUUID } from "node:crypto";
+import { normalizeHeader, parseBoolLoose, parseCsv, parseDateLoose, parseDecimalLoose, parseIntLoose, saleAmount } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
 import { AppError, createProductSchema, currencyInfo, isCurrencyCode, LEGACY_CURRENCY, toMinor, type ImportFileInput, type ImportKindValue } from "@stockai/shared";
 import { getDb } from "../db";
@@ -8,6 +8,8 @@ import { hasPermission, type StoreAccess } from "../permissions/access";
 import type { MessageKey } from "../../i18n/core";
 import { readerI18n } from "../text";
 import { recordAudit } from "./audit";
+import { recordCosts, type CostedMovement } from "./costs";
+import { lockStoreRow } from "./procurement-common";
 import { applyMovement } from "./inventory";
 
 /**
@@ -62,13 +64,16 @@ const SALES_ALIASES: Record<string, string> = {
   qty: "qty", so_luong: "qty", sl: "qty", so_ban: "qty",
   source: "source", nguon: "source",
   stockout_flag: "stockout_flag", stockout: "stockout_flag", het_hang: "stockout_flag",
+  unit_price: "unit_price", price: "unit_price", gia_ban: "unit_price", don_gia: "unit_price", gia: "unit_price",
+  discount: "discount", giam_gia: "discount", chiet_khau: "discount",
+  currency: "currency", loai_tien: "currency", tien_te: "currency",
 };
 const REQUIRED: Record<ImportKindValue, string[]> = { PRODUCTS: ["sku", "name", "base_unit"], SALES: ["sku", "date", "qty"] };
 
 type Parsed = {
   preview: ImportPreview;
   products: { line: number; input: ReturnType<typeof createProductSchema.parse>; openingQty: number | null }[];
-  sales: { line: number; productId: string; date: string; qty: number; source: "CSV" | "POS" | "MANUAL"; stockout: boolean }[];
+  sales: { line: number; productId: string; date: string; qty: number; source: "CSV" | "POS" | "MANUAL"; stockout: boolean; amount: { currency: string; unitPrice: bigint; gross: bigint; discount: bigint; net: bigint } | null }[];
 };
 
 function requireImportPermission(access: StoreAccess, kind: ImportKindValue) {
@@ -257,6 +262,20 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       if (!source) messages.push(t("import.source"));
       const stockout = parseBoolLoose(c("stockout_flag"));
       if (stockout === null) messages.push(t("import.stockout"));
+      // the price is optional: without one the sale counts for quantities, and revenue says it is incomplete
+      const price = readPrice(c("unit_price"), "", c("currency").toUpperCase(), store.currency, fmt.parseMoney);
+      const discount = readPrice(c("discount"), "", c("currency").toUpperCase(), store.currency, fmt.parseMoney);
+      for (const p of [price, discount]) if ("problem" in p && !messages.includes(t(p.problem, { currency: p.currency }))) messages.push(t(p.problem, { currency: p.currency }));
+      let amount: Parsed["sales"][number]["amount"] = null;
+      if (!("problem" in price) && !("problem" in discount) && qty !== null && qty <= MAX_QTY) {
+        if (price.minor !== null) {
+          try {
+            amount = { currency: price.currency, unitPrice: BigInt(price.minor), ...saleAmount(BigInt(price.minor), qty, BigInt(discount.minor ?? 0)) };
+          } catch {
+            messages.push(t("import.discountTooBig"));
+          }
+        } else if (discount.minor !== null) messages.push(t("import.discountNeedsPrice"));
+      }
       if (productId && date && source) {
         const key = `${productId}|${date}|${source}`;
         const prev = seen.get(key);
@@ -271,7 +290,7 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
         messages,
       };
       rows.push(row);
-      if (row.status === "CREATE") candidates.push({ row, sale: { line: r.line, productId: productId!, date: date!, qty: qty!, source: source!, stockout: stockout! } });
+      if (row.status === "CREATE") candidates.push({ row, sale: { line: r.line, productId: productId!, date: date!, qty: qty!, source: source!, stockout: stockout!, amount } });
     }
     if (candidates.length) {
       const existing = await db.dailySale.findMany({
@@ -335,6 +354,7 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
   try {
     return await getDb().$transaction(
       async (tx) => {
+        await lockStoreRow(tx, access.storeId);
         const batch = await tx.importBatch.create({
           data: {
             storeId: access.storeId,
@@ -348,6 +368,7 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
           },
         });
         if (input.kind === "PRODUCTS") {
+          const stocked: CostedMovement[] = [];
           for (const p of products) {
             const { priceMinor, priceCurrency, estimatedDailySales, ...rest } = p.input;
             delete rest.priceVnd; // the parser always fills priceMinor
@@ -371,7 +392,7 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
             });
             if (p.openingQty && p.openingQty > 0) {
               // opening stock typed into a file is not a physical count: the product stays "cần kiểm kê"
-              await applyMovement(tx, {
+              const movement = await applyMovement(tx, {
                 storeId: access.storeId,
                 productId: row.id,
                 type: "OPENING",
@@ -383,13 +404,17 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
                 reason: `CSV ${input.fileName}`,
                 expectedVersion: 0,
               });
+              stocked.push({ movement });
             } else if (p.openingQty === 0) {
               await tx.inventoryBalance.create({ data: { storeId: access.storeId, productId: row.id, onHand: 0 } });
             }
           }
+          await recordCosts(tx, access.storeId, stocked);
         } else {
+          const ids = sales.map(() => randomUUID());
           await tx.dailySale.createMany({
-            data: sales.map((s) => ({
+            data: sales.map((s, i) => ({
+              id: ids[i]!,
               storeId: access.storeId,
               productId: s.productId,
               date: new Date(`${s.date}T00:00:00Z`),
@@ -400,6 +425,13 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
               batchId: batch.id,
               actorId: access.userId,
             })),
+          });
+          await tx.saleAmount.createMany({
+            data: sales.flatMap((s, i) =>
+              s.amount
+                ? [{ storeId: access.storeId, productId: s.productId, saleId: ids[i]!, qty: s.qty, currency: s.amount.currency, unitPriceMinor: s.amount.unitPrice, grossMinor: s.amount.gross, discountMinor: s.amount.discount, netMinor: s.amount.net, source: "CSV", actorId: access.userId }]
+                : [],
+            ),
           });
         }
         const result: ImportResult = {

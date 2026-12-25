@@ -5,6 +5,7 @@ import { isUuid, type StoreAccess } from "../permissions/access";
 import { amountOut } from "../procurement/money";
 import { recordAudit } from "./audit";
 import { forecastSettingsChanged, queueSettingsRefresh } from "./forecast";
+import { lockStoreRow } from "./procurement-common";
 
 export type ProductDto = {
   id: string;
@@ -79,6 +80,7 @@ function mapUniqueError(err: unknown): never {
 export async function createProduct(access: StoreAccess, input: CreateProductInput, requestId?: string) {
   try {
     return await getDb().$transaction(async (tx) => {
+      await lockStoreRow(tx, access.storeId);
       const store = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
       const row = await tx.product.create({
         data: { priceCurrency: store.currency, ...(toData(input) as Prisma.ProductUncheckedCreateInput), storeId: access.storeId },

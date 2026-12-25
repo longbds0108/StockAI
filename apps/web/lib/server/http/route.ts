@@ -61,7 +61,9 @@ function failure(err: unknown, requestId: string): { status: number; body: ApiFa
     };
   }
   // Prisma could not obtain a pool connection in time (heavy contention): retryable, not an internal error
-  if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "P2028") {
+  // or PostgreSQL ended this transaction so that another one could go on: nothing was written, the person can try again
+  const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
+  if (code === "P2028" || code === "P2034" || (code === "P2010" && /40P01|40001/.test(String((err as Error).message)))) {
     return { status: 503, body: { error: { code: "BUSY", message: "The store is busy with other updates. Try again in a moment.", requestId } } };
   }
   // the database or the file storage is unreachable: say so, with a status clients and monitors can act on

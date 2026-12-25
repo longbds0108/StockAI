@@ -35,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         store={{ ...pick(store), walletAddress: wallet?.address ?? null }}
         user={{ email: actor.email ?? t("common.account"), roleLabel: t(ROLE_LABEL[store.role]) }}
         canAudit={hasPermission(access, "audit.read")}
+        canFinance={hasPermission(access, "finance.read")}
         signOut={doSignOut}
       >
         {children}

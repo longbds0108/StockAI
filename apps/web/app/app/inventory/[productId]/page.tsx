@@ -5,13 +5,15 @@ import { ArrowLeft, ClipboardCheck, History, PencilLine } from "lucide-react";
 import { ProductAvatar } from "@/components/app/ProductAvatar";
 import { CorrectMovementButton } from "@/components/app/inventory/CorrectMovementButton";
 import { StockActionDrawer } from "@/components/app/inventory/StockActionDrawer";
+import { SetCostButton } from "@/components/app/finance/FinanceForms";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, isUuid, requireStoreAccess } from "@/lib/server/permissions/access";
+import { productCostSummary } from "@/lib/server/services/finance";
 import { getInventoryItem, listMovements } from "@/lib/server/services/inventory";
-import { MOVEMENT_LABEL, STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
+import { COST_BASIS_LABEL, COST_GAP_LABEL, MOVEMENT_LABEL, STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
 
 export const generateMetadata = pageTitle("inventory.stockHistoryPageTitle");
 
@@ -32,6 +34,7 @@ export default async function InventoryItemPage({ params, searchParams }: { para
   );
   const actorIds = [...new Set(movements.map((m) => m.actorId).filter((v): v is string => Boolean(v)))];
   const actors = new Map((await getDb().user.findMany({ where: { id: { in: actorIds } }, select: { id: true, email: true } })).map((u) => [u.id, u.email ?? "—"]));
+  const cost = hasPermission(access, "finance.read") ? await productCostSummary(access, productId, 20) : null;
   const canMove = hasPermission(access, "inventory.move");
   const canCount = hasPermission(access, "inventory.count");
   const canCorrect = hasPermission(access, "inventory.correct");
@@ -73,6 +76,43 @@ export default async function InventoryItemPage({ params, searchParams }: { para
           </div>
         )}
       </section>
+
+      {cost && (cost.onHand > 0 || cost.history.length > 0) && (
+        <section id="cost" className="app-card mb-5 overflow-hidden scroll-mt-20">
+          <div className="card-head flex-wrap">
+            <h2 className="card-title">{t("finance.costAndValue")}</h2>
+            {cost.onHand > 0 && hasPermission(access, "finance.manage") && <SetCostButton storeId={store.id} product={{ productId, name: item.name, baseUnit: item.baseUnit, onHand: cost.onHand }} known={cost.valueMinor !== null} />}
+          </div>
+          <dl className="grid grid-cols-2 gap-4 px-5 py-4">
+            <div><dt className="text-[12px] text-muted">{t("finance.averageCost")}</dt><dd className="num text-[18px]">{cost.averageMinor === null ? "—" : fmt.money(cost.averageMinor, cost.currency!)}</dd></div>
+            <div><dt className="text-[12px] text-muted">{t("dashboard.stockValue")}</dt><dd className="num text-[18px]">{cost.valueMinor === null ? "—" : fmt.money(cost.valueMinor, cost.currency!)}</dd></div>
+          </dl>
+          {cost.quality.gap && <p className="alert-info mx-5 mb-4">{t(COST_GAP_LABEL[cost.quality.gap])}</p>}
+          {cost.history.length > 0 && (
+            <details className="border-t border-line-soft">
+              <summary className="cursor-pointer px-5 py-3 text-[13px] text-muted hover:text-ink">{t("finance.costHistory")}</summary>
+              <div className="overflow-x-auto">
+                <table className="data-table">
+                  <thead><tr><th>{t("inventory.time")}</th><th>{t("inventory.type")}</th><th>{t("finance.costFrom")}</th><th className="is-num">{t("inventory.change")}</th><th className="is-num">{t("finance.valueChange")}</th><th className="is-num">{t("finance.averageAfter")}</th><th>{t("common.reason")}</th></tr></thead>
+                  <tbody>
+                    {cost.history.map((h) => (
+                      <tr key={h.seq}>
+                        <td className="whitespace-nowrap text-[12.5px] text-muted">{fmt.dateTime(h.at)}</td>
+                        <td className="whitespace-nowrap">{h.type ? t(MOVEMENT_LABEL[h.type] ?? h.type) : t("finance.costEntered")}</td>
+                        <td className="whitespace-nowrap text-muted">{t(COST_BASIS_LABEL[h.basis] ?? h.basis)}</td>
+                        <td className="is-num whitespace-nowrap">{h.qtyDelta > 0 ? "+" : ""}{fmt.qty(h.qtyDelta)}</td>
+                        <td className="is-num whitespace-nowrap">{h.valueDeltaMinor === null ? "—" : fmt.money(h.valueDeltaMinor, h.currency!)}</td>
+                        <td className="is-num whitespace-nowrap">{h.averageMinor === null ? "—" : fmt.money(h.averageMinor, h.currency!)}</td>
+                        <td className="max-w-[220px] truncate text-muted" title={h.reason ?? undefined}>{h.reason ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+        </section>
+      )}
 
       <section className="app-card overflow-hidden">
         <div className="card-head border-b border-line-soft px-5 py-4">

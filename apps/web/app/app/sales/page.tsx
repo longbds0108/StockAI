@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { storeToday } from "@/lib/server/services/sales";
+import { shelfPriceSince, storeToday } from "@/lib/server/services/sales";
 
 export const generateMetadata = pageTitle("sales.salesPageTitle");
 
@@ -47,7 +47,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 100,
-      select: { id: true, date: true, qty: true, source: true, stockoutFlag: true, provenance: true, product: { select: { id: true, name: true, sku: true, baseUnit: true } } },
+      select: { id: true, date: true, qty: true, source: true, stockoutFlag: true, provenance: true, amounts: { orderBy: { revision: "desc" }, take: 1, select: { netMinor: true, currency: true } }, product: { select: { id: true, name: true, sku: true, baseUnit: true } } },
     }),
   ]);
   const m30 = last30[0] ?? { qty: 0, days: 0, stockout: 0 };
@@ -58,9 +58,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         await db.product.findMany({
           where: { storeId: access.storeId, active: true },
           orderBy: { name: "asc" },
-          select: { id: true, name: true, sku: true, baseUnit: true, balance: { select: { onHand: true } } },
+          select: { id: true, name: true, sku: true, baseUnit: true, priceMinor: true, priceCurrency: true, priceSince: true, updatedAt: true, balance: { select: { onHand: true } } },
         })
-      ).map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: p.baseUnit, onHand: p.balance?.onHand ?? null }))
+      ).map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: p.baseUnit, onHand: p.balance?.onHand ?? null, priceMinor: p.priceMinor?.toString() ?? null, priceCurrency: p.priceCurrency, priceSince: shelfPriceSince(p, store.timezone) }))
     : [];
   const actions =
     canImport || canRecord ? (
@@ -116,8 +116,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                         {r.stockoutFlag && <span className="badge badge-warning">{t("common.outOfStock")}</span>}
                       </p>
                     </Link>
-                    <span className="w-20 shrink-0 text-right">
+                    <span className="w-28 shrink-0 text-right">
                       <span className="num text-[15px] font-[620]">{fmt.qty(r.qty)}</span> <span className="text-[11.5px] text-muted">{fmt.unit(r.product.baseUnit)}</span>
+                      {r.qty > 0 && <span className="num block truncate text-[11.5px] !font-normal text-muted">{r.amounts[0] ? fmt.money(r.amounts[0].netMinor, r.amounts[0].currency) : t("sales.noPrice")}</span>}
                     </span>
                   </li>
                 ))}

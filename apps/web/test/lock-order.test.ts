@@ -3,6 +3,9 @@ import { getDb } from "@/lib/server/db";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { createProduct } from "@/lib/server/services/products";
 import { withStoreLock } from "@/lib/server/services/procurement-common";
+import { applyImport } from "@/lib/server/services/imports";
+import { reconcileStore, recordMovement } from "@/lib/server/services/inventory";
+import { recordDailySales } from "@/lib/server/services/sales";
 import { requestForecastRun } from "@/lib/server/services/forecast";
 import { makeProduct, makeStore } from "./factories";
 
@@ -33,5 +36,22 @@ describe("lock order between store writes and forecast queueing", () => {
     const results = await Promise.allSettled([stockWrite, productWrite, manual]);
     expect(results.map((r) => (r.status === "rejected" ? String(r.reason?.message ?? r.reason).slice(0, 300) : "ok"))).toEqual(["ok", "ok", "ok"]);
     expect(await getDb().forecastRun.count({ where: { storeId: store.id, status: "QUEUED" } })).toBe(1);
+  });
+
+  it("a day's sales, movements, receipts of new stock and counts of the same products do not deadlock", async () => {
+    const { store, owner } = await makeStore("Lock order 2");
+    const access = await requireStoreAccess(owner, store.id, "inventory.move");
+    for (let round = 1; round <= 6; round++) {
+      const [a, b] = await Promise.all([1, 2].map(() => makeProduct(owner, store.id, { baseUnit: "lon", packSize: 1 })));
+      for (const p of [a!, b!]) await recordMovement(access, { productId: p.id, type: "OPENING", qty: 100 });
+      const day = new Date(Date.now() - round * 86_400_000).toISOString().slice(0, 10);
+      const results = await Promise.allSettled([
+        recordDailySales(access, { date: day, deductStock: true, lines: [{ productId: b!.id, qty: 5 }, { productId: a!.id, qty: 5 }] }),
+        ...Array.from({ length: 6 }, (_, i) => recordMovement(access, { productId: (i % 2 ? a! : b!).id, type: i % 3 ? "SALE" : "RECEIPT", qty: 1 })),
+        applyImport(access, { kind: "PRODUCTS", fileName: `n${round}.csv`, content: `sku,name,base_unit,opening_qty\nN${round}-1,New,lon,5\nN${round}-2,New,lon,5` }),
+      ]);
+      expect(results.map((r) => (r.status === "rejected" ? String(r.reason?.message ?? r.reason).slice(0, 300) : "ok"))).toEqual(results.map(() => "ok"));
+    }
+    expect(await reconcileStore(access)).toEqual([]);
   });
 });

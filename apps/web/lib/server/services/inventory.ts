@@ -5,6 +5,8 @@ import { AppError, type RecordCountInput, type RecordMovementInput } from "@stoc
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
+import { recordCosts } from "./costs";
+import { lockStoreRow } from "./procurement-common";
 
 type Tx = Prisma.TransactionClient;
 type MovementType = Prisma.InventoryMovementCreateInput["type"];
@@ -87,6 +89,7 @@ export type LedgerEntry = {
  * Applies one ledger entry inside the caller's transaction: updates the cached balance with a single
  * guarded statement (row lock, never below zero, optional version check), then appends the movement.
  * A duplicate source tuple raises a unique violation, which rolls the whole transaction back.
+ * The caller then passes its movements to recordCosts() once, in the same transaction.
  */
 export async function applyMovement(tx: Tx, e: LedgerEntry): Promise<MovementRow> {
   if (!Number.isSafeInteger(e.delta) || e.delta === 0) throw new AppError("VALIDATION_FAILED", "Movement must change stock");
@@ -173,6 +176,7 @@ export async function recordMovement(access: StoreAccess, input: RecordMovementI
         // opening stock only for a product with no stock history; later fixes go through a count
         if (existing) throw new AppError("OPENING_EXISTS", "Opening stock already recorded");
       }
+      await lockStoreRow(tx, access.storeId);
       const row = await applyMovement(tx, {
         storeId: access.storeId,
         productId: input.productId,
@@ -185,6 +189,14 @@ export async function recordMovement(access: StoreAccess, input: RecordMovementI
         happenedAt: input.happenedAt ? new Date(input.happenedAt) : undefined,
         ...(input.type === "OPENING" ? { expectedVersion: 0, markCounted: true } : {}),
       });
+      const amount = input.amount && { currency: input.amount.currency, minor: BigInt(input.amount.minor) };
+      const refund = input.type === "CUSTOMER_RETURN" ? amount : undefined;
+      await recordCosts(tx, access.storeId, [{ movement: row, cost: amount && !refund ? { ...amount, basis: "ENTERED" } : null }]);
+      if (refund) {
+        await tx.saleAmount.create({
+          data: { storeId: access.storeId, productId: input.productId, movementId: row.id, qty: input.qty, currency: refund.currency, grossMinor: refund.minor, netMinor: refund.minor, source: "ENTERED", actorId: access.userId },
+        });
+      }
       const dto = toMovementDto(row);
       await recordAudit(tx, {
         storeId: access.storeId,
@@ -192,7 +204,7 @@ export async function recordMovement(access: StoreAccess, input: RecordMovementI
         action: "inventory.move",
         resource: "inventory_movement",
         resourceId: row.id,
-        after: dto,
+        after: input.amount ? { ...dto, amount: input.amount } : dto,
         requestId,
       });
       return dto;
@@ -233,6 +245,7 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
     const delta = input.countedQty - expectedQty;
 
     let movement: MovementRow | null = null;
+    await lockStoreRow(tx, access.storeId);
     if (delta !== 0) {
       movement = await applyMovement(tx, {
         storeId: access.storeId,
@@ -247,6 +260,7 @@ export async function recordCount(access: StoreAccess, input: RecordCountInput, 
         expectedVersion: version,
         markCounted: true,
       });
+      await recordCosts(tx, access.storeId, [{ movement }]);
     } else if (bal) {
       const touched = await tx.inventoryBalance.updateMany({
         where: { productId: input.productId, storeId: access.storeId, version },
@@ -307,6 +321,7 @@ export async function correctMovement(access: StoreAccess, movementId: string, r
       if (orig.type === "CORRECTION") throw new AppError("BAD_REQUEST", "A correction cannot be corrected; record a new movement instead");
       const already = await tx.inventoryMovement.findFirst({ where: { correctsId: orig.id, storeId: access.storeId }, select: { id: true } });
       if (already) throw new AppError("ALREADY_CORRECTED", "This movement was already corrected");
+      await lockStoreRow(tx, access.storeId);
       const row = await applyMovement(tx, {
         storeId: access.storeId,
         productId: orig.productId,
@@ -318,6 +333,7 @@ export async function correctMovement(access: StoreAccess, movementId: string, r
         reason,
         correctsId: orig.id,
       });
+      await recordCosts(tx, access.storeId, [{ movement: row }]);
       const dto = toMovementDto(row);
       await recordAudit(tx, {
         storeId: access.storeId,

@@ -39,6 +39,16 @@ export async function withStoreLock<T>(
   }
 }
 
+/**
+ * Before the first write of every transaction that changes stock, sales or the product list. Triggers count those changes in
+ * the store row, so each of these transactions locks it sooner or later. Taken late, two of them could hold what the
+ * other needs (a day's sales: store row, then stock; a movement: stock, then store row) and PostgreSQL ended one with
+ * "deadlock detected". Order: store lock → store row → everything else → forecast queue lock.
+ */
+export async function lockStoreRow(tx: Tx, storeId: string): Promise<void> {
+  await tx.$executeRaw`SELECT id FROM stores WHERE id = ${storeId}::uuid FOR NO KEY UPDATE`;
+}
+
 export async function requireSupplierRow(tx: Tx, storeId: string, supplierId: string) {
   const s = await tx.supplier.findFirst({ where: { id: supplierId, storeId } });
   if (!s) throw new AppError("NOT_FOUND", "Supplier not found");

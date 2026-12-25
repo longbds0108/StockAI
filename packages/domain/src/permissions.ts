@@ -39,6 +39,10 @@ export const PERMISSIONS = [
   "order.supplierConfirm",
   "order.receive",
   "payment.record",
+  /** revenue, stock value, cost and gross profit */
+  "finance.read",
+  /** enter missing selling prices, refunds and costs */
+  "finance.manage",
   "treasury.read",
   "treasury.manage",
 ] as const;
@@ -78,6 +82,8 @@ const MANAGER: Permission[] = [
   "supplier.manage",
   "quote.confirm",
   "order.supplierConfirm",
+  "finance.read",
+  "finance.manage",
 ];
 
 const MATRIX: Record<Role, ReadonlySet<Permission>> = {

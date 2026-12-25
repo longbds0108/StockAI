@@ -63,7 +63,7 @@ The approval hash of a VND order is compared with a value recorded before the ch
 - **1 USDC is taken as 1 USD.** It is an assumption, not a market price, and the screen says so.
 - Rates are daily reference rates, not offers. They start on the first day of use; there is no older history.
 - OCR reads Vietnamese and Latin letters. Japanese and Thai invoices need manual entry. On 13 rendered synthetic images it found the currency for `$`, `S$`, `€`, `đ` and every three- or four-letter code, but it cannot read the signs `¥` and `฿`: the draft then uses the store currency and says so.
-- The dashboard shows no revenue and no stock value ("—"). Neither has been built, so there is no total that could mix currencies.
+- Revenue and stock value came later, with [M3.2](M3.2-hardening.md). At this milestone the dashboard showed "—" for both.
 - No customs duty, import tax, freight or landed cost.
 - Units are named and suggested by region; quantities are not converted (kg to lb).
 - A store's currency can be changed; earlier amounts keep theirs, so one list can show two currencies. Totals are never added across currencies.

@@ -1,46 +1,60 @@
 #!/usr/bin/env bash
 # Applies new migrations to a hosted database that setup-neon.sh already prepared (docs/deployment.md, section 1).
-#   bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh
-# Asks for the owner connection string (hidden). Changes no password: the web and worker strings keep working.
-# Nothing secret is printed or written to a file. Running it again is safe.
+#   bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh                a Neon branch (default); refuses production
+#   bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh --production   production; needs a passed neon-branch-check.sh
+# Asks for the owner connection string (hidden). Changes no password. Nothing secret is printed or written to a file.
+# Only migrations that add things are accepted. Running it again is safe.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
-source "$here/pgenv.sh"
-test_mode="${SETUP_NEON_TEST:-}" # the script's own test: a local server
-cd "$here/.."
+source "$(cd "$(dirname "$0")" && pwd)/neon-guard.sh"
+target=branch
+case "${1:-}" in "") ;; --production) target=production ;; *) stop "chỉ nhận --production hoặc không có gì." ;; esac
 
-echo "Dán chuỗi kết nối Neon của tài khoản CHỦ database rồi nhấn Enter (chuỗi sẽ không hiện ra):"
-IFS= read -rs input
-echo
-url="$(printf %s "$input" | grep -oE "postgres(ql)?://[^'\" ]+" | head -1 || true)"
-[ -n "$url" ] || { echo "Không thấy chuỗi bắt đầu bằng postgresql:// . Chưa thay đổi gì, hãy chạy lại."; exit 1; }
-url="${url/-pooler./.}"
-use_url "$url"
-if [ -z "$test_mode" ]; then case "$PGHOST" in *.neon.tech) ;; *) echo "Máy chủ ${PGHOST} không phải Neon. Chưa thay đổi gì."; exit 1 ;; esac; fi
-case "$PGUSER" in stockai_web | stockai_worker) echo "Đây là vai trò ${PGUSER}, không phải tài khoản chủ. Chưa thay đổi gì."; exit 1 ;; esac
-echo "Máy chủ:  ${PGHOST}"
-echo "Database: $PGDATABASE"
-psql -Atqc "SELECT 1" >/dev/null || { echo "Không kết nối được. Chưa thay đổi gì."; exit 1; }
-[ "$(psql -Atqc "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AND (SELECT count(*) FROM pg_roles WHERE rolname IN ('stockai_web', 'stockai_worker')) = 2")" = "t" ] || {
-  echo "Database này chưa được chuẩn bị bằng setup-neon.sh. Chưa thay đổi gì."; exit 1; }
+if [ "$target" = production ]; then
+  [ -f "$evidence_dir/branch-check-$(migrations_sha).ok" ] || stop "chưa có lần kiểm tra Neon branch nào đạt cho đúng bộ migration này. Hãy chạy neon-branch-check.sh trước."
+  read_owner_url "PRODUCTION: dán chuỗi kết nối của tài khoản CHỦ rồi nhấn Enter (chuỗi sẽ không hiện ra):"
+else
+  read_owner_url "Dán chuỗi kết nối của NEON BRANCH (tài khoản CHỦ) rồi nhấn Enter (chuỗi sẽ không hiện ra):"
+fi
+echo "Máy chủ trong chuỗi vừa dán: $(server_name)-..."
+echo "Đang xác định đây là production hay branch (tối đa 2 phút)..."
+kind="$(database_kind)"
+case "$target/$kind" in
+  branch/copy) echo "Đã xác nhận: đây là bản sao, không phải production." ;;
+  branch/live) stop "ĐÂY LÀ PRODUCTION (có ứng dụng đang dùng). Chưa thay đổi gì." ;;
+  production/live) echo "Đã xác nhận: đây là production." ;;
+  production/copy) stop "bạn chọn --production nhưng đây là một bản sao. Chưa thay đổi gì." ;;
+  *) stop "không chứng minh được đây là production hay branch. Chưa thay đổi gì." ;;
+esac
 
-# amounts and row counts: a migration must not change them
-totals() {
-  psql -Atqc "SELECT (SELECT count(*) FROM stores), (SELECT count(*) || '/' || coalesce(sum(price_vnd), 0) FROM products), (SELECT count(*) || '/' || coalesce(sum(shipping_fee_vnd), 0) FROM quotes), (SELECT count(*) || '/' || coalesce(sum(total_vnd), 0) FROM purchase_orders), (SELECT count(*) FROM documents), (SELECT count(*) FROM inventory_movements)"
-}
-before="$(totals)"
-printf "Gõ  yes  để chạy migration (không đổi mật khẩu): "
+pending="$(pending_migrations)"
+refuse_destructive "$pending"
+if [ -z "$pending" ]; then echo "Không có migration mới; chỉ kiểm tra lại quyền."; else echo "Migration sẽ chạy:"; printf '  %s\n' $pending; fi
+word=yes; [ "$target" = branch ] || word=production
+printf "Gõ  %s  để tiếp tục (không đổi mật khẩu): " "$word"
 read -r answer
-[ "$answer" = "yes" ] || { echo "Đã dừng. Chưa thay đổi gì."; exit 1; }
+[ "$target" = production ] || case "$answer" in [Yy][Ee][Ss]) answer=yes ;; esac # production: exactly the word
+[ "$answer" = "$word" ] || stop "chưa thay đổi gì."
 
-echo "1/2 Migration..."
-DATABASE_URL="$url" DIRECT_URL="$url" pnpm exec prisma migrate deploy 2>&1 | grep -vE "^$|Loaded Prisma|schema loaded" | sed -E 's#://[^ ]*@#://[redacted]@#g'
-# the grants of the new tables, as in prisma/roles.sql (the worker does not need them)
-psql -v ON_ERROR_STOP=1 -qc "GRANT SELECT, INSERT ON exchange_rates, fx_snapshots TO stockai_web" -c "REVOKE UPDATE, DELETE ON exchange_rates, fx_snapshots FROM stockai_web"
-
-echo "2/2 Kiểm tra..."
-after="$(totals)"
-[ "$before" = "$after" ] || { echo "LỖI: số liệu trước và sau khác nhau. Hãy báo lại, đừng deploy."; echo "trước: $before"; echo "sau:   $after"; exit 1; }
-echo "Số dòng và tổng tiền trước và sau giống nhau."
-[ "$(psql -Atqc "SELECT has_table_privilege('stockai_web', 'exchange_rates', 'INSERT') AND NOT has_table_privilege('stockai_web', 'exchange_rates', 'UPDATE') AND has_table_privilege('stockai_worker', 'stores', 'SELECT')")" = "t" ] || { echo "LỖI: quyền của vai trò chưa đúng. Hãy báo lại, đừng deploy."; exit 1; }
+tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:?}"' EXIT
+echo "1/3 Checksum trước..."
+checksum_plan > "$tmp/plan"; checksum "$tmp/plan" > "$tmp/before"
+echo "2/3 Migration..."
+run_migrations
+echo "3/3 Checksum sau..."
+checksum "$tmp/plan" > "$tmp/after"
+result=GIONG
+if ! cmp -s "$tmp/before" "$tmp/after"; then
+  changed="$(checksum_changes "$tmp/before" "$tmp/after")"
+  if [ "$target" = production ]; then
+    # production is in use: these tables change by themselves
+    changed="$(printf '%s\n' "$changed" | grep -vxE 'worker_heartbeats|outbox_jobs|sessions|verification_tokens|rate_limits|idempotency_records|audit_events|storage_uploads|forecast_runs|forecast_results|exchange_rates' || true)"
+  fi
+  [ -z "$changed" ] || result=KHAC
+fi
+mkdir -p "$evidence_dir"; chmod 700 "$evidence_dir"
+file="$evidence_dir/$(date +%Y%m%d-%H%M%S)-$target.txt"
+{ echo "date: $(date -u +%FT%TZ)"; echo "target: $target"; echo "database: $(printf %s "$PGHOST/$PGDATABASE" | sha) (hash)"; echo "migrations sha256: $(migrations_sha)"; echo "applied: ${pending:-none}" | tr '\n' ' '; echo; echo "result: $result"; echo "--- before: table|rows|checksum"; cat "$tmp/before"; echo "--- after"; cat "$tmp/after"; } > "$file"
+echo "Bằng chứng (không có dữ liệu hay mật khẩu): $file"
+[ "$result" = GIONG ] || { echo "Bảng có thay đổi: "$changed >&2; stop "dữ liệu trước và sau khác nhau. Có thể có người đang dùng app, hoặc là lỗi. Hãy báo lại, đừng deploy."; }
+echo "Dữ liệu trước và sau giống nhau: $(checksum_total "$tmp/before")."
 echo "XONG. Quyền của web và worker đúng, mật khẩu giữ nguyên."

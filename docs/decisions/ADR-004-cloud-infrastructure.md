@@ -27,7 +27,7 @@ The web app and the worker never call each other. The web app writes a job row i
 - The app only uses transaction-scoped locks (`pg_try_advisory_xact_lock`, `pg_advisory_xact_lock`), so it works through the pooler. Prisma Migrate takes a session lock, so a pooled URL is refused for migrations.
 - If `DATABASE_URL` and `DIRECT_URL` name different databases, migration stops. Without this, a test run that overrides only one of them could migrate the database in the other.
 - The session is pinned to UTC with the `TimeZone` startup parameter, one of the few the pooler accepts.
-- **Lock order** (new rule): store lock, then store row, then forecast-queue lock, always last. M3 used one lock for both jobs, and a product edit during a receipt could deadlock (PostgreSQL 40P01). Reproduced and fixed in `test/lock-order.test.ts`.
+- **Lock order** (new rule): store lock, then store row, then forecast-queue lock, always last. M3 used one lock for both jobs, and a product edit during a receipt could deadlock (PostgreSQL 40P01). Reproduced and fixed in `test/lock-order.test.ts`. M3.2 extends it: every write to stock, sales or products locks the store row before its first write (`lockStoreRow`), because a day's sales and a movement of the same product took the store row and the stock row in opposite order.
 
 ### 2. R2 behind `StorageProvider`
 - `LocalStorageProvider` for development, `R2StorageProvider` for staging and production, chosen by `STORAGE_DRIVER`. A hosted deployment refuses to start with local storage.

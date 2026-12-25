@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  ChartColumn,
   Gavel,
   PackageOpen,
   Bot,
@@ -28,6 +29,7 @@ export type NavItem = {
   /** false = module not built yet; the page says so instead of showing data. */
   ready: boolean;
   needsAudit?: boolean;
+  needsFinance?: boolean;
 };
 
 export const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
@@ -63,6 +65,7 @@ export const NAV_GROUPS: { label: MessageKey; items: NavItem[] }[] = [
   {
     label: "nav.finance",
     items: [
+      { href: "/app/finance", label: "finance.finance", icon: ChartColumn, ready: true, needsFinance: true },
       { href: "/app/treasury", label: "common.budget", icon: Wallet, ready: false },
       { href: "/app/transactions", label: "common.transactions", icon: ArrowLeftRight, ready: false },
     ],

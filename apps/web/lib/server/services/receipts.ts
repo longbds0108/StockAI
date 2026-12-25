@@ -4,8 +4,9 @@ import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { storeI18n } from "../text";
 import { recordAudit } from "./audit";
+import { orderLineCost, recordCosts, type CostedMovement } from "./costs";
 import { applyMovement } from "./inventory";
-import { withStoreLock } from "./procurement-common";
+import { lockStoreRow, withStoreLock } from "./procurement-common";
 import { sharesProduct, supplierCompatible } from "../procurement/invoice-match";
 import { loadOrder, openQty, transition, getOrder } from "./orders";
 import { qtyFromInput } from "../procurement/money";
@@ -72,6 +73,7 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
   let outcome: { receiptId: string; complete: boolean };
   try {
     outcome = await withStoreLock(access.storeId, async (tx) => {
+      await lockStoreRow(tx, access.storeId);
       // row lock on the order: a second receipt for the same order waits here, not in the pool
       await tx.$executeRaw`SELECT id FROM purchase_orders WHERE id = ${orderId}::uuid AND store_id = ${access.storeId}::uuid FOR UPDATE`;
       const { t } = await storeI18n(access.storeId, tx);
@@ -172,6 +174,7 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
       const receipt = await tx.receipt.create({
         data: { storeId: access.storeId, orderId: o.id, deliveryRef, deliveredAt, receivedBy: access.userId, note: input.note?.trim().slice(0, 500) || null, invoiceDocumentId },
       });
+      const stocked: CostedMovement[] = [];
       for (const p of countedParsed) {
         const line = byId.get(p.orderLineId)!;
         const idx = parsed.indexOf(p);
@@ -190,7 +193,7 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
         });
         if (p.qtyGood > 0 && !invoiceCovered.has(line.productId)) {
           // stock changes only here, through the ledger; the source tuple makes a replay impossible
-          await applyMovement(tx, {
+          const movement = await applyMovement(tx, {
             storeId: access.storeId,
             productId: line.productId,
             type: "RECEIPT",
@@ -201,11 +204,13 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
             actorId: access.userId,
             reason: t("reason.receipt", { number: o.number, ref: deliveryRef }),
           });
+          stocked.push({ movement, cost: orderLineCost(o.currency, line.unitPriceMinor, p.qtyGood) });
         }
         if (p.qtyGood > 0) {
           await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { qtyReceived: { increment: p.qtyGood } } });
         }
       }
+      await recordCosts(tx, access.storeId, stocked);
       const after = await tx.purchaseOrderLine.findMany({ where: { orderId: o.id } });
       const complete = after.every((l) => l.qtyReceived + l.qtyShort >= l.qtyOrdered);
       await transition(tx, { id: o.id, storeId: o.storeId, status: o.status as OrderStatus, number: o.number }, complete ? "receive_full" : "receive_partial", {
