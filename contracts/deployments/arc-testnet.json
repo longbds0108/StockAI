@@ -1,0 +1,17 @@
+[
+  {
+    "contract": "MerchantVaultFactory",
+    "chainId": 5042002,
+    "address": "0x0bd45a90a94d8d5b68cccc637e07d739571cb2c1",
+    "transaction": "0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835",
+    "block": 79216054,
+    "deployer": "0x67fe208a93503713d51375dd8b00ccb93da2fd4a",
+    "constructorArgs": [
+      "0x3600000000000000000000000000000000000000",
+      "(2000000, 4000000, 8000000, 4000000)"
+    ],
+    "compiler": "solc 0.8.30, optimizer 200, shanghai",
+    "commit": "4628be1be5047c230505559a26b9836c628527db",
+    "explorer": "https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835"
+  }
+]

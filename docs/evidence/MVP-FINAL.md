@@ -1,21 +1,21 @@
 # StockAI MVP: final report
 
 - Date: 2026-12-25 (Asia/Ho_Chi_Minh)
-- Code: branch `feat/p0-completion`, on top of `a15fb77`. The owner approved the commit and the push of this branch on 2026-12-25. **Not merged into `main`, not deployed.** Production still runs `a15fb77`.
+- Code: branch `feat/p0-completion`, on top of `a15fb77`. The owner approved the commit and the push of this branch on 2026-12-25. **Not merged into `main`; the web app and the workers are not deployed.** Production still runs `a15fb77`.
 - Network for payments: Arc Testnet (chain 5042002), test USDC only
-- **No contract is deployed and no blockchain transaction has been sent.** Every payment in the tests happened on a chain on this computer, with SYNTHETIC data
+- **One contract is deployed on Arc Testnet, by one transaction** (section 6). No vault exists and no payment has been made there yet. Every payment in the tests happened on a chain on this computer, with SYNTHETIC data
 - Requirement by requirement: [P0 traceability](P0-traceability.md). Limits: [known limitations](../known-limitations.md)
 
 ## 1. Result in short
 
-The code of the MVP is complete and works from the invoice to the payment of the supplier, in one run of 28 steps in a browser, on a local chain with the real contracts. It is **not finished as a product on Arc Testnet**: that needs the contract, the executor's wallet and real testnet transactions, which only the owner can approve (section 8).
+The code of the MVP is complete and works from the invoice to the payment of the supplier, in one run of 28 steps in a browser, on a local chain with the real contracts. The factory is deployed on Arc Testnet and the executor's wallet exists at Circle. It is **not finished as a product on Arc Testnet**: no real order has been paid there yet (section 8).
 
 | Definition of done | State |
 |---|---|
 | All P0 features built and tested on this computer | Yes, except the parts named in P0 traceability |
 | USDC is the only currency for new business; old amounts untouched | Yes |
 | Golden flow on a local chain | Yes |
-| Contract with Arc's own USDC | Read-only simulation passed; not deployed |
+| Contract with Arc's own USDC | Read-only simulation passed; factory deployed on 2026-12-25 |
 | Golden flow on Arc Testnet with real transactions | **No** |
 | Real Circle executor and passkey wallet | **No** |
 | Independent audit | **No** |
@@ -105,8 +105,9 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 | Vercel, Neon, R2, Railway worker | Live at `a15fb77`, without this stage |
 | Migrations `20261226090000`, `20261226120000` | Applied and rolled back in rehearsals. Not on Neon. They only add; no amount is rewritten |
 | Railway `payment-worker` | Prepared in `.railway/railway.ts`. Not created |
-| Contract addresses | **None** |
-| Testnet transactions | **None** |
+| `MerchantVaultFactory` | [`0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1`](https://explorer.testnet.arc.io/address/0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1), commit `4628be1`. Read back from the chain: the code is that of the build, ceilings 2, 4, 8 and 4 USDC. [Record](../../contracts/deployments/arc-testnet.json) |
+| `MerchantVault` | **None yet.** Each store makes its own from the factory |
+| Testnet transactions | Deployment: [`0xb8299589…beb835`](https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835), block 79216054, fee 0.469821 test USDC. Sent by the owner. **No other** |
 
 ## 7. Files
 
@@ -121,7 +122,7 @@ In this order. Every step, with the demo script: [go-live guide in Vietnamese](.
 1. Done on 2026-12-25: the **commit** and the **push of the branch** were approved.
 2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Also accepted, for testnet only: a dispute without a decision stays locked. Testnet domain for now: `stockai-bay.vercel.app`.
 3. Prepare: wallets, test USDC, Circle Console, the simulated deployment.
-4. Approve the **contract deployment**: one transaction, the fee is limited to 1.02 test USDC.
+4. Done on 2026-12-25: the **contract deployment**, sent by the owner.
 5. Approve **each transaction** of the first run, in an isolated setup: app and database on the owner's computer, contract and Circle on Arc Testnet. Then `pnpm proof <vault>` writes the evidence.
 6. Approve the **Neon migration** (first on a branch) and the merge to `main`, which deploys production with payments off.
 7. Approve the settings of Railway and Vercel, which turn testnet payments on for the public site.
