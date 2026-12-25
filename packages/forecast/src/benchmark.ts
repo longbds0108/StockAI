@@ -5,6 +5,7 @@
  *   pnpm --filter @stockai/forecast benchmark            print
  *   pnpm --filter @stockai/forecast benchmark -- --write write docs/evidence/M2-benchmark.json
  */
+import { LEGACY_CURRENCY } from "@stockai/shared";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,7 +84,8 @@ function run() {
       moq: null,
       onHand: 120,
       lastCountedAt: END,
-      unitCostVnd: null,
+      unitCostMinor: null,
+      costCurrency: LEGACY_CURRENCY,
       rows: toRows(series),
       asOf: END,
       ledger: { checked: 0, mismatched: 0 },

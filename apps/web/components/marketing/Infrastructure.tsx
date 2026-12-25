@@ -122,7 +122,7 @@ export function Infrastructure() {
       </div>
 
       <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-muted">
-        {["Testnet only", "Separate from VND workflow", "Every order verifiable on the explorer"].map((t) => (
+        {["Testnet only", "Separate from the store workflow", "Every order verifiable on the explorer"].map((t) => (
           <li key={t} className="inline-flex items-center gap-1.5">
             <Check size={14} className="text-primary" strokeWidth={2.4} />
             {t}

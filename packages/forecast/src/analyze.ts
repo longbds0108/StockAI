@@ -1,3 +1,4 @@
+import { fromMinor, LEGACY_CURRENCY } from "@stockai/shared";
 import { addDays, dayRange, type YMD } from "./dates";
 import { METHOD_LABEL, specKey, type MethodSpec, type Obs } from "./methods";
 import { assessQuality } from "./quality";
@@ -37,8 +38,10 @@ export type ProductInput = {
   /** null when the product has never been counted (no stock row) */
   onHand: number | null;
   lastCountedAt: YMD | null;
-  /** last confirmed invoice price per base unit, VND; null when no confirmed invoice line */
-  unitCostVnd: bigint | null;
+  /** last confirmed invoice price per base unit, minor units of costCurrency; null when no confirmed invoice line */
+  unitCostMinor: bigint | null;
+  /** the currency of that invoice; the cost is never converted */
+  costCurrency: string;
   /** inbound quantity with a reliable status (M3); undefined = no open-order data */
   onOrder?: number;
   /** all sales rows for this product in the lookback window (any source) */
@@ -63,7 +66,8 @@ export type ProductResult = {
   reorderPoint: number | null;
   orderUpTo: number | null;
   reorderQty: number;
-  expectedCostVnd: bigint | null;
+  expectedCostMinor: bigint | null;
+  costCurrency: string;
   forecast: {
     startDate: YMD;
     daily: number[] | null;
@@ -77,6 +81,7 @@ export type ProductResult = {
   explanation: { reasons: string[]; dataUsed: string[]; computedAt: string };
 };
 
+const costText = (minor: bigint, currency: string) => (currency === LEGACY_CURRENCY ? `${minor} đ` : `${fromMinor(minor, currency, true)} ${currency}`);
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 function stdev(xs: number[]): number | null {
@@ -153,7 +158,7 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     userSafetyStock: p.safetyStock,
     moq: p.moq,
     packSize: p.packSize,
-    unitCostVnd: p.unitCostVnd,
+    unitCostMinor: p.unitCostMinor,
     onOrder: p.onOrder,
     lastCountedAt: p.lastCountedAt,
     recent60,
@@ -199,7 +204,7 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     const extra = [p.moq ? `đã áp dụng MOQ ${p.moq}` : null, p.packSize > 1 ? `làm tròn theo quy cách ${p.packSize}` : null].filter(Boolean).join(", ");
     reasons.push(`Đề xuất nhập ${replen.reorderQty} ${p.baseUnit} để đạt mức ${replen.orderUpTo}${extra ? ` (${extra})` : ""}.`);
   }
-  if (replen.expectedCostVnd !== null) reasons.push(`Chi phí dự kiến theo giá hóa đơn gần nhất: ${replen.expectedCostVnd.toString()} đ.`);
+  if (replen.expectedCostMinor !== null) reasons.push(`Chi phí dự kiến theo giá hóa đơn gần nhất: ${costText(replen.expectedCostMinor, p.costCurrency)}.`);
   for (const f of replen.flags) {
     if (FLAG_TEXT[f]) reasons.push(FLAG_TEXT[f]!);
   }
@@ -218,7 +223,8 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     reorderPoint: replen.reorderPoint,
     orderUpTo: replen.orderUpTo,
     reorderQty: replen.reorderQty,
-    expectedCostVnd: replen.expectedCostVnd,
+    expectedCostMinor: replen.expectedCostMinor,
+    costCurrency: p.costCurrency,
     forecast: {
       startDate,
       daily: daily ? daily.map(round3) : null,

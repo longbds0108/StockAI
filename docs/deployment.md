@@ -29,7 +29,11 @@ If you use Vercel's Neon integration, it adds the **owner's** credentials to the
 
 By hand instead of the script: `DATABASE_URL="$DIRECT_URL" pnpm db:migrate`, then `packages/db/prisma/roles.sql` as its header describes.
 
-Later migrations: apply them **before** deploying the code that needs them, as the same owner role, then run `roles.sql` again with the current passwords (a new table is not visible to the worker until it is granted there). `setup-neon.sh` does both but sets new passwords.
+Later migrations: apply them **before** deploying the code that needs them. Every push to `main` deploys, so run this first:
+```bash
+bash packages/db/scripts/migrate-neon.sh
+```
+It asks for the owner string (hidden), applies the migrations and the grants of the new tables, compares row counts and totals before and after, and changes no password. `setup-neon.sh` is for a new project only: it sets new passwords. A migration that adds a table must add its grants to both `migrate-neon.sh` and `prisma/roles.sql`.
 
 ## 2. Cloudflare R2
 
@@ -61,6 +65,7 @@ Later migrations: apply them **before** deploying the code that needs them, as t
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Redirect URI: `<APP_URL>/api/auth/callback/google` |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | optional: `resend`, a sender on a domain verified there, and its key |
 | `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the read-only assistant on; empty model = `deepseek-flash`. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
+| `FX_PROVIDER` | optional. Empty = Frankfurter, then ExchangeRate-API, both without a key. `off` = no converted amounts. `mock` is refused outside local development |
 | `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY`, `ARC_RPC_URL` | optional, Arc Testnet demo stores only |
 
 Set up Google or email before the first sign-in: a passkey can only be added by someone who is already signed in. Do **not** set `DIRECT_URL`, `CIRCLE_API_KEY` or `CIRCLE_ENTITY_SECRET` here in M3.1. Passkeys belong to the host in `APP_URL`; changing the domain later means adding them again.
@@ -125,7 +130,7 @@ psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -v web_password=â€¦ -v worker_password=â€
 ```
 Then point both services at it, worker first stopped, web app second. Practise with `packages/db/scripts/drill.sh` (test databases only).
 
-**Rolling back a release.** Code: promote the previous Vercel deployment and redeploy the previous Railway one. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
+**Rolling back a release.** Code: promote the previous Vercel deployment and redeploy the previous Railway one. The ADR-005 migration only adds columns and tables, so M3.1 code runs on it, but that code reads every amount as dong: once a store has saved an amount in another currency, do not go back to M3.1 code. Fix forward instead. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
 
 ## 8. Monitoring
 

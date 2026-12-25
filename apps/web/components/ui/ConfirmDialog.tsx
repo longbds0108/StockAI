@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { Portal } from "./Portal";
 import { useRef } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function ConfirmDialog({ open, title, children, confirmLabel, tone = "primary", pending, onConfirm, onCancel }: Props) {
+  const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   useModalBehaviour(open, onCancel, panel);
   if (!open) return null;
@@ -47,10 +49,10 @@ export function ConfirmDialog({ open, title, children, confirmLabel, tone = "pri
         </div>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onCancel} className="btn btn-ghost">
-            Hủy
+            {t("common.cancel")}
           </button>
           <button type="button" onClick={onConfirm} disabled={pending} className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}>
-            {pending ? "Đang xử lý…" : confirmLabel}
+            {pending ? t("common.working") : confirmLabel}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { AlertTriangle, Boxes, ClipboardCheck, LineChart, PackageX, ShieldAlert } from "lucide-react";
 import { DaysBars } from "@/components/app/forecast/Charts";
@@ -9,12 +10,12 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getForecastOverview, listForecastItems } from "@/lib/server/services/forecast";
-import { CONFIDENCE_LABEL, fmtDate, fmtNum, OUTCOME_LABEL, RISK_LABEL, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
-import { formatDateTime } from "@/lib/i18n/vi";
+import { CONFIDENCE_LABEL, OUTCOME_LABEL, RISK_LABEL, SCHEDULE_NOTE } from "@/lib/i18n/forecast";
 
-export const metadata = { title: "Dự báo nhu cầu · StockAI" };
+export const generateMetadata = pageTitle("forecast.demandForecastPageTitle");
 
 export default async function ForecastPage() {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
   const f = await getForecastOverview(access);
@@ -36,11 +37,11 @@ export default async function ForecastPage() {
   return (
     <>
       <PageHeader
-        title="Dự báo nhu cầu"
+        title={t("common.demandForecast")}
         subtitle={
           f.run
-            ? `Tính lúc ${formatDateTime(f.run.completedAt ?? f.run.asOf)} · dựa trên số liệu đến ${fmtDate(f.run.asOf)}`
-            : "Chưa có kết quả. Cần ít nhất một sản phẩm có số bán hoặc số tồn đã kiểm kê."
+            ? t("forecast.calculatedBasedOnDataUpTo", { value: fmt.dateTime(f.run.completedAt ?? f.run.asOf), asOf: fmt.day(f.run.asOf) })
+            : t("forecast.noResultsYetAtLeastOne")
         }
         action={canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined}
       />
@@ -50,14 +51,14 @@ export default async function ForecastPage() {
       {f.store.isSynthetic && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-line px-4 py-3 text-[13px]">
           <span className="badge badge-neutral">DEMO</span>
-          <span className="text-muted">Cửa hàng này dùng dữ liệu mẫu. Số trên trang chỉ để xem thử, không phải số bán thật.</span>
+          <span className="text-muted">{t("forecast.thisStoreUsesSampleDataThe")}</span>
         </div>
       )}
 
       {f.stale && !f.activeRun && (
         <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-line px-4 py-3 text-[13px] text-muted">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
-          <span>Có số liệu mới (bán hàng, kiểm kê hoặc nhập kho) sau lần tính gần nhất. Kết quả dưới đây có thể chưa cập nhật.</span>
+          <span>{t("forecast.thereIsNewerDataSalesCounts")}</span>
         </div>
       )}
 
@@ -65,46 +66,46 @@ export default async function ForecastPage() {
         <div className="app-card">
           <EmptyState
             icon={LineChart}
-            title="Chưa có kết quả dự báo"
+            title={t("forecast.noForecastResultsYet")}
             action={canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined}
           >
-            Thêm số bán hàng hoặc kiểm kê tồn kho, rồi tính dự báo. Chưa có số liệu thì StockAI không đoán số bán.
+            {t("forecast.recordSalesOrCountStockThen")}
           </EmptyState>
         </div>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <MetricCard icon={Boxes} label="Sản phẩm đã tính" value={fmtNum(agg?.products ?? 0, 0)} note={`${withForecast} có dự báo`} />
-            <MetricCard icon={ClipboardCheck} label="Cần xem đề xuất" value={fmtNum(needsAction, 0)} note="Hết, sắp hết hoặc nguy cơ cao" />
-            <MetricCard icon={PackageX} label="Thiếu dữ liệu" value={fmtNum(noData, 0)} note="Chưa đủ số bán hoặc tồn" muted={noData === 0} />
-            <MetricCard icon={ShieldAlert} label="Tồn chết" value={fmtNum(dead, 0)} note="Không bán trong 30 ngày" muted={dead === 0} />
+            <MetricCard icon={Boxes} label={t("forecast.productsCalculated")} value={fmt.num(agg?.products ?? 0, 0)} note={t("forecast.withAForecast", { withForecast })} />
+            <MetricCard icon={ClipboardCheck} label={t("forecast.suggestionsToReview")} value={fmt.num(needsAction, 0)} note={t("forecast.outOfStockRunningLowOr")} />
+            <MetricCard icon={PackageX} label={t("forecast.missingData")} value={fmt.num(noData, 0)} note={t("forecast.notEnoughSalesOrStockData")} muted={noData === 0} />
+            <MetricCard icon={ShieldAlert} label={t("common.deadStock")} value={fmt.num(dead, 0)} note={t("forecast.noSalesIn30Days")} muted={dead === 0} />
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
             <section className="app-card p-4 sm:p-5">
-              <h2 className="card-title">Nhu cầu dự kiến (toàn cửa hàng)</h2>
-              <p className="mt-1 text-[13px] text-muted">Tổng số bán dự kiến của các sản phẩm có dự báo. Chưa tính đơn đang về, vì M2 chưa có dữ liệu đơn nhập.</p>
+              <h2 className="card-title">{t("forecast.expectedDemandWholeStore")}</h2>
+              <p className="mt-1 text-[13px] text-muted">{t("forecast.totalExpectedSalesOfProductsThat")}</p>
               <dl className="mt-4 divide-y divide-line">
                 {(["7", "14", "30"] as const).map((h) => {
                   const v = horizon(h);
                   return (
                     <div key={h} className="flex items-baseline justify-between py-3">
-                      <dt className="text-[14px]">{h} ngày tới</dt>
-                      <dd className="num text-[20px] font-[650]">{v === null ? "—" : fmtNum(v, 0)}</dd>
+                      <dt className="text-[14px]">{t("common.nextDays", { h })}</dt>
+                      <dd className="num text-[20px] font-[650]">{v === null ? "—" : fmt.num(v, 0)}</dd>
                     </div>
                   );
                 })}
               </dl>
-              <p className="mt-3 text-[12px] text-muted">{SCHEDULE_NOTE}</p>
+              <p className="mt-3 text-[12px] text-muted">{t(SCHEDULE_NOTE)}</p>
             </section>
 
             <section className="app-card p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="card-title">Ưu tiên theo số ngày còn đủ hàng</h2>
-                <Link href="/app/forecast/risk" className="btn btn-quiet btn-sm">Xem rủi ro</Link>
+                <h2 className="card-title">{t("forecast.sortedByDaysOfStockLeft")}</h2>
+                <Link href="/app/forecast/risk" className="btn btn-quiet btn-sm">{t("forecast.viewRisks")}</Link>
               </div>
               {priority.length === 0 ? (
-                <p className="mt-4 text-[14px] text-muted">Chưa có sản phẩm nào đủ dữ liệu để tính số ngày còn hàng.</p>
+                <p className="mt-4 text-[14px] text-muted">{t("forecast.noProductHasEnoughDataTo")}</p>
               ) : (
                 <div className="mt-4">
                   <DaysBars rows={priority.map((i) => ({ name: i.name, days: i.daysOfSupply ?? 0, risk: i.risk }))} />
@@ -114,15 +115,15 @@ export default async function ForecastPage() {
           </div>
 
           <section className="app-card mt-4 p-4 sm:p-5">
-            <h2 className="card-title">Cách đọc kết quả</h2>
+            <h2 className="card-title">{t("forecast.howToReadTheResults")}</h2>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] text-muted">
-              <li>Mỗi sản phẩm có nguồn dự báo: {Object.values(OUTCOME_LABEL).join(" · ")}.</li>
-              <li>Độ tin cậy: {Object.values(CONFIDENCE_LABEL).join(" · ")}. Độ thấp nghĩa là nên kiểm tra thêm trước khi đặt hàng.</li>
-              <li>Mức rủi ro: {Object.values(RISK_LABEL).join(" · ")}.</li>
-              <li>Số liệu lấy từ bán hàng đã ghi, kiểm kê và sổ kho. Hóa đơn chỉ dùng để lấy đơn giá, không dùng làm số bán.</li>
+              <li>{t("forecast.eachProductHasAForecastSource", { value: Object.values(OUTCOME_LABEL).map((k) => t(k)).join(" · ") })}</li>
+              <li>{t("forecast.confidenceLowMeansYouShouldCheck", { value: Object.values(CONFIDENCE_LABEL).map((k) => t(k)).join(" · ") })}</li>
+              <li>{t("forecast.riskLevel", { value: Object.values(RISK_LABEL).map((k) => t(k)).join(" · ") })}</li>
+              <li>{t("forecast.dataComesFromRecordedSalesStock")}</li>
             </ul>
           </section>
-          <p className="mt-4 text-[12px] text-subtle">Phiên bản thuật toán {f.run.algorithmVersion} · {f.run.itemCount} sản phẩm · {f.run.durationMs ?? "—"} ms.</p>
+          <p className="mt-4 text-[12px] text-subtle">{t("forecast.algorithmVersionProductsMs", { algorithmVersion: f.run.algorithmVersion, itemCount: f.run.itemCount, value: f.run.durationMs ?? "—" })}</p>
         </>
       )}
     </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Fingerprint, KeyRound, Plus, Trash2 } from "lucide-react";
@@ -10,6 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 export type PasskeyItem = { id: string; deviceType: string; backedUp: boolean; createdAt: string; createdLabel: string };
 
 export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; remove: (id: string) => Promise<void> }) {
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState(false);
@@ -22,12 +24,12 @@ export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; 
     try {
       const res = await signIn("passkey", { action: "register", redirect: false });
       if (res?.ok && !res.error) {
-        toast("Đã thêm passkey");
+        toast(t("common.passkeyAdded"));
         router.refresh();
-      } else setError("Không thêm được passkey. Hãy thử lại.");
+      } else setError(t("common.thePasskeyCouldNotBeAdded"));
     } catch (e) {
       const name = (e as { name?: string })?.name;
-      setError(name === "NotAllowedError" || name === "AbortError" ? "Đã hủy thêm passkey." : name === "InvalidStateError" ? "Thiết bị này đã có passkey cho tài khoản của bạn." : "Không thêm được passkey. Hãy thử lại.");
+      setError(name === "NotAllowedError" || name === "AbortError" ? t("common.addingThePasskeyWasCanceled") : name === "InvalidStateError" ? t("common.thisDeviceAlreadyHasAPasskey2") : t("common.thePasskeyCouldNotBeAdded"));
     } finally {
       setPending(false);
     }
@@ -41,7 +43,7 @@ export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; 
             <Fingerprint size={18} />
           </span>
           <p className="text-[13px] leading-relaxed text-muted">
-            Chưa có passkey. Thêm passkey để đăng nhập bằng vân tay, khuôn mặt hoặc mã khóa màn hình, không cần chờ email.
+            {t("common.noPasskeysYetAddOneTo")}
           </p>
         </div>
       ) : (
@@ -50,12 +52,12 @@ export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; 
             <li key={p.id} className="flex items-center gap-3 px-4 py-3">
               <KeyRound size={17} className="shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-[580]">Passkey {i + 1}</p>
+                <p className="text-[13.5px] font-[580]">{t("common.passkey", { value: i + 1 })}</p>
                 <p className="text-[12px] text-subtle">
-                  Thêm lúc {p.createdLabel} · {p.backedUp ? "Đồng bộ giữa các thiết bị" : "Chỉ trên một thiết bị"}
+                  {t("common.added2", { createdLabel: p.createdLabel, value: p.backedUp ? t("common.syncedBetweenDevices") : t("common.onOneDeviceOnly") })}
                 </p>
               </div>
-              <button type="button" onClick={() => setConfirm(p)} className="icon-btn" aria-label={`Xóa passkey ${i + 1}`}>
+              <button type="button" onClick={() => setConfirm(p)} className="icon-btn" aria-label={t("common.deletePasskey", { value: i + 1 })}>
                 <Trash2 size={16} />
               </button>
             </li>
@@ -64,13 +66,13 @@ export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; 
       )}
       {error && <p role="alert" className="alert-error mt-3">{error}</p>}
       <button type="button" onClick={add} disabled={pending} className="btn btn-ghost mt-4">
-        <Plus size={16} /> {pending ? "Đang chờ thiết bị…" : "Thêm passkey"}
+        <Plus size={16} /> {pending ? t("common.waitingForYourDevice") : t("common.addPasskey")}
       </button>
       <ConfirmDialog
         open={!!confirm}
         tone="danger"
-        title="Xóa passkey này?"
-        confirmLabel="Xóa passkey"
+        title={t("common.deleteThisPasskey")}
+        confirmLabel={t("common.deletePasskey2")}
         pending={pending}
         onCancel={() => setConfirm(null)}
         onConfirm={async () => {
@@ -79,11 +81,11 @@ export function PasskeyManager({ passkeys, remove }: { passkeys: PasskeyItem[]; 
           setPending(true);
           await remove(p.id);
           setPending(false);
-          toast("Đã xóa passkey");
+          toast(t("common.passkeyDeleted"));
           router.refresh();
         }}
       >
-        Bạn sẽ không đăng nhập được bằng passkey này nữa. Bạn vẫn đăng nhập được bằng email.
+        {t("common.youWillNoLongerBeAble")}
       </ConfirmDialog>
     </div>
   );

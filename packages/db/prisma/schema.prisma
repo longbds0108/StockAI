@@ -127,6 +127,14 @@ model Store {
   name         String
   category     StoreCategory
   timezone     String        @default("Asia/Ho_Chi_Minh")
+  /// ISO 3166-1 alpha-2; null when the owner did not say
+  country      String?       @default("VN") @db.Char(2)
+  /// interface language and number/date formats of the store, e.g. "vi-VN", "en-SG"
+  locale       String        @default("vi-VN")
+  /// default currency for new prices, and the currency converted amounts are shown in
+  currency     String        @default("VND")
+  /// METRIC or US: which weights and volumes forms suggest
+  unitSystem   String        @default("METRIC") @map("unit_system")
   mode         StoreMode     @default(WEB2_VND)
   /// true for seeded demo stores; UI must label their data as sample data
   isSynthetic  Boolean       @default(false) @map("is_synthetic")
@@ -158,6 +166,7 @@ model Store {
   supplierWallets    SupplierWallet[]
   escrowTerms        OrderEscrowTerm[]
   storageUploads StorageUpload[]
+  fxSnapshots           FxSnapshot[]
   purchaseOrderLines PurchaseOrderLine[]
   orderEvents        OrderEvent[]
   approvals          Approval[]
@@ -212,8 +221,9 @@ model Product {
   moq                 Int?     @map("moq")
   /// days between two orders (review period), used for the order-up-to level
   reviewDays          Int      @default(7) @map("review_days")
-  /// shelf price in whole dong
-  priceVnd            BigInt?  @map("price_vnd")
+  /// shelf price in minor units of priceCurrency
+  priceMinor          BigInt?  @map("price_vnd")
+  priceCurrency       String   @default("VND") @map("price_currency")
   active              Boolean  @default(true)
   version             Int      @default(1)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -701,8 +711,9 @@ model ForecastResult {
   reorderPoint    Int?               @map("reorder_point")
   orderUpTo       Int?               @map("order_up_to")
   reorderQty      Int                @default(0) @map("reorder_qty")
-  /// VND for reorderQty, from the last confirmed invoice price per base unit; null when unknown
-  expectedCostVnd BigInt?            @map("expected_cost_vnd")
+  /// for reorderQty, in minor units of costCurrency, from the last confirmed invoice price per base unit; null when unknown
+  expectedCostMinor BigInt?            @map("expected_cost_vnd")
+  costCurrency      String             @default("VND") @map("cost_currency")
   /// {"7": {mean,low,high}, "14": …, "30": …}; totals over the horizon in base units
   forecast        Json
   /// rolling-origin backtest metrics; null when not computed
@@ -724,8 +735,10 @@ model ForecastResult {
   @@map("forecast_results")
 }
 
-/* ---------------- M3: suppliers, quotes, purchase orders, receipts, disputes ---------------- */
-// Money is VND whole dong (BigInt). Quantities are integer base units. Suppliers have no StockAI account.
+/**
+ * ---------------- M3: suppliers, quotes, purchase orders, receipts, disputes ----------------
+ */
+// Money is minor units (BigInt) of the currency in the same row or its parent (ADR-005). Quantities are integer base units. Suppliers have no StockAI account.
 
 enum SupplierStatus {
   ACTIVE
@@ -735,6 +748,7 @@ enum SupplierStatus {
 enum ContactChannel {
   PHONE
   ZALO
+  EMAIL
 }
 
 model Supplier {
@@ -744,6 +758,15 @@ model Supplier {
   /// private: visible to store members with supplier.read; never sent to a supplier link page
   phone           String?
   zalo            String?
+  email            String?
+  /// cross-border details; null means unknown (never guessed)
+  country          String?        @db.Char(2)
+  /// currency the supplier usually quotes in; null = the store's currency
+  currency         String?
+  /// language of messages to the supplier; null = the store's language
+  language         String?
+  /// Incoterms 2020 code, information only
+  incoterm         String?
   preferredChannel ContactChannel @default(PHONE) @map("preferred_channel")
   deliveryTerms   String?        @map("delivery_terms")
   notes           String?
@@ -772,7 +795,8 @@ model SupplierProduct {
   storeId      String   @map("store_id") @db.Uuid
   supplierId   String   @map("supplier_id") @db.Uuid
   productId    String   @map("product_id") @db.Uuid
-  unitPriceVnd BigInt   @map("unit_price_vnd")
+  unitPriceMinor BigInt   @map("unit_price_vnd")
+  currency       String   @default("VND")
   moqUnits     Int      @default(1) @map("moq_units")
   leadDays     Int      @map("lead_days")
   active       Boolean  @default(true)
@@ -795,7 +819,8 @@ model SupplierPriceHistory {
   storeId      String   @map("store_id") @db.Uuid
   supplierId   String   @map("supplier_id") @db.Uuid
   productId    String   @map("product_id") @db.Uuid
-  unitPriceVnd BigInt   @map("unit_price_vnd")
+  unitPriceMinor BigInt   @map("unit_price_vnd")
+  currency       String   @default("VND")
   moqUnits     Int      @map("moq_units")
   leadDays     Int      @map("lead_days")
   source       String
@@ -824,7 +849,9 @@ model Quote {
   supplierId      String      @map("supplier_id") @db.Uuid
   status          QuoteStatus @default(DRAFT)
   expiresAt       DateTime    @map("expires_at") @db.Timestamptz(6)
-  shippingFeeVnd  BigInt      @default(0) @map("shipping_fee_vnd")
+  shippingFeeMinor BigInt      @default(0) @map("shipping_fee_vnd")
+  /// currency of every amount on the quote; fixed when the quote is created
+  currency         String      @default("VND")
   deliveryTerms   String?     @map("delivery_terms")
   note            String?
   createdBy       String      @map("created_by") @db.Uuid
@@ -849,7 +876,7 @@ model QuoteLine {
   storeId      String  @map("store_id") @db.Uuid
   quoteId      String  @map("quote_id") @db.Uuid
   productId    String  @map("product_id") @db.Uuid
-  unitPriceVnd BigInt  @map("unit_price_vnd")
+  unitPriceMinor BigInt @map("unit_price_vnd")
   moqUnits     Int     @map("moq_units")
   leadDays     Int     @map("lead_days")
 
@@ -893,9 +920,9 @@ model PurchaseOrder {
   /// increases on every change of lines or terms while DRAFT; frozen once submitted
   revision             Int                   @default(1)
   currency             String                @default("VND")
-  subtotalVnd          BigInt                @map("subtotal_vnd")
-  shippingFeeVnd       BigInt                @default(0) @map("shipping_fee_vnd")
-  totalVnd             BigInt                @map("total_vnd")
+  subtotalMinor         BigInt                 @map("subtotal_vnd")
+  shippingFeeMinor      BigInt                 @default(0) @map("shipping_fee_vnd")
+  totalMinor            BigInt                 @map("total_vnd")
   expectedDeliveryDate DateTime              @map("expected_delivery_date") @db.Date
   deliveryDeadline     DateTime              @map("delivery_deadline") @db.Timestamptz(6)
   sourceRunId          String?               @map("source_run_id") @db.Uuid
@@ -946,10 +973,10 @@ model PurchaseOrderLine {
   qtyReceived    Int     @default(0) @map("qty_received")
   /// units the owner closed as not coming (short delivery or canceled remainder)
   qtyShort       Int     @default(0) @map("qty_short")
-  unitPriceVnd   BigInt  @map("unit_price_vnd")
+  unitPriceMinor BigInt @map("unit_price_vnd")
   moqUnits       Int     @map("moq_units")
   leadDays       Int     @map("lead_days")
-  lineTotalVnd   BigInt  @map("line_total_vnd")
+  lineTotalMinor BigInt @map("line_total_vnd")
 
   store    Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
   order    PurchaseOrder @relation(fields: [orderId, storeId], references: [id, storeId], onDelete: Restrict)
@@ -1272,4 +1299,53 @@ model WorkerHeartbeat {
 
   @@index([lastSeenAt])
   @@map("worker_heartbeats")
+}
+
+/**
+ * ---------------- Exchange rates (ADR-005) ----------------
+ */
+
+/// append-only market data shared by all stores; one row per provider, pair and provider timestamp
+model ExchangeRate {
+  id          String   @id @default(uuid()) @db.Uuid
+  provider    String
+  base        String
+  quote       String
+  /// units of quote per one unit of base
+  rate        Decimal  @db.Decimal(33, 18)
+  asOf        DateTime @map("as_of") @db.Timestamptz(6)
+  fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(6)
+  isSynthetic Boolean  @default(false) @map("is_synthetic")
+
+  @@unique([provider, base, quote, asOf])
+  @@index([base, quote, asOf(sort: Desc)])
+  @@map("exchange_rates")
+}
+
+/// append-only: the rate that applied at a business event. Never replaces the original amount.
+model FxSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  storeId         String   @map("store_id") @db.Uuid
+  /// QUOTE or ORDER
+  subjectType     String   @map("subject_type")
+  subjectId       String   @map("subject_id") @db.Uuid
+  subjectRevision Int      @map("subject_revision")
+  /// CONFIRMED (quote), SUBMITTED or APPROVED (order)
+  event           String
+  fromCurrency    String   @map("from_currency")
+  toCurrency      String   @map("to_currency")
+  fromMinor       BigInt   @map("from_minor")
+  toMinor         BigInt   @map("to_minor")
+  rate            Decimal  @db.Decimal(33, 18)
+  provider        String
+  asOf            DateTime @map("as_of") @db.Timestamptz(6)
+  assumesPeg      Boolean  @default(false) @map("assumes_peg")
+  isSynthetic     Boolean  @default(false) @map("is_synthetic")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@unique([subjectType, subjectId, subjectRevision, event, toCurrency], map: "fx_snapshots_subject_key")
+  @@index([storeId, subjectId])
+  @@map("fx_snapshots")
 }

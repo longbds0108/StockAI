@@ -1,13 +1,15 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
+import { suggestedUnits } from "@stockai/shared";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
-import { errorText } from "@/lib/i18n/vi";
 import { useToast } from "@/components/ui/Toast";
 import type { ProductDto } from "@/lib/server/services/products";
 import { BarcodeScanButton } from "./BarcodeScanButton";
+import { CurrencyOptions } from "./RegionFields";
 
 type Props = { storeId: string; product?: ProductDto; canEdit: boolean; onDone?: () => void; stickyActions?: boolean; initialBarcode?: string };
 
@@ -21,6 +23,8 @@ const str = (v: FormDataEntryValue | null) => {
 };
 
 export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, initialBarcode }: Props) {
+  const { t, fmt, language, unitSystem, currency: storeCurrency } = useI18n();
+  const [priceCurrency, setPriceCurrency] = useState<string>(product?.priceMinor ? product.priceCurrency : storeCurrency);
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -30,6 +34,9 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const priceText = str(f.get("priceMinor"));
+    const priceMinor = priceText === null ? null : fmt.parseMoney(priceText, priceCurrency);
+    if (priceText !== null && priceMinor === null) return setError({ code: "VALIDATION_FAILED", message: "", details: [{ path: "priceMinor", message: "" }] });
     const body = {
       sku: String(f.get("sku") ?? "").trim(),
       name: String(f.get("name") ?? "").trim(),
@@ -41,7 +48,8 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
       leadDays: num(f.get("leadDays")) ?? 1,
       minQty: num(f.get("minQty")),
       maxQty: num(f.get("maxQty")),
-      priceVnd: str(f.get("priceVnd"))?.replace(/[.\s]/g, "") ?? null,
+      priceMinor,
+      priceCurrency,
     };
     setPending(true);
     setError(null);
@@ -52,7 +60,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
     setPending(false);
     if (!res.ok) return setError(res.error);
     idem.reset();
-    toast(product ? "Đã lưu thay đổi" : `Đã thêm “${res.data.name}”`);
+    toast(product ? t("common.changesSaved") : t("common.added3", { name: res.data.name }));
     if (!product) (e.target as HTMLFormElement).reset();
     router.refresh();
     onDone?.();
@@ -64,10 +72,10 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
 
   const stock = (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field {...common} name="estimatedDailySales" label="Ước lượng bán mỗi ngày" hint="Ước lượng của bạn, dùng khi chưa có lịch sử bán." inputMode="decimal" def={product?.estimatedDailySales} />
-      <Field {...common} name="safetyStock" label="Tồn kho an toàn" hint="Số lượng nên luôn có sẵn." type="number" inputMode="numeric" def={product?.safetyStock ?? 0} />
-      <Field {...common} name="minQty" label="Tối thiểu" type="number" inputMode="numeric" def={product?.minQty} />
-      <Field {...common} name="maxQty" label="Tối đa" type="number" inputMode="numeric" def={product?.maxQty} />
+      <Field {...common} name="estimatedDailySales" label={t("common.estimatedDailySales")} hint={t("common.yourOwnEstimateUsedWhileThere")} inputMode="decimal" def={product?.estimatedDailySales} />
+      <Field {...common} name="safetyStock" label={t("common.safetyStock2")} hint={t("common.theQuantityYouAlwaysWantOn")} type="number" inputMode="numeric" def={product?.safetyStock ?? 0} />
+      <Field {...common} name="minQty" label={t("common.minimum")} type="number" inputMode="numeric" def={product?.minQty} />
+      <Field {...common} name="maxQty" label={t("common.maximum")} type="number" inputMode="numeric" def={product?.maxQty} />
     </div>
   );
 
@@ -75,22 +83,27 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       {error && (
         <p role="alert" className="alert-error">
-          {errorText(error.code)}
+          {fmt.error(error.code)}
         </p>
       )}
 
-      <Group title="Thông tin cơ bản">
+      <Group title={t("common.basicDetails")}>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Field {...common} name="name" label="Tên sản phẩm" def={product?.name} placeholder="Ví dụ: Coca-Cola lon 330ml" />
+            <Field {...common} name="name" label={t("common.productName")} def={product?.name} placeholder={t("common.exampleCocaColaCan330ml")} />
           </div>
-          <Field {...common} name="sku" label="Mã SKU" hint="Chữ, số, dấu chấm, gạch ngang." def={product?.sku} />
-          <Field {...common} name="baseUnit" label="Đơn vị bán" hint="Ví dụ: lon, chai, gói." def={product?.baseUnit} />
+          <Field {...common} name="sku" label={t("common.sku")} hint={t("common.lettersDigitsDotsDashes")} def={product?.sku} />
+          <Field {...common} name="baseUnit" label={t("common.sellingUnit")} hint={t("common.exampleCanBottlePack")} def={product?.baseUnit} list="p-units" />
+          <datalist id="p-units">
+            {suggestedUnits(language, unitSystem).map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
           <div className="sm:col-span-2">
             <Field
               {...common}
               name="barcode"
-              label="Mã vạch (không bắt buộc)"
+              label={t("common.barcodeOptional")}
               inputMode="numeric"
               def={product?.barcode ?? initialBarcode}
               addon={canEdit ? <BarcodeScanButton targetId="p-barcode" /> : undefined}
@@ -99,27 +112,33 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
         </div>
       </Group>
 
-      <Group title="Giá bán">
+      <Group title={t("common.sellingPrice")}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field {...common} name="priceVnd" label="Giá bán (₫, không bắt buộc)" inputMode="numeric" def={product?.priceVnd} placeholder="10.000" />
+          <Field {...common} name="priceMinor" label={t("common.sellingPriceOptional", { currency: fmt.symbol(priceCurrency) })} inputMode="decimal" def={product?.priceMinor ? fmt.moneyInput(product.priceMinor, product.priceCurrency) : ""} placeholder={fmt.number(priceCurrency === "VND" ? 10000 : 1.5)} />
+          <div>
+            <label htmlFor="p-priceCurrency" className="label">{t("region.priceCurrency")}</label>
+            <select id="p-priceCurrency" className="input" disabled={!canEdit} value={priceCurrency} onChange={(e) => setPriceCurrency(e.target.value)}>
+              <CurrencyOptions />
+            </select>
+          </div>
         </div>
       </Group>
 
-      <Group title="Đóng gói và giao hàng">
+      <Group title={t("common.packagingAndDelivery")}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field {...common} name="packSize" label="Số đơn vị mỗi thùng/lốc" type="number" inputMode="numeric" def={product?.packSize ?? 1} />
-          <Field {...common} name="leadDays" label="Số ngày nhà cung cấp giao" type="number" inputMode="numeric" def={product?.leadDays ?? 1} />
+          <Field {...common} name="packSize" label={t("common.unitsPerCartonPack")} type="number" inputMode="numeric" def={product?.packSize ?? 1} />
+          <Field {...common} name="leadDays" label={t("common.supplierDeliveryDays")} type="number" inputMode="numeric" def={product?.leadDays ?? 1} />
         </div>
-        <p className="hint">Nhà cung cấp cụ thể sẽ gắn với sản phẩm khi có mục Nhà cung cấp (M3).</p>
+        <p className="hint">{t("common.aSpecificSupplierIsLinkedTo")}</p>
       </Group>
 
       {product ? (
-        <Group title="Tồn kho và nhu cầu">{stock}</Group>
+        <Group title={t("common.stockAndDemand")}>{stock}</Group>
       ) : (
         <details className="group rounded-xl border border-line-soft bg-canvas/60 px-4 py-3" open={stockFieldsFailed || undefined}>
           <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-[13.5px] font-[600]">
             <span>
-              Tồn kho và nhu cầu <span className="font-[450] text-subtle">· không bắt buộc</span>
+              {t("common.stockAndDemand")}{" "}<span className="font-[450] text-subtle">{t("common.optional")}</span>
             </span>
             <ChevronDown size={16} className="text-subtle transition-transform group-open:rotate-180" />
           </summary>
@@ -136,7 +155,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
           }
         >
           <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
-            {pending ? "Đang lưu…" : product ? "Lưu thay đổi" : "Thêm sản phẩm"}
+            {pending ? t("common.saving") : product ? t("common.saveChanges") : t("common.addProduct")}
           </button>
         </div>
       )}
@@ -161,12 +180,14 @@ type FieldProps = {
   def?: string | number | null;
   inputMode?: "numeric" | "decimal";
   placeholder?: string;
+  list?: string;
   addon?: React.ReactNode;
   fe: Record<string, boolean>;
   disabled: boolean;
 };
 
-function Field({ name, label, hint, type = "text", def, inputMode, placeholder, addon, fe, disabled }: FieldProps) {
+function Field({ name, label, hint, type = "text", def, inputMode, placeholder, list, addon, fe, disabled }: FieldProps) {
+  const { t } = useI18n();
   const id = `p-${name}`;
   return (
     <div>
@@ -181,6 +202,7 @@ function Field({ name, label, hint, type = "text", def, inputMode, placeholder, 
           inputMode={inputMode}
           defaultValue={def ?? ""}
           placeholder={placeholder}
+          list={list}
           disabled={disabled}
           aria-invalid={fe[name] || undefined}
           aria-describedby={hint || fe[name] ? `${id}-help` : undefined}
@@ -189,7 +211,7 @@ function Field({ name, label, hint, type = "text", def, inputMode, placeholder, 
         {addon}
       </div>
       {fe[name] ? (
-        <p id={`${id}-help`} className="field-error">Giá trị chưa hợp lệ.</p>
+        <p id={`${id}-help`} className="field-error">{t("common.thisValueIsNotValid")}</p>
       ) : hint ? (
         <p id={`${id}-help`} className="hint">{hint}</p>
       ) : null}

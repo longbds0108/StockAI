@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getActor } from "@/lib/server/auth/actor";
@@ -6,12 +7,12 @@ import { DEV_LOGIN_COOKIE } from "@/lib/server/auth/dev-mailbox";
 import { PasskeySignInButton } from "@/components/auth/PasskeySignInButton";
 import { devEmailTransport, emailEnabled, googleEnabled } from "@/lib/server/env";
 
-export const metadata = { title: "Đăng nhập · StockAI" };
+export const generateMetadata = pageTitle("auth.signInPageTitle");
 
 const ERRORS: Record<string, string> = {
-  Verification: "Liên kết đăng nhập đã hết hạn hoặc đã được dùng. Hãy gửi lại liên kết mới.",
-  EmailSignin: "Không gửi được liên kết đăng nhập. Vui lòng thử lại sau ít phút.",
-  AccessDenied: "Tài khoản này không được phép đăng nhập.",
+  Verification: "auth.thisSignInLinkHasExpired",
+  EmailSignin: "auth.theSignInLinkCouldNot",
+  AccessDenied: "auth.thisAccountIsNotAllowedTo",
 };
 
 async function emailSignIn(formData: FormData) {
@@ -35,15 +36,16 @@ async function googleSignIn() {
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { t } = await getI18n();
   if (await getActor()) redirect("/app");
   const { error } = await searchParams;
   const emailOn = emailEnabled();
-  const message = error ? (ERRORS[error] ?? "Đăng nhập không thành công. Vui lòng thử lại.") : null;
+  const message = error ? t(ERRORS[error] ?? "auth.signInFailedPleaseTryAgain") : null;
 
   return (
     <div className="app-card p-7 shadow-[0_30px_60px_-30px_rgb(16_24_40/0.25)] sm:p-8">
-      <h1 className="heading text-[1.75rem]">Đăng nhập</h1>
-      <p className="mt-2 text-[15px] text-muted">Không cần mật khẩu. Chọn một trong ba cách bên dưới.</p>
+      <h1 className="heading text-[1.75rem]">{t("auth.signIn")}</h1>
+      <p className="mt-2 text-[15px] text-muted">{t("auth.noPasswordNeededChooseOneOf")}</p>
 
       {message && (
         <p role="alert" className="alert-error mt-5">
@@ -54,23 +56,23 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <form action={emailSignIn} className="mt-6 space-y-4">
         <div>
           <label htmlFor="email" className="label">
-            Email
+            {t("common.email")}
           </label>
-          <input id="email" name="email" type="email" required disabled={!emailOn} aria-describedby={emailOn ? undefined : "email-off"} autoComplete="email" className="input" placeholder="ban@cuahang.vn" />
+          <input id="email" name="email" type="email" required disabled={!emailOn} aria-describedby={emailOn ? undefined : "email-off"} autoComplete="email" className="input" placeholder={t("auth.youYourstoreCom")} />
         </div>
         <button type="submit" disabled={!emailOn} className="btn btn-primary w-full">
-          Gửi liên kết đăng nhập
+          {t("auth.sendSignInLink")}
         </button>
         {!emailOn && (
           <p id="email-off" className="hint text-center">
-            Đăng nhập bằng email chưa được cấu hình trên máy chủ này.
+            {t("auth.emailSignInIsNotConfigured")}
           </p>
         )}
       </form>
 
       <div className="my-5 flex items-center gap-3 text-[12.5px] text-subtle">
         <span className="h-px flex-1 bg-line" />
-        hoặc
+        {t("auth.or")}
         <span className="h-px flex-1 bg-line" />
       </div>
 
@@ -78,20 +80,20 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {googleEnabled() ? (
           <form action={googleSignIn}>
             <button type="submit" className="btn btn-ghost w-full">
-              <GoogleMark /> Tiếp tục với Google
+              <GoogleMark />{" "}{t("auth.continueWithGoogle")}
             </button>
           </form>
         ) : (
           <div>
             <button type="button" disabled className="btn btn-ghost w-full" aria-describedby="google-off">
-              <GoogleMark /> Tiếp tục với Google
+              <GoogleMark />{" "}{t("auth.continueWithGoogle")}
             </button>
-            <p id="google-off" className="hint text-center">Đăng nhập Google chưa được cấu hình trên máy chủ này.</p>
+            <p id="google-off" className="hint text-center">{t("auth.googleSignInIsNotConfigured")}</p>
           </div>
         )}
         <PasskeySignInButton />
       </div>
-      <p className="mt-5 text-center text-[12px] leading-relaxed text-subtle">Passkey dùng được sau khi bạn thêm trong Cài đặt → Bảo mật.</p>
+      <p className="mt-5 text-center text-[12px] leading-relaxed text-subtle">{t("auth.passkeysWorkAfterYouAddOne")}</p>
     </div>
   );
 }

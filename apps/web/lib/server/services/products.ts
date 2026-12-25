@@ -1,7 +1,8 @@
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, type CreateProductInput, type UpdateProductInput } from "@stockai/shared";
+import { AppError, LEGACY_CURRENCY, type CreateProductInput, type UpdateProductInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
+import { amountOut } from "../procurement/money";
 import { recordAudit } from "./audit";
 import { forecastSettingsChanged, queueSettingsRefresh } from "./forecast";
 
@@ -19,6 +20,9 @@ export type ProductDto = {
   maxQty: number | null;
   moq: number | null;
   reviewDays: number;
+  priceCurrency: string;
+  priceMinor: string | null;
+  /** pre-ADR-005 key: null unless the price is in VND */
   priceVnd: string | null;
   active: boolean;
   version: number;
@@ -42,7 +46,8 @@ const toDto = (p: Row): ProductDto => ({
   maxQty: p.maxQty,
   moq: p.moq,
   reviewDays: p.reviewDays,
-  priceVnd: p.priceVnd?.toString() ?? null,
+  priceCurrency: p.priceCurrency,
+  ...amountOut("price", p.priceMinor, p.priceCurrency),
   active: p.active,
   version: p.version,
   createdAt: p.createdAt.toISOString(),
@@ -53,7 +58,11 @@ function toData(input: Partial<CreateProductInput & { active: boolean }>) {
   const data: Prisma.ProductUncheckedUpdateInput = {};
   for (const [k, v] of Object.entries(input)) {
     if (v === undefined) continue;
-    if (k === "priceVnd") data.priceVnd = v === null ? null : BigInt(v as string);
+    if (k === "priceMinor") data.priceMinor = v === null ? null : BigInt(v as string);
+    else if (k === "priceVnd") {
+      data.priceMinor = v === null ? null : BigInt(v as string);
+      if (v !== null) data.priceCurrency = LEGACY_CURRENCY;
+    }
     else if (k === "estimatedDailySales") data.estimatedDailySales = v === null ? null : new Prisma.Decimal(v as string);
     else (data as Record<string, unknown>)[k] = v;
   }
@@ -70,8 +79,9 @@ function mapUniqueError(err: unknown): never {
 export async function createProduct(access: StoreAccess, input: CreateProductInput, requestId?: string) {
   try {
     return await getDb().$transaction(async (tx) => {
+      const store = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
       const row = await tx.product.create({
-        data: { ...(toData(input) as Prisma.ProductUncheckedCreateInput), storeId: access.storeId },
+        data: { priceCurrency: store.currency, ...(toData(input) as Prisma.ProductUncheckedCreateInput), storeId: access.storeId },
       });
       const dto = toDto(row);
       await recordAudit(tx, {
@@ -143,6 +153,13 @@ export async function updateProduct(
       const merged = { min: input.minQty ?? before.minQty, max: input.maxQty ?? before.maxQty };
       if (merged.min != null && merged.max != null && merged.min > merged.max) {
         throw new AppError("VALIDATION_FAILED", "Min must not exceed max", [{ path: "minQty", message: "Min must not exceed max" }]);
+      }
+      // changing only the currency would silently turn 10,000 dong into another amount
+      if (input.priceCurrency && input.priceCurrency !== before.priceCurrency && before.priceMinor !== null && input.priceMinor === undefined) {
+        throw new AppError("VALIDATION_FAILED", "Send the price together with its new currency", [{ path: "priceMinor", message: "Required" }]);
+      }
+      if (input.priceVnd != null && input.priceCurrency && input.priceCurrency !== LEGACY_CURRENCY) {
+        throw new AppError("VALIDATION_FAILED", "priceVnd is only for VND", [{ path: "priceVnd", message: "Use priceMinor" }]);
       }
       const { count } = await tx.product.updateMany({
         where: { id: productId, storeId: access.storeId, version: expectedVersion },

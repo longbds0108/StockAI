@@ -25,14 +25,18 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   reporter: [["list"]],
   use: {
+    // the M0–M3.1 tests read the Vietnamese interface; global.spec.ts covers the English default
+    locale: "vi-VN",
+    storageState: { cookies: [{ name: "stockai_lang", value: "vi", domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] },
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
     // Local machines use the installed Chrome; CI installs Playwright's Chromium.
     ...(process.env.CI ? {} : { channel: "chrome" }),
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], locale: "vi-VN" }, testIgnore: "global.spec.ts" },
+    { name: "mobile", use: { ...devices["Pixel 7"], locale: "vi-VN" }, testIgnore: "global.spec.ts" },
+    { name: "global", use: { ...devices["Desktop Chrome"], locale: "en-US", timezoneId: "Asia/Singapore", storageState: { cookies: [], origins: [] } }, testMatch: "global.spec.ts" },
   ],
   webServer: [
     {
@@ -54,6 +58,8 @@ export default defineConfig({
         // sample answers: end-to-end tests never call the paid model
         AI_MODE: "mock",
         LLM_API_KEY: "",
+        // fixed DEMO rates: end-to-end tests never call an exchange rate service
+        FX_PROVIDER: "mock",
         STORAGE_LOCAL_DIR: E2E_STORAGE,
       },
     },

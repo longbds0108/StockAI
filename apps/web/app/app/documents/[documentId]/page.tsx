@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, XCircle } from "lucide-react";
@@ -9,11 +10,12 @@ import { getDb } from "@/lib/server/db";
 import { hasPermission, isUuid, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getDocument } from "@/lib/server/services/documents";
 import { OPEN_ORDER_STATUSES, type OrderStatus } from "@/lib/server/procurement/state";
-import { DOCUMENT_ERROR_LABEL, DOCUMENT_STATUS_LABEL, formatDateTime, formatQty, formatVnd } from "@/lib/i18n/vi";
+import { DOCUMENT_ERROR_LABEL, DOCUMENT_STATUS_LABEL } from "@/lib/i18n/labels";
 
-export const metadata = { title: "Chứng từ · StockAI" };
+export const generateMetadata = pageTitle("common.documentsPageTitle");
 
 export default async function DocumentPage({ params }: { params: Promise<{ documentId: string }> }) {
+  const { t, fmt } = await getI18n();
   const { documentId } = await params;
   if (!isUuid(documentId)) notFound();
   const { actor, store } = await getAppContext();
@@ -57,30 +59,30 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
     <>
       <AutoRefresh active={busy} />
       <Link href="/app/documents" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-        <ArrowLeft size={15} /> Chứng từ
+        <ArrowLeft size={15} />{" "}{t("common.documents")}
       </Link>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-[22px] font-[650] tracking-[-0.02em]">{doc.draft?.data.supplierName || doc.fileName}</h1>
           <p className="text-[12.5px] text-muted">
-            {doc.fileName} · tải lên {formatDateTime(doc.createdAt)} · {DOCUMENT_STATUS_LABEL[doc.status]}
+            {t("documents.uploaded", { fileName: doc.fileName, createdAt: fmt.dateTime(doc.createdAt), value: t(DOCUMENT_STATUS_LABEL[doc.status]) })}
           </p>
         </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <section className="app-card h-fit overflow-hidden lg:sticky lg:top-20" aria-label="Chứng từ gốc">
+        <section className="app-card h-fit overflow-hidden lg:sticky lg:top-20" aria-label={t("documents.originalDocument")}>
           <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
-            <h2 className="card-title">Bản gốc</h2>
+            <h2 className="card-title">{t("documents.original")}</h2>
             <a href={fileUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
-              Mở to <ExternalLink size={13} />
+              {t("documents.openFullSize")}{" "}<ExternalLink size={13} />
             </a>
           </div>
           {doc.contentType === "application/pdf" ? (
-            <iframe src={fileUrl} title="Chứng từ PDF" className="h-[60vh] w-full bg-canvas lg:h-[75vh]" />
+            <iframe src={fileUrl} title={t("documents.pdfDocument")} className="h-[60vh] w-full bg-canvas lg:h-[75vh]" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- private, authenticated file; not for next/image
-            <img src={fileUrl} alt="Ảnh chứng từ gốc" className="max-h-[75vh] w-full bg-canvas object-contain" />
+            <img src={fileUrl} alt={t("documents.photoOfTheOriginalDocument")} className="max-h-[75vh] w-full bg-canvas object-contain" />
           )}
         </section>
 
@@ -89,10 +91,9 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
             <div className="app-card flex items-start gap-3 p-5">
               <Loader2 size={20} className="mt-0.5 shrink-0 animate-spin text-primary" aria-hidden />
               <div>
-                <p className="text-[14px] font-[600]">Đang đọc chứng từ…</p>
+                <p className="text-[14px] font-[600]">{t("documents.readingTheDocument")}</p>
                 <p className="mt-0.5 text-[13px] text-muted">
-                  Thường mất vài giây. Trang tự cập nhật.
-                  {doc.lastError ? " Lần đọc trước gặp lỗi; StockAI đang thử lại." : ""}
+                  {t("documents.thisUsuallyTakesAFewSeconds", { value: doc.lastError ? t("documents.theLastAttemptFailedStockaiIs") : "" })}
                 </p>
               </div>
             </div>
@@ -103,8 +104,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
               <div className="flex items-start gap-3">
                 <XCircle size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden />
                 <div>
-                  <p className="text-[14px] font-[600]">Không đọc được chứng từ</p>
-                  <p className="mt-0.5 text-[13px] text-muted">{DOCUMENT_ERROR_LABEL[doc.lastError ?? ""] ?? "Có lỗi khi đọc chứng từ."} Bạn có thể nhập các dòng hàng bằng tay, nhìn theo bản gốc bên cạnh.</p>
+                  <p className="text-[14px] font-[600]">{t("documents.theDocumentCouldNotBeRead")}</p>
+                  <p className="mt-0.5 text-[13px] text-muted">{t("documents.youCanEnterTheLinesBy", { value: t(DOCUMENT_ERROR_LABEL[doc.lastError ?? ""] ?? "documents.somethingWentWrongWhileReadingThe") })}</p>
                 </div>
               </div>
               {canUpload && (
@@ -130,7 +131,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
                   openOrders={openOrders.map((o) => ({ id: o.id, number: o.number, supplierName: o.supplier.name }))}
                 />
               ) : (
-                <p className="app-card p-5 text-[13px] text-muted">Chứng từ đang chờ xem lại. Vai trò của bạn chỉ được xem.</p>
+                <p className="app-card p-5 text-[13px] text-muted">{t("documents.thisDocumentIsWaitingForReview")}</p>
               )}
               {canUpload && (
                 <div className="mt-5 border-t border-line-soft pt-4">
@@ -145,10 +146,9 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
               <div className="flex items-start gap-3 border-b border-line-soft p-5">
                 <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-success" aria-hidden />
                 <div>
-                  <p className="text-[14px] font-[600]">Đã nhập kho</p>
+                  <p className="text-[14px] font-[600]">{t("common.addedToStock")}</p>
                   <p className="mt-0.5 text-[13px] text-muted">
-                    {doc.draft.reviewedAt ? `Xác nhận ${formatDateTime(doc.draft.reviewedAt)}. ` : ""}
-                    {doc.draft.data.invoiceNumber ? `Số ${doc.draft.data.invoiceNumber}. ` : ""}Tổng hóa đơn {formatVnd(doc.draft.data.totalMinor)}.
+                    {t("documents.invoiceTotal", { value: doc.draft.reviewedAt ? t("documents.confirmed", { reviewedAt: fmt.dateTime(doc.draft.reviewedAt) }) : "", value2: doc.draft.data.invoiceNumber ? t("documents.no", { invoiceNumber: doc.draft.data.invoiceNumber }) : "", totalMinor: fmt.money(doc.draft.data.totalMinor, doc.draft.data.currency ?? "VND") })}
                   </p>
                 </div>
               </div>
@@ -159,7 +159,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
                       {m.product.name}
                     </Link>
                     <span className="shrink-0 text-right">
-                      <span className="num font-[620] text-success">+{formatQty(m.delta)}</span> <span className="text-[12px] text-muted">{m.product.baseUnit} · còn {formatQty(m.balanceAfter)}</span>
+                      <span className="num font-[620] text-success">+{fmt.qty(m.delta)}</span> <span className="text-[12px] text-muted">{t("documents.left", { baseUnit: fmt.unit(m.product.baseUnit), balanceAfter: fmt.qty(m.balanceAfter) })}</span>
                     </span>
                   </li>
                 ))}
@@ -167,7 +167,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
             </section>
           )}
 
-          {doc.status === "DISCARDED" && <p className="app-card p-5 text-[13px] text-muted">Chứng từ đã được bỏ. Tồn kho không thay đổi.</p>}
+          {doc.status === "DISCARDED" && <p className="app-card p-5 text-[13px] text-muted">{t("documents.thisDocumentWasDiscardedStockDid")}</p>}
         </div>
       </div>
     </>

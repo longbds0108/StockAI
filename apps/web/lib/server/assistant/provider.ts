@@ -1,3 +1,5 @@
+import { translate } from "../../i18n/core";
+import { chosenLanguage } from "../text";
 import { ASSISTANT_PAGES } from "@stockai/shared";
 import { z } from "zod";
 import { getEnv } from "../env";
@@ -99,7 +101,7 @@ export function parseReply(content: string): Pick<AssistantReply, "answer" | "pa
 export class MockProvider implements AssistantProvider {
   readonly name = "mock" as const;
   async complete(): Promise<AssistantReply> {
-    return { answer: "Đây là câu trả lời mẫu, chưa gọi AI thật. Hãy mở trang Đề xuất nhập để xem số liệu của cửa hàng.", pages: ["recommendations"], inputTokens: 0, outputTokens: 0 };
+    return { answer: translate((await chosenLanguage()) ?? "vi", "assistant.mockAnswer"), pages: ["recommendations"], inputTokens: 0, outputTokens: 0 };
   }
 }
 

@@ -49,6 +49,8 @@ const schema = z
     LLM_API_KEY: z.string().trim().optional().default(""),
     LLM_MODEL: z.string().trim().regex(/^(deepseek-[a-z0-9.-]{1,40})?$/, "Must be a DeepSeek model name").default(""),
     AI_MODE: z.enum(["", "mock", "deepseek", "off"]).default(""),
+    // Reference exchange rates (ADR-005). Empty = Frankfurter, then ExchangeRate-API; neither needs a key.
+    FX_PROVIDER: z.enum(["", "frankfurter", "exchangerate-api", "mock", "off"]).default(""),
     IMPORT_MAX_ROWS: z.coerce.number().int().min(1).max(20_000).default(2000),
   })
   .superRefine((v, ctx) => {
@@ -59,6 +61,7 @@ const schema = z
       if (!/^[^<>\r\n]*<[^\s<>@]+@[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+$/.test(v.EMAIL_FROM)) bad("EMAIL_FROM", "Must be an address, or Name <address>");
     }
     if (v.AI_MODE === "mock" && v.APP_ENV !== "local") bad("AI_MODE", "mock is for local development only");
+    if (v.FX_PROVIDER === "mock" && v.APP_ENV !== "local") bad("FX_PROVIDER", "mock is for local development only");
     if (v.AI_MODE === "deepseek" && !v.LLM_API_KEY) bad("LLM_API_KEY", "Required for AI_MODE=deepseek");
     if (hosted(v.APP_ENV)) {
       if (new URL(v.APP_URL).protocol !== "https:") bad("APP_URL", "Must be the public https URL of this deployment");

@@ -6,6 +6,7 @@ import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
 import { hitRateLimit } from "../rate-limit";
 import type { StoreAccess } from "../permissions/access";
+import { amountOut } from "../procurement/money";
 import { recordAudit } from "./audit";
 
 /**
@@ -31,7 +32,8 @@ function toItem(r: {
   reorderPoint: number | null;
   orderUpTo: number | null;
   reorderQty: number;
-  expectedCostVnd: bigint | null;
+  expectedCostMinor: bigint | null;
+  costCurrency: string;
   forecast: unknown;
   backtest: unknown;
   quality: unknown;
@@ -56,7 +58,8 @@ function toItem(r: {
     reorderPoint: r.reorderPoint,
     orderUpTo: r.orderUpTo,
     reorderQty: r.reorderQty,
-    expectedCostVnd: r.expectedCostVnd === null ? null : r.expectedCostVnd.toString(),
+    costCurrency: r.costCurrency,
+    ...amountOut("expectedCost", r.expectedCostMinor, r.costCurrency),
     forecast: r.forecast as {
       startDate: string;
       daily: number[] | null;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nextStatus, contentHash, OPEN_ORDER_STATUSES, INBOUND_STATUSES, type OrderAction, type OrderContent, type OrderStatus } from "@/lib/server/procurement/state";
 import { computeTrust, TRUST_MIN_SAMPLE } from "@/lib/server/procurement/trust";
 import { hashLinkToken, newLinkToken } from "@/lib/server/procurement/links";
-import { qtyFromInput, vndFromInput } from "@/lib/server/procurement/money";
+import { minorFromInput, qtyFromInput } from "@/lib/server/procurement/money";
 import { buildZaloText } from "@/lib/server/services/supplier-links";
 import { canonicalJson, evidenceManifest, proofHashOf } from "@/lib/server/procurement/evidence";
 
@@ -94,12 +94,13 @@ const content: OrderContent = {
   quoteId: "q1",
   revision: 2,
   lines: [
-    { productId: "b", qtyOrdered: 3, unitPriceVnd: 20000n, moqUnits: 1, leadDays: 3 },
-    { productId: "a", qtyOrdered: 5, unitPriceVnd: 10000n, moqUnits: 5, leadDays: 2 },
+    { productId: "b", qtyOrdered: 3, unitPriceMinor: 20000n, moqUnits: 1, leadDays: 3 },
+    { productId: "a", qtyOrdered: 5, unitPriceMinor: 10000n, moqUnits: 5, leadDays: 2 },
   ],
-  subtotalVnd: 110000n,
-  shippingFeeVnd: 50000n,
-  totalVnd: 160000n,
+  currency: "VND",
+  subtotalMinor: 110000n,
+  shippingFeeMinor: 50000n,
+  totalMinor: 160000n,
   expectedDeliveryDate: "2026-12-30",
   deliveryDeadline: "2027-01-01T16:59:00.000Z",
 };
@@ -109,9 +110,20 @@ describe("approval hash", () => {
     const h = contentHash(content);
     expect(contentHash({ ...content, lines: [...content.lines].reverse() })).toBe(h);
     expect(contentHash({ ...content, lines: [{ ...content.lines[0]!, qtyOrdered: 4 }, content.lines[1]!] })).not.toBe(h);
-    expect(contentHash({ ...content, totalVnd: 160001n })).not.toBe(h);
+    expect(contentHash({ ...content, totalMinor: 160001n })).not.toBe(h);
     expect(contentHash({ ...content, revision: 3 })).not.toBe(h);
     expect(contentHash({ ...content, expectedDeliveryDate: "2026-12-31" })).not.toBe(h);
+  });
+});
+
+describe("approval hash across currencies (ADR-005)", () => {
+  it("a VND order keeps the hash it had before currencies existed", () => {
+    // computed with the code of commit 539daa1: approved orders in the database must still verify
+    expect(contentHash(content)).toBe("fe8914625739cd6b1c6d575cc2afc579faa3520b8b7db60d8527523a9afedd83");
+  });
+  it("the same digits in another currency are another order", () => {
+    expect(contentHash({ ...content, currency: "USDC" })).not.toBe(contentHash(content));
+    expect(contentHash({ ...content, currency: "USDC" })).not.toBe(contentHash({ ...content, currency: "USD" }));
   });
 });
 
@@ -150,10 +162,10 @@ describe("tokens, money and text", () => {
   });
 
   it("VND and quantities accept whole numbers only", () => {
-    expect(vndFromInput(930000, "x")).toBe(930000n);
-    expect(vndFromInput("930000", "x")).toBe(930000n);
-    expect(() => vndFromInput("9.5", "x")).toThrow();
-    expect(() => vndFromInput(-1, "x")).toThrow();
+    expect(minorFromInput(930000, "x")).toBe(930000n);
+    expect(minorFromInput("930000", "x")).toBe(930000n);
+    expect(() => minorFromInput("9.5", "x")).toThrow();
+    expect(() => minorFromInput(-1, "x")).toThrow();
     expect(() => qtyFromInput(0, "q")).toThrow();
     expect(qtyFromInput(0, "q", false)).toBe(0);
     expect(() => qtyFromInput(1.5, "q")).toThrow();
@@ -167,12 +179,14 @@ describe("tokens, money and text", () => {
 
   it("the Zalo order text names the store, the lines, the total and the confirmation link", () => {
     const text = buildZaloText({
+      region: { language: "vi", locale: "vi-VN", timezone: "Asia/Ho_Chi_Minh", currency: "VND", unitSystem: "METRIC" },
+      currency: "VND",
       storeName: "Tạp hóa An",
       supplierName: "Công ty A",
       number: "PO-20261224-ABC123",
-      lines: [{ productName: "Coca-Cola", baseUnit: "lon", qtyOrdered: 5, unitPriceVnd: 10000n, lineTotalVnd: 50000n }],
-      shippingFeeVnd: 0n,
-      totalVnd: 50000n,
+      lines: [{ productName: "Coca-Cola", baseUnit: "lon", qtyOrdered: 5, unitPriceMinor: 10000n, lineTotalMinor: 50000n }],
+      shippingFeeMinor: 0n,
+      totalMinor: 50000n,
       expectedDeliveryDate: "2026-12-30",
       url: "https://example.test/supplier#abc",
       expiresAt: new Date("2026-12-31T00:00:00Z"),

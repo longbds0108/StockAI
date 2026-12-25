@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ReceiptForm } from "@/components/app/procurement/ReceiptForm";
@@ -7,9 +8,10 @@ import { orNotFound } from "@/lib/server/procurement/not-found";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { getOrder } from "@/lib/server/services/orders";
 
-export const metadata = { title: "Ghi nhận hàng nhập · StockAI" };
+export const generateMetadata = pageTitle("orders.receiveGoodsPageTitle");
 
 export default async function ReceivePage({ params }: { params: Promise<{ orderId: string }> }) {
+  const { t } = await getI18n();
   const { orderId } = await params;
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.read");
@@ -20,11 +22,11 @@ export default async function ReceivePage({ params }: { params: Promise<{ orderI
   return (
     <>
       <Link href={`/app/orders/${o.id}`} className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-        <ArrowLeft size={15} aria-hidden /> Đơn {o.number}
+        <ArrowLeft size={15} aria-hidden />{" "}{t("common.order", { number: o.number })}
       </Link>
       <PageHeader
-        title="Ghi nhận hàng nhập"
-        subtitle="Chỉ số lượng nhận tốt mới được nhập kho. Hàng hỏng hoặc sai hàng được ghi lại nhưng không tính vào tồn."
+        title={t("common.receiveGoods")}
+        subtitle={t("orders.onlyTheQuantityReceivedInGood")}
       />
       <section className="app-card p-5">
         {can ? (
@@ -34,7 +36,7 @@ export default async function ReceivePage({ params }: { params: Promise<{ orderI
             lines={open.map((l) => ({ id: l.id, productName: l.productName, baseUnit: l.baseUnit, qtyOrdered: l.qtyOrdered, qtyOpen: l.qtyOpen }))}
           />
         ) : (
-          <p className="text-[14px] text-muted">Đơn này không còn hàng chờ nhận, hoặc trạng thái hiện tại không cho phép ghi nhận hàng.</p>
+          <p className="text-[14px] text-muted">{t("orders.thisOrderHasNothingLeftTo")}</p>
         )}
       </section>
     </>

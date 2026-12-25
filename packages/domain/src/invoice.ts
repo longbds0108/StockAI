@@ -7,13 +7,15 @@
  * checks), not a probability of correctness.
  */
 
+import { type CurrencyCode, CURRENCIES, LEGACY_CURRENCY } from "@stockai/shared/currency";
+
 export type TextLine = { text: string; confidence: number; page?: number };
 
 export type InvoiceDraftLine = {
   rawName: string;
   qty: number;
   unit: string | null;
-  /** VND, whole dong, as decimal strings (money is never a float) */
+  /** minor units of the invoice's currency, as digit strings (money is never a float) */
   unitCostMinor: string | null;
   lineTotalMinor: string | null;
   /** where in the document this came from, e.g. "trang 1, dòng 12" */
@@ -31,14 +33,16 @@ export type InvoiceWarning =
   | "NO_TOTAL"
   | "TOTAL_MISMATCH"
   | "NO_SUPPLIER"
-  | "NO_DATE";
+  | "NO_DATE"
+  /** no currency mark on the document: the store's usual currency was assumed */
+  | "CURRENCY_ASSUMED";
 
 export type InvoiceDraft = {
   documentType: "INVOICE";
   supplierName: string | null;
   invoiceNumber: string | null;
   documentDate: string | null;
-  currency: "VND";
+  currency: CurrencyCode;
   lines: InvoiceDraftLine[];
   shippingFeeMinor: string | null;
   totalMinor: string | null;
@@ -64,7 +68,7 @@ export const INVOICE_UNITS = [
 ] as const;
 const UNIT_SET = new Set<string>(INVOICE_UNITS);
 /** units that usually mean "a pack of the base unit" */
-const PACK_UNITS = new Set(["thung", "loc", "ket", "bao", "khay", "block", "pack", "chuc"]);
+const PACK_UNITS = new Set(["carton", "cartons", "ctn", "case", "cases", "packs", "crate", "thung", "loc", "ket", "bao", "khay", "block", "pack", "chuc"]);
 
 const SKIP_LINE = /\b(tong|cong tien|cong hang|thue|vat|chiet khau|giam gia|thanh toan|so tien|bang chu|tien hang|con lai|tra truoc|da tra|tien mat|chuyen khoan|ngay|so tai khoan|stk|dien thoai|dia chi|mst|ma so thue)\b/;
 const SHIPPING_LINE = /\b(phi van chuyen|phi giao hang|phi ship|tien ship|cuoc van chuyen)\b/;
@@ -80,6 +84,57 @@ export function parseViNumber(token: string): number | null {
   return null;
 }
 
+/** How numbers look on one invoice. VND keeps the rules used since M1; other currencies have decimals. */
+type NumberFormat = { parse: (token: string) => number | null; vi: boolean; minPrice: number; minAmount: number; units: Set<string> };
+
+const EN_UNITS = ["pc", "pcs", "piece", "pieces", "can", "cans", "bottle", "bottles", "btl", "box", "boxes", "carton", "cartons", "ctn", "case", "cases", "pack", "packs", "bag", "bags", "crate", "roll", "rolls", "jar", "tube", "lb", "lbs", "oz", "kg", "g", "l", "ml"];
+/** English words of lines that are not items. The Vietnamese lists below apply to every document. */
+const EN_SKIP = /\b(sub ?total|total|tax|vat|gst|discount|amount due|balance|paid|change|date|phone|tel|address|bank|account|page|terms)\b/;
+const EN_SHIPPING = /\b(shipping|delivery fee|delivery charge|freight|postage)\b/;
+const EN_TOTAL = /\b(grand total|total due|amount due|invoice total|total|subtotal|sub total)\b/;
+const EN_PAYABLE = /\b(grand total|total due|amount due|invoice total)\b/;
+
+const MARK = /^(usdc|usd|us\$|s\$|sgd|eur|thb|jpy|\$|€|฿|¥|￥)|(usdc|usd|sgd|eur|thb|jpy|\$|€|฿|¥|￥)$/gi;
+/** "1,234.50", "1.234,50", "$12.5", "1,234" → number. Two different separators, or one followed by 1–2 digits, mark decimals. */
+export function parseAmountToken(token: string, currency: CurrencyCode): number | null {
+  const t = token.trim().replace(MARK, "").trim();
+  const digits = CURRENCIES[currency].minorDigits;
+  if (/^\d{1,15}$/.test(t)) return Number(t);
+  if (/^\d{1,3}(,\d{3})+$/.test(t)) return Number(t.replace(/,/g, ""));
+  // "1.234" is 1234 on a European invoice, but a six-decimal coin can really be 1.234
+  if (digits !== 6 && /^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ""));
+  const frac = Math.max(digits, 2);
+  let m = new RegExp(`^(\\d{1,3}(?:,\\d{3})+|\\d{1,12})\\.(\\d{1,${frac}})$`).exec(t);
+  if (m) return Number(`${m[1]!.replace(/,/g, "")}.${m[2]}`);
+  m = new RegExp(`^(\\d{1,3}(?:\\.\\d{3})+|\\d{1,12}),(\\d{1,${Math.min(frac, 2)}})$`).exec(t);
+  return m ? Number(`${m[1]!.replace(/\./g, "")}.${m[2]}`) : null;
+}
+
+const MARKS: [CurrencyCode, RegExp][] = [
+  ["VND", /vnđ|\bvnd\b|₫|\dđ(?![a-zà-ỹ])|đồng/giu],
+  ["USDC", /\busdc\b/gi],
+  ["USD", /\busd\b|us\$/gi],
+  ["EUR", /\beur\b|€/gi],
+  ["SGD", /\bsgd\b|(?<![a-z])s\$/gi],
+  ["THB", /\bthb\b|฿|บาท/gi],
+  ["JPY", /\bjpy\b|[¥￥]|円/gi],
+];
+
+/** The currency named on the document, or null. Vietnamese wording counts as VND when no currency is written. */
+export function detectCurrency(lines: readonly { text: string }[], fallback: CurrencyCode): CurrencyCode | null {
+  const text = lines.map((l) => l.text).join("\n");
+  const counts = new Map(MARKS.map(([c, re]) => [c, text.match(re)?.length ?? 0]));
+  // a bare "$" belongs to the store's own dollar when it has one
+  const bare = text.match(/(?<![a-z])\$/gi)?.length ?? 0;
+  const dollar: CurrencyCode = fallback === "SGD" ? "SGD" : "USD";
+  counts.set(dollar, (counts.get(dollar) ?? 0) + bare);
+  const ranked = [...counts].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (ranked.length && (ranked.length === 1 || ranked[0]![1] > ranked[1]![1])) return ranked[0]![0];
+  return isVietnamese(lines) ? LEGACY_CURRENCY : null;
+}
+const VI_WORDS = /\b(hoa don|phieu giao hang|phieu xuat|tong cong|thanh tien|don gia|so luong|don vi ban|nha cung cap|nguoi mua|cong tien hang|tong tien)\b/;
+const isVietnamese = (lines: readonly { text: string }[]) => lines.some((l) => VI_WORDS.test(foldVi(l.text)));
+
 function arithmeticOk(qty: number, price: number, amount: number) {
   return Math.abs(qty * price - amount) <= Math.max(1, amount * 0.01);
 }
@@ -87,16 +142,17 @@ function arithmeticOk(qty: number, price: number, amount: number) {
 type ItemParse = { name: string; qty: number; unit: string | null; price: number | null; amount: number | null; inferred: boolean };
 
 /** One table row: [STT] name [unit] qty [unit] price amount. Returns null if it is not an item row. */
-export function parseItemLine(text: string): ItemParse | null {
+export function parseItemLine(text: string, fmt: NumberFormat = VI_FORMAT): ItemParse | null {
   const clean = text.replace(/[|¦[\]]/g, " ").replace(/\s+/g, " ").trim();
   const folded = foldVi(clean);
   if (!clean || SKIP_LINE.test(folded) || SHIPPING_LINE.test(folded)) return null;
+  if (!fmt.vi && (EN_SKIP.test(folded) || EN_SHIPPING.test(folded))) return null;
   const tokens = clean.split(" ");
 
   const nums: number[] = [];
   let i = tokens.length - 1;
   while (i >= 0 && nums.length < 3) {
-    const v = parseViNumber(tokens[i]!);
+    const v = fmt.parse(tokens[i]!);
     if (v === null) break;
     nums.unshift(v);
     i--;
@@ -109,16 +165,16 @@ export function parseItemLine(text: string): ItemParse | null {
 
   if (nums.length === 3) {
     [qty, price, amount] = nums as [number, number, number];
-  } else if (nums.length === 2 && i >= 1 && UNIT_SET.has(foldVi(tokens[i]!)) && parseViNumber(tokens[i - 1]!) !== null) {
+  } else if (nums.length === 2 && i >= 1 && fmt.units.has(foldVi(tokens[i]!)) && fmt.parse(tokens[i - 1]!) !== null) {
     // "... 5 thùng 180.000 900.000"
     unit = tokens[i]!;
-    qty = parseViNumber(tokens[i - 1]!)!;
+    qty = fmt.parse(tokens[i - 1]!)!;
     [price, amount] = nums as [number, number];
     i -= 2;
   } else if (nums.length === 2) {
     // "... 3 45.000": qty and amount only; price inferred, lower confidence
     const [q, a] = nums as [number, number];
-    if (q > 0 && q <= 10_000 && a >= 1000 && Number.isInteger(a / q)) {
+    if (q > 0 && q <= 10_000 && a >= fmt.minAmount && (fmt.vi ? Number.isInteger(a / q) : false)) {
       qty = q;
       amount = a;
       price = a / q;
@@ -128,7 +184,7 @@ export function parseItemLine(text: string): ItemParse | null {
 
   if (!qty || qty <= 0 || qty > 1_000_000) return null;
   // unit right before the numbers: "... thùng 5 180.000 900.000"
-  if (!unit && i >= 0 && UNIT_SET.has(foldVi(tokens[i]!))) {
+  if (!unit && i >= 0 && fmt.units.has(foldVi(tokens[i]!))) {
     unit = tokens[i]!;
     i--;
   }
@@ -138,31 +194,57 @@ export function parseItemLine(text: string): ItemParse | null {
   const name = tokens.slice(start, i + 1).join(" ").replace(/^[-–:.\s]+|[-–:\s]+$/g, "");
   if ((name.match(/\p{L}/gu) ?? []).length < 2) return null;
   // money columns must look like money, not dimensions like "330ml 24"
-  if (price !== null && price < 100) return null;
+  if (price !== null && price < fmt.minPrice) return null;
+  // small amounts give no such hint, so three numbers are an item row only when they multiply
+  if (!fmt.vi && (price === null || amount === null || !arithmeticOk(qty, price, amount))) return null;
   return { name, qty, unit, price, amount, inferred };
 }
 
-function lastNumberIn(text: string): number | null {
+const VI_FORMAT: NumberFormat = { parse: parseViNumber, vi: true, minPrice: 100, minAmount: 1000, units: UNIT_SET };
+function formatFor(currency: CurrencyCode): NumberFormat {
+  if (currency === LEGACY_CURRENCY) return VI_FORMAT;
+  return { parse: (t) => parseAmountToken(t, currency), vi: false, minPrice: 0, minAmount: 0, units: new Set([...UNIT_SET, ...EN_UNITS]) };
+}
+
+function lastNumberIn(text: string, fmt: NumberFormat): number | null {
   const tokens = text.replace(/[|:]/g, " ").split(/\s+/).reverse();
   for (const t of tokens) {
-    const v = parseViNumber(t);
-    if (v !== null && Number.isInteger(v) && v >= 1000) return v;
+    const v = fmt.parse(t);
+    if (v !== null && (fmt.vi ? Number.isInteger(v) && v >= 1000 : v > 0)) return v;
   }
   return null;
 }
 
-function findDate(text: string): string | null {
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** `monthFirst`: 03/04/2027 is 4 March (United States) instead of 3 April. */
+function findDate(text: string, monthFirst = false): string | null {
   const f = foldVi(text);
   let m = /ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*nam\s*(\d{4})/.exec(f);
   if (!m) m = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/.exec(f);
-  if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  let [d, mo, y] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  if (m && monthFirst && !/ngay/.test(f)) [d, mo] = [mo, d];
+  if (!m && (m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(f))) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (!m && (m = /\b(\d{1,2}) ([a-z]{3})[a-z]*\.?,? (\d{4})\b/.exec(f))) [d, mo, y] = [Number(m[1]), MONTHS.indexOf(m[2]!) + 1, Number(m[3])];
+  if (!m && (m = /\b([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})\b/.exec(f))) [d, mo, y] = [Number(m[2]), MONTHS.indexOf(m[1]!) + 1, Number(m[3])];
+  if (!m || mo < 1) return null;
   const dt = new Date(Date.UTC(y, mo - 1, d));
   if (dt.getUTCDate() !== d || dt.getUTCMonth() !== mo - 1 || y < 2000 || y > 2100) return null;
   return dt.toISOString().slice(0, 10);
 }
 
-export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
+export type InvoiceParseOptions = {
+  /** used when the document names no currency; the draft then carries CURRENCY_ASSUMED */
+  defaultCurrency?: CurrencyCode;
+  monthFirst?: boolean;
+};
+
+export function parseInvoiceText(lines: TextLine[], opts: InvoiceParseOptions = {}): InvoiceDraft {
+  const fallback = opts.defaultCurrency ?? LEGACY_CURRENCY;
+  const detected = detectCurrency(lines, fallback);
+  const currency = detected ?? fallback;
+  const fmt = formatFor(currency);
+  const minor = (v: number) => String(Math.round(v * 10 ** CURRENCIES[currency].minorDigits));
   const items: InvoiceDraftLine[] = [];
   let supplierName: string | null = null;
   let invoiceNumber: string | null = null;
@@ -178,18 +260,26 @@ export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
     const where = `${l.page ? `trang ${l.page}, ` : ""}dòng ${idx + 1}`;
 
     if (!supplierName) {
-      const m = /^(?:don vi ban(?: hang)?|nguoi ban|nha cung cap|ncc|ben ban)\s*:\s*(.+)$/.exec(folded);
+      const m = /^(?:don vi ban(?: hang)?|nguoi ban|nha cung cap|ncc|ben ban|supplier|seller|vendor|sold by)\s*:\s*(.+)$/.exec(folded);
       if (m) supplierName = text.slice(text.length - m[1]!.length).trim();
     }
     if (!invoiceNumber) {
       const m = /\bso(?:\s*(?:hoa don|hd|phieu|chung tu))?\s*[:#]\s*([a-z0-9][a-z0-9\-/]{1,30})/i.exec(folded);
       if (m) invoiceNumber = m[1]!.toUpperCase();
+      else if (!fmt.vi) {
+        const en = /\binvoice\s*(?:no\.?|number|#)?\s*[:#]?\s*([a-z0-9-]*\d[a-z0-9\-/]{0,30})/.exec(folded);
+        if (en) invoiceNumber = en[1]!.toUpperCase();
+      }
     }
-    if (!documentDate) documentDate = findDate(text);
+    if (!documentDate) documentDate = findDate(text, opts.monthFirst);
 
-    if (TOTAL_LINE.test(folded)) {
-      const v = lastNumberIn(text);
-      const payable = /thanh toan/.test(folded);
+    if (!fmt.vi && EN_SHIPPING.test(folded)) {
+      shipping = lastNumberIn(text, fmt);
+      return;
+    }
+    if (TOTAL_LINE.test(folded) || (!fmt.vi && EN_TOTAL.test(folded))) {
+      const v = lastNumberIn(text, fmt);
+      const payable = /thanh toan/.test(folded) || (!fmt.vi && EN_PAYABLE.test(folded));
       // prefer the "payable" total over a goods subtotal; otherwise keep the last one seen
       if (v !== null && (payable || !totalIsPayable)) {
         total = v;
@@ -198,11 +288,11 @@ export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
       return;
     }
     if (SHIPPING_LINE.test(folded)) {
-      shipping = lastNumberIn(text);
+      shipping = lastNumberIn(text, fmt);
       return;
     }
 
-    const item = parseItemLine(text);
+    const item = parseItemLine(text, fmt);
     if (!item) return;
     const warnings: InvoiceWarning[] = [];
     let factor = 1;
@@ -222,8 +312,8 @@ export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
       rawName: item.name,
       qty: item.qty,
       unit: item.unit,
-      unitCostMinor: item.price === null ? null : String(Math.round(item.price)),
-      lineTotalMinor: item.amount === null ? null : String(Math.round(item.amount)),
+      unitCostMinor: item.price === null ? null : minor(item.price),
+      lineTotalMinor: item.amount === null ? null : minor(item.amount),
       evidence: where,
       confidence: round3(clamp01(l.confidence) * factor),
       warnings,
@@ -241,10 +331,13 @@ export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
   if (total === null) warnings.push("NO_TOTAL");
   if (!supplierName) warnings.push("NO_SUPPLIER");
   if (!documentDate) warnings.push("NO_DATE");
+  if (!detected && fallback !== LEGACY_CURRENCY) warnings.push("CURRENCY_ASSUMED");
+  const totalMinor = total === null ? null : minor(total);
+  const shippingMinor = shipping === null ? null : minor(shipping);
   let docFactor = 1;
   if (total !== null && items.length > 0) {
-    const sum = items.reduce((s, x) => s + Number(x.lineTotalMinor ?? 0), 0) + (shipping ?? 0);
-    if (Math.abs(sum - total) > Math.max(1, total * 0.01)) {
+    const sum = items.reduce((s, x) => s + Number(x.lineTotalMinor ?? 0), 0) + Number(shippingMinor ?? 0);
+    if (Math.abs(sum - Number(totalMinor)) > Math.max(1, Number(totalMinor) * 0.01)) {
       warnings.push("TOTAL_MISMATCH");
       docFactor = 0.8;
     }
@@ -255,10 +348,10 @@ export function parseInvoiceText(lines: TextLine[]): InvoiceDraft {
     supplierName,
     invoiceNumber,
     documentDate,
-    currency: "VND",
+    currency,
     lines: items,
-    shippingFeeMinor: shipping === null ? null : String(shipping),
-    totalMinor: total === null ? null : String(total),
+    shippingFeeMinor: shippingMinor,
+    totalMinor,
     warnings,
     confidence: round3(mean * docFactor),
   };

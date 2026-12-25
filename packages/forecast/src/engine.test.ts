@@ -40,7 +40,8 @@ function input(over: Partial<ProductInput> & { rows: SalesRow[] }): ProductInput
     moq: null,
     onHand: 100,
     lastCountedAt: ASOF,
-    unitCostVnd: null,
+    unitCostMinor: null,
+    costCurrency: "VND",
     asOf: ASOF,
     ledger: { checked: 0, mismatched: 0 },
     ...over,
@@ -254,7 +255,7 @@ describe("replenishment formulas (hand-checked)", () => {
     userSafetyStock: 5,
     moq: null,
     packSize: 1,
-    unitCostVnd: null,
+    unitCostMinor: null,
     lastCountedAt: ASOF,
     recent60: { observedDays: 40, qty: 300 },
   };
@@ -315,10 +316,10 @@ describe("replenishment formulas (hand-checked)", () => {
 
   it("expected cost only with a known unit price; flags say what is missing", () => {
     const noCost = replenishment(base);
-    expect(noCost.expectedCostVnd).toBeNull();
+    expect(noCost.expectedCostMinor).toBeNull();
     expect(noCost.flags).toEqual(expect.arrayContaining(["NO_OPEN_ORDER_DATA", "NO_SIGMA", "NO_UNIT_COST"]));
-    const cost = replenishment({ ...base, unitCostVnd: 1000n });
-    expect(cost.expectedCostVnd).toBe(85_000n);
+    const cost = replenishment({ ...base, unitCostMinor: 1000n });
+    expect(cost.expectedCostMinor).toBe(85_000n);
   });
 
   it("a product never counted has no stock numbers at all", () => {
@@ -385,7 +386,7 @@ describe("analyzeProduct: cases from the test plan", () => {
   });
 
   it("explanation lists the rule that produced the numbers and the data used", () => {
-    const r = analyzeProduct(input({ rows: history(45, (i) => 4 + (i % 3)), unitCostVnd: 2000n }));
+    const r = analyzeProduct(input({ rows: history(45, (i) => 4 + (i % 3)), unitCostMinor: 2000n }));
     expect(r.explanation.reasons.length).toBeGreaterThan(3);
     expect(r.explanation.dataUsed.some((d) => d.startsWith("Số bán đã ghi nhận"))).toBe(true);
     expect(r.explanation.dataUsed.some((d) => d.includes("Lead time"))).toBe(true);

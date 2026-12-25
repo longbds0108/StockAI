@@ -1,5 +1,5 @@
 import type { Role } from "@stockai/domain";
-import { AppError, type CreateStoreInput } from "@stockai/shared";
+import { AppError, createStoreSchema } from "@stockai/shared";
 import type { z } from "zod";
 import type { updateStoreSchema } from "@stockai/shared";
 import type { Actor } from "../auth/actor";
@@ -12,7 +12,11 @@ export type StoreDto = {
   id: string;
   name: string;
   category: string;
+  country: string | null;
+  locale: string;
   timezone: string;
+  currency: string;
+  unitSystem: string;
   mode: "WEB2_VND" | "ARC_TESTNET";
   isSynthetic: boolean;
   role: Role;
@@ -23,7 +27,11 @@ type StoreRow = {
   id: string;
   name: string;
   category: string;
+  country: string | null;
+  locale: string;
   timezone: string;
+  currency: string;
+  unitSystem: string;
   mode: "WEB2_VND" | "ARC_TESTNET";
   isSynthetic: boolean;
   createdAt: Date;
@@ -33,7 +41,11 @@ const toDto = (s: StoreRow, role: Role): StoreDto => ({
   id: s.id,
   name: s.name,
   category: s.category,
+  country: s.country,
+  locale: s.locale,
   timezone: s.timezone,
+  currency: s.currency,
+  unitSystem: s.unitSystem,
   mode: s.mode,
   isSynthetic: s.isSynthetic,
   role,
@@ -41,7 +53,8 @@ const toDto = (s: StoreRow, role: Role): StoreDto => ({
 });
 
 /** Any signed-in user can create a store and becomes its only OWNER. */
-export async function createStore(actor: Actor, input: CreateStoreInput, requestId?: string): Promise<StoreDto> {
+export async function createStore(actor: Actor, request: z.input<typeof createStoreSchema>, requestId?: string): Promise<StoreDto> {
+  const input = createStoreSchema.parse(request);
   if (input.mode === "ARC_TESTNET" && !getEnv().ENABLE_ARC_TESTNET) {
     throw new AppError("FEATURE_DISABLED", "Arc Testnet demo stores are not enabled on this server");
   }
@@ -52,7 +65,11 @@ export async function createStore(actor: Actor, input: CreateStoreInput, request
         name: input.name,
         category: input.category,
         mode: input.mode,
+        country: input.country,
+        locale: input.locale,
         timezone: input.timezone,
+        currency: input.currency,
+        unitSystem: input.unitSystem,
         memberships: { create: { userId: actor.userId, role: "OWNER" } },
       },
     });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
@@ -25,6 +26,7 @@ export function DraftOrderEditForm({
   note: string | null;
   lines: DraftLineEditable[];
 }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -45,7 +47,7 @@ export function DraftOrderEditForm({
     setPending(false);
     if (!r.ok) return setError(r.error);
     idem.reset();
-    toast("Đã lưu đơn nháp");
+    toast(t("orders.draftOrderSaved"));
     router.refresh();
   }
 
@@ -56,8 +58,8 @@ export function DraftOrderEditForm({
         <table className="data-table">
           <thead>
             <tr>
-              <th>Sản phẩm</th>
-              <th className="text-right">Số lượng đặt</th>
+              <th>{t("common.products")}</th>
+              <th className="text-right">{t("common.orderQuantity")}</th>
             </tr>
           </thead>
           <tbody>
@@ -68,24 +70,24 @@ export function DraftOrderEditForm({
                 </td>
                 <td className="text-right">
                   <input
-                    aria-label={`Số lượng ${l.productName}`}
+                    aria-label={t("common.quantityOf", { productName: l.productName })}
                     inputMode="numeric"
                     className="input w-28 text-right"
                     value={qty[l.productId] ?? ""}
                     onChange={(e) => setQty((cur) => ({ ...cur, [l.productId]: e.target.value }))}
                   />{" "}
-                  <span className="text-subtle">{l.baseUnit}</span>
+                  <span className="text-subtle">{fmt.unit(l.baseUnit)}</span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <Labeled id="do-note" label="Ghi chú cho đơn">
+      <Labeled id="do-note" label={t("orders.orderNote")}>
         <input id="do-note" maxLength={500} value={noteText} onChange={(e) => setNoteText(e.target.value)} className="input" />
       </Labeled>
       <button type="submit" disabled={pending} className="btn btn-ghost">
-        {pending ? "Đang lưu…" : "Lưu đơn nháp"}
+        {pending ? t("common.saving") : t("orders.saveDraftOrder")}
       </button>
     </form>
   );

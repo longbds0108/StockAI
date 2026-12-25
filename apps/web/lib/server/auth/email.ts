@@ -1,5 +1,7 @@
-import { AppError } from "@stockai/shared";
+import { AppError, DEFAULT_LANGUAGE } from "@stockai/shared";
+import { type MessageKey, translate } from "../../i18n/core";
 import { getEnv } from "../env";
+import { chosenLanguage } from "../text";
 
 /**
  * Sends the sign-in link through Resend's HTTP API. Used only when EMAIL_PROVIDER=resend. No SDK: it is one request.
@@ -7,20 +9,15 @@ import { getEnv } from "../env";
  */
 export async function sendSignInEmail(to: string, url: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const env = getEnv();
-  const text = [
-    "Xin chào,",
-    "",
-    "Mở liên kết sau để đăng nhập StockAI. Liên kết có hiệu lực trong 10 phút và chỉ dùng được một lần:",
-    url,
-    "",
-    "Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.",
-  ].join("\n");
+  const language = (await chosenLanguage()) ?? DEFAULT_LANGUAGE;
+  const t = (key: MessageKey) => translate(language, key);
+  const text = [t("email.hello"), "", t("email.openLink"), url, "", t("email.ignore")].join("\n");
   let status = 0;
   try {
     const res = await fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: "Liên kết đăng nhập StockAI", text }),
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: t("email.subject"), text }),
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) return;

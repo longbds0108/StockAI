@@ -73,7 +73,7 @@ describe("suppliers and catalog", () => {
     await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceVnd: 10000, leadDays: 2 });
     await upsertCatalogPrice(ownerAccess, supplierId, { productId: p1.id, unitPriceVnd: 12000, leadDays: 2 });
     const hist = await getDb().supplierPriceHistory.findMany({ where: { supplierId, productId: p1.id }, orderBy: { changedAt: "asc" } });
-    expect(hist.map((h) => h.unitPriceVnd)).toEqual([10000n, 12000n]);
+    expect(hist.map((h) => h.unitPriceMinor)).toEqual([10000n, 12000n]);
   });
 });
 
@@ -110,7 +110,7 @@ describe("quotes and orders", () => {
     const still = await getOrder(ctx.ownerAccess, o.id);
     expect(still.status).toBe("PENDING_APPROVAL");
     const catalog = await getDb().supplierProduct.findFirst({ where: { supplierId: ctx.supplierId, productId: ctx.p1.id } });
-    expect(catalog?.unitPriceVnd).toBe(12000n);
+    expect(catalog?.unitPriceMinor).toBe(12000n);
   });
 
   it("approval needs the current revision and content hash; a stale hash is refused", async () => {

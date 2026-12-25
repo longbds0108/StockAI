@@ -18,8 +18,8 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM stockai_web, stockai_worker;
 -- web: every application table, but not Prisma's migration history
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stockai_web;
 REVOKE ALL ON _prisma_migrations FROM stockai_web;
--- append-only history: stock movements and the audit trail can be added, never edited
-REVOKE UPDATE, DELETE ON audit_events, inventory_movements FROM stockai_web;
+-- append-only history: stock movements, the audit trail and exchange rates can be added, never edited
+REVOKE UPDATE, DELETE ON audit_events, inventory_movements, exchange_rates, fx_snapshots FROM stockai_web;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO stockai_web;
 -- tables added by later migrations, when they run as this same role
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO stockai_web;

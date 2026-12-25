@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -7,6 +8,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { ProductForm } from "./ProductForm";
 
 export function AddProductPanel({ storeId, defaultOpen = false, defaultBarcode }: { storeId: string; defaultOpen?: boolean; defaultBarcode?: string }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
   const router = useRouter();
   const path = usePathname();
@@ -26,9 +28,9 @@ export function AddProductPanel({ storeId, defaultOpen = false, defaultBarcode }
   return (
     <>
       <button onClick={() => setOpen(true)} className="btn btn-primary">
-        <Plus size={16} /> Thêm sản phẩm
+        <Plus size={16} />{" "}{t("common.addProduct")}
       </button>
-      <Drawer open={open} onClose={close} title="Thêm sản phẩm" description="Chỉ cần tên, mã SKU và đơn vị bán. Các ô khác có thể bổ sung sau.">
+      <Drawer open={open} onClose={close} title={t("common.addProduct")} description={t("common.youOnlyNeedANameAn")}>
         <ProductForm storeId={storeId} canEdit stickyActions onDone={close} initialBarcode={defaultBarcode} />
       </Drawer>
     </>

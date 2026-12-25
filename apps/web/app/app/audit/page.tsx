@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { Lock, ScrollText, ShieldCheck } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -5,22 +6,23 @@ import { Pagination } from "@/components/ui/Pagination";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, isUuid, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listAudit, type AuditEventDto } from "@/lib/server/services/audit";
-import { AUDIT_ACTION_LABEL, formatDateTime } from "@/lib/i18n/vi";
+import { AUDIT_ACTION_LABEL } from "@/lib/i18n/labels";
 
-export const metadata = { title: "Nhật ký · StockAI" };
+export const generateMetadata = pageTitle("audit.activityLogPageTitle");
 
-const RESOURCE_LABEL: Record<string, string> = { store: "Cửa hàng", membership: "Thành viên", member: "Thành viên", product: "Sản phẩm" };
-const ACTOR_LABEL = { USER: "Người dùng", SYSTEM: "Hệ thống" } as const;
+const RESOURCE_LABEL: Record<string, string> = { store: "common.store", membership: "common.members", member: "common.members", product: "common.products" };
+const ACTOR_LABEL = { USER: "audit.user", SYSTEM: "common.system" } as const;
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const read = await requireStoreAccess(actor, store.id, "store.read");
   if (!hasPermission(read, "audit.read")) {
     return (
       <>
-        <PageHeader title="Nhật ký" />
+        <PageHeader title={t("common.activityLog")} />
         <div className="app-card">
-          <EmptyState icon={Lock} title="Không có quyền xem">Chỉ chủ cửa hàng xem được nhật ký hoạt động.</EmptyState>
+          <EmptyState icon={Lock} title={t("audit.youCannotViewThis")}>{t("audit.onlyTheStoreOwnerCanSee")}</EmptyState>
         </div>
       </>
     );
@@ -33,39 +35,39 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title="Nhật ký"
-        subtitle="Hoạt động của thành viên, hệ thống và trợ lý AI trong cửa hàng."
+        title={t("common.activityLog")}
+        subtitle={t("audit.whatMembersTheSystemAndThe")}
         meta={
           <span className="badge badge-success">
-            <ShieldCheck size={13} /> Chỉ ghi thêm, không sửa hoặc xóa được
+            <ShieldCheck size={13} />{" "}{t("audit.appendOnlyEntriesCannotBeEdited")}
           </span>
         }
       />
       <div className="app-card overflow-hidden">
         {items.length === 0 ? (
-          <EmptyState icon={ScrollText} title="Chưa có hoạt động">Các thay đổi trong cửa hàng sẽ được ghi lại ở đây.</EmptyState>
+          <EmptyState icon={ScrollText} title={t("audit.noActivityYet")}>{t("audit.changesInThisStoreWillBe")}</EmptyState>
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Thời gian</th>
-                    <th>Hoạt động</th>
-                    <th>Thực hiện bởi</th>
-                    <th>Đối tượng</th>
-                    <th>Dấu vết dữ liệu</th>
+                    <th>{t("audit.time")}</th>
+                    <th>{t("audit.activity")}</th>
+                    <th>{t("audit.doneBy")}</th>
+                    <th>{t("audit.subject")}</th>
+                    <th>{t("audit.dataFingerprint")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((e) => (
                     <tr key={e.id}>
-                      <td className="whitespace-nowrap tabular-nums text-muted">{formatDateTime(e.at)}</td>
-                      <td className="font-[580]">{AUDIT_ACTION_LABEL[e.action] ?? e.action}</td>
+                      <td className="whitespace-nowrap tabular-nums text-muted">{fmt.dateTime(e.at)}</td>
+                      <td className="font-[580]">{t(AUDIT_ACTION_LABEL[e.action] ?? e.action)}</td>
                       <td>
                         <ActorCell e={e} />
                       </td>
-                      <td className="text-muted">{RESOURCE_LABEL[e.resource] ?? e.resource}</td>
+                      <td className="text-muted">{t(RESOURCE_LABEL[e.resource] ?? e.resource)}</td>
                       <td className="font-mono text-[11.5px] text-subtle" title={e.afterHash ?? undefined}>
                         {e.afterHash ? `${e.afterHash.slice(0, 12)}…` : "—"}
                       </td>
@@ -78,13 +80,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               {items.map((e) => (
                 <li key={e.id} className="px-4 py-3.5">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="text-[14px] font-[600]">{AUDIT_ACTION_LABEL[e.action] ?? e.action}</p>
-                    <span className="shrink-0 text-[12px] tabular-nums text-subtle">{formatDateTime(e.at)}</span>
+                    <p className="text-[14px] font-[600]">{t(AUDIT_ACTION_LABEL[e.action] ?? e.action)}</p>
+                    <span className="shrink-0 text-[12px] tabular-nums text-subtle">{fmt.dateTime(e.at)}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
                     <ActorCell e={e} />
                     <span className="text-line">•</span>
-                    {RESOURCE_LABEL[e.resource] ?? e.resource}
+                    {t(RESOURCE_LABEL[e.resource] ?? e.resource)}
                   </div>
                 </li>
               ))}
@@ -97,11 +99,12 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function ActorCell({ e }: { e: AuditEventDto }) {
+async function ActorCell({ e }: { e: AuditEventDto }) {
+  const { t } = await getI18n();
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <span className={`badge ${e.actorType === "USER" ? "badge-neutral" : "badge-accent"}`}>{ACTOR_LABEL[e.actorType]}</span>
-      {e.actor && <span className="truncate text-[12.5px] text-muted">{e.actor.email ?? e.actor.name ?? "Không rõ"}</span>}
+      <span className={`badge ${e.actorType === "USER" ? "badge-neutral" : "badge-accent"}`}>{t(ACTOR_LABEL[e.actorType])}</span>
+      {e.actor && <span className="truncate text-[12.5px] text-muted">{e.actor.email ?? e.actor.name ?? t("audit.unknown")}</span>}
     </span>
   );
 }

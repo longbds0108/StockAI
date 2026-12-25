@@ -1,3 +1,4 @@
+import { getI18n } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowRight, CircleDashed, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -21,14 +22,15 @@ export type ModuleInfo = {
  * Shown for modules whose backend is not built yet. It says so plainly and shows no data,
  * so nobody mistakes a mock-up for real numbers.
  */
-export function ModuleUnavailable({ info }: { info: ModuleInfo }) {
+export async function ModuleUnavailable({ info }: { info: ModuleInfo }) {
+  const { t } = await getI18n();
   const Icon = info.icon;
   return (
     <>
       <PageHeader
         title={info.title}
         subtitle={info.summary}
-        meta={<span className="badge badge-neutral badge-dot h-auto min-h-[1.375rem] whitespace-normal py-0.5">Chưa hoạt động · {info.milestone}</span>}
+        meta={<span className="badge badge-neutral badge-dot h-auto min-h-[1.375rem] whitespace-normal py-0.5">{t("common.notAvailableYet", { milestone: info.milestone })}</span>}
       />
       {info.lead && <div className="mb-5">{info.lead}</div>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -37,18 +39,18 @@ export function ModuleUnavailable({ info }: { info: ModuleInfo }) {
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-primary shadow-[var(--shadow-card)] ring-1 ring-line-soft">
               <Icon size={22} strokeWidth={1.8} />
             </span>
-            <h2 className="mt-4 text-[17px] font-[640] tracking-[-0.02em]">Tính năng này đang được xây dựng</h2>
+            <h2 className="mt-4 text-[17px] font-[640] tracking-[-0.02em]">{t("common.thisFeatureIsBeingBuilt")}</h2>
             <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-muted">
-              Trang chưa có dữ liệu vì phần xử lý phía máy chủ chưa hoàn thành. StockAI không hiển thị số liệu mẫu ở đây để tránh nhầm với dữ liệu thật.
+              {t("common.thereIsNothingHereBecauseThe")}
             </p>
             {info.now && (
               <Link href={info.now.href} className="btn btn-primary mt-6">
-                {info.now.label} <ArrowRight size={16} />
+                {t(info.now.label)} <ArrowRight size={16} />
               </Link>
             )}
           </div>
           <div className="px-5 py-5 sm:px-6">
-            <h3 className="card-title">Khi hoàn thành, trang này sẽ có</h3>
+            <h3 className="card-title">{t("common.whenFinishedThisPageWillHave")}</h3>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {info.capabilities.map((c) => (
                 <li key={c} className="flex items-start gap-2.5 rounded-lg border border-dashed border-line px-3 py-2.5 text-[13px] text-muted">
@@ -63,7 +65,7 @@ export function ModuleUnavailable({ info }: { info: ModuleInfo }) {
           {info.notice}
           {info.principles && (
             <section className="app-card p-5">
-              <h3 className="card-title">Nguyên tắc dữ liệu</h3>
+              <h3 className="card-title">{t("common.dataPrinciples")}</h3>
               <ul className="mt-3 space-y-2.5 text-[13px] leading-relaxed text-muted">
                 {info.principles.map((p) => (
                   <li key={p} className="flex gap-2">
@@ -75,9 +77,9 @@ export function ModuleUnavailable({ info }: { info: ModuleInfo }) {
             </section>
           )}
           <section className="app-card p-5">
-            <h3 className="card-title">Lộ trình</h3>
+            <h3 className="card-title">{t("common.roadmap")}</h3>
             <p className="mt-2 text-[13px] leading-relaxed text-muted">
-              StockAI được xây theo từng giai đoạn và kiểm thử xong mới chuyển giai đoạn tiếp theo. Mục này thuộc <span className="font-[600] text-ink">{info.milestone}</span>.
+              {t("common.stockaiIsBuiltInMilestonesEach")}{" "}<span className="font-[600] text-ink">{info.milestone}</span>.
             </p>
           </section>
         </aside>

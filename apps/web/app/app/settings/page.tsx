@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Bell, Bot, CircleDashed, Database, KeyRound, LogOut, Plug, Store, Users, type LucideIcon } from "lucide-react";
 import { MembersPanel } from "@/components/app/MembersPanel";
@@ -8,26 +9,28 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { signOut } from "@/lib/server/auth/auth";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { LanguageSwitch } from "@/components/app/RegionFields";
+import { StoreRegionForm } from "@/components/app/StoreRegionForm";
 import { listMembers } from "@/lib/server/services/members";
-import { CATEGORY_LABEL, MODE_LABEL, ROLE_LABEL, formatDateTime } from "@/lib/i18n/vi";
+import { CATEGORY_LABEL, MODE_LABEL, ROLE_LABEL } from "@/lib/i18n/labels";
 
-export const metadata = { title: "Cài đặt · StockAI" };
+export const generateMetadata = pageTitle("settings.settingsPageTitle");
 
 const TABS: { key: string; label: string; icon: LucideIcon; soon?: string }[] = [
-  { key: "store", label: "Cửa hàng", icon: Store },
-  { key: "team", label: "Thành viên và quyền", icon: Users },
-  { key: "notifications", label: "Thông báo", icon: Bell, soon: "M6" },
-  { key: "ai", label: "Trợ lý AI", icon: Bot, soon: "M2–M5" },
-  { key: "security", label: "Bảo mật", icon: KeyRound },
-  { key: "integrations", label: "Tích hợp", icon: Plug, soon: "M5" },
-  { key: "privacy", label: "Dữ liệu và quyền riêng tư", icon: Database, soon: "M6" },
+  { key: "store", label: "common.store", icon: Store },
+  { key: "team", label: "settings.membersAndPermissions", icon: Users },
+  { key: "notifications", label: "common.notifications", icon: Bell, soon: "M6" },
+  { key: "ai", label: "common.aiAssistant", icon: Bot, soon: "M2–M5" },
+  { key: "security", label: "settings.security", icon: KeyRound },
+  { key: "integrations", label: "settings.integrations", icon: Plug, soon: "M5" },
+  { key: "privacy", label: "settings.dataAndPrivacy", icon: Database, soon: "M6" },
 ];
 
 const ROLE_SCOPE: Record<keyof typeof ROLE_LABEL, string> = {
-  OWNER: "Toàn quyền: thành viên, nhật ký, ngân sách và mọi thao tác.",
-  MANAGER: "Sửa sản phẩm, quản lý nhà cung cấp, duyệt báo giá, xem thành viên.",
-  STAFF: "Thêm sản phẩm, kiểm kê, nhận hàng, tạo đơn nhập.",
-  VIEWER: "Chỉ xem dữ liệu, không thay đổi gì.",
+  OWNER: "settings.fullAccessMembersActivityLogBudget",
+  MANAGER: "settings.editsProductsManagesSuppliersApprovesQuotes",
+  STAFF: "settings.addsProductsCountsStockReceivesGoods",
+  VIEWER: "settings.viewsDataOnlyChangesNothing",
 };
 
 /** Removes one of the signed-in user's own passkeys (never another user's). */
@@ -50,10 +53,11 @@ async function doSignOut() {
 }
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const { tab: raw } = await searchParams;
-  const tab = TABS.find((t) => t.key === raw) ?? TABS[0]!;
+  const tab = TABS.find((x) => x.key === raw) ?? TABS[0]!;
   const canSeeMembers = hasPermission(access, "members.read");
   const members = tab.key === "team" && canSeeMembers ? await listMembers(access) : [];
   const [passkeys, accounts] =
@@ -71,13 +75,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Cài đặt" subtitle="Thông tin cửa hàng, thành viên và tài khoản của bạn." />
-      <nav aria-label="Mục cài đặt" className="tabs -mx-4 mb-6 px-4 sm:mx-0 sm:px-0">
-        {TABS.map((t) => (
-          <Link key={t.key} href={t.key === "store" ? "/app/settings" : `/app/settings?tab=${t.key}`} aria-current={t.key === tab.key ? "page" : undefined} className="tab">
-            <t.icon size={15} />
-            {t.label}
-            {t.soon && <span className="text-[10.5px] font-[500] text-subtle">· sắp có</span>}
+      <PageHeader title={t("common.settings")} subtitle={t("settings.storeDetailsMembersAndYourAccount")} />
+      <nav aria-label={t("settings.settingsSections")} className="tabs -mx-4 mb-6 px-4 sm:mx-0 sm:px-0">
+        {TABS.map((x) => (
+          <Link key={x.key} href={x.key === "store" ? "/app/settings" : `/app/settings?tab=${x.key}`} aria-current={x.key === tab.key ? "page" : undefined} className="tab">
+            <x.icon size={15} />
+            {t(x.label)}
+            {x.soon && <span className="text-[10.5px] font-[500] text-subtle">{t("settings.comingSoon")}</span>}
           </Link>
         ))}
       </nav>
@@ -85,17 +89,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {tab.key === "store" && (
         <section className="app-card max-w-3xl">
           <div className="card-head">
-            <h2 className="card-title">Thông tin cửa hàng</h2>
+            <h2 className="card-title">{t("settings.storeDetails")}</h2>
           </div>
           <dl className="grid gap-x-6 gap-y-5 px-5 py-5 text-[13.5px] sm:grid-cols-2 sm:px-6">
-            <Item label="Tên cửa hàng" value={store.name} />
-            <Item label="Loại hình" value={CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL]} />
-            <Item label="Chế độ" value={MODE_LABEL[store.mode]} />
-            <Item label="Múi giờ" value={store.timezone === "Asia/Ho_Chi_Minh" ? "Giờ Việt Nam (GMT+7)" : store.timezone} />
-            <Item label="Vai trò của bạn" value={ROLE_LABEL[store.role]} />
-            <Item label="Ngày tạo" value={formatDateTime(store.createdAt)} />
-            {store.isSynthetic && <Item label="Dữ liệu" value="Dữ liệu mẫu (synthetic)" />}
+            <Item label={t("common.storeName")} value={store.name} />
+            <Item label={t("common.businessType")} value={t(CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL])} />
+            <Item label={t("common.mode")} value={t(MODE_LABEL[store.mode])} />
+            <Item label={t("settings.timeZone")} value={store.timezone === "Asia/Ho_Chi_Minh" ? t("settings.vietnamTimeGmt7") : store.timezone} />
+            <Item label={t("region.storeCurrency")} value={store.currency} />
+            <Item label={t("settings.yourRole")} value={t(ROLE_LABEL[store.role])} />
+            <Item label={t("settings.createdOn")} value={fmt.dateTime(store.createdAt)} />
+            {store.isSynthetic && <Item label={t("settings.data")} value={t("settings.sampleDataSynthetic")} />}
           </dl>
+          <StoreRegionForm key={`${store.country}-${store.locale}-${store.timezone}-${store.currency}-${store.unitSystem}`} storeId={store.id} region={store} canEdit={hasPermission(access, "store.update")} />
+          <div className="border-t border-line-soft px-5 py-5 sm:px-6">
+            <p className="label">{t("region.yourLanguage")}</p>
+            <div className="sm:max-w-[240px]">
+              <LanguageSwitch />
+            </div>
+            <p className="hint">{t("region.yourLanguageHint")}</p>
+          </div>
         </section>
       )}
 
@@ -103,26 +116,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
           <section className="app-card">
             <div className="card-head">
-              <h2 className="card-title">Thành viên</h2>
-              {canSeeMembers && <span className="text-[12px] text-muted">{members.filter((m) => m.active).length} đang hoạt động</span>}
+              <h2 className="card-title">{t("common.members")}</h2>
+              {canSeeMembers && <span className="text-[12px] text-muted">{t("settings.active", { count: members.filter((m) => m.active).length })}</span>}
             </div>
             <div className="px-5 pb-5 sm:px-6">
               {canSeeMembers ? (
                 <MembersPanel storeId={store.id} members={members} canManage={hasPermission(access, "members.manage")} />
               ) : (
-                <p className="py-5 text-[13.5px] text-muted">Chỉ chủ cửa hàng và quản lý xem được danh sách thành viên.</p>
+                <p className="py-5 text-[13.5px] text-muted">{t("settings.onlyTheStoreOwnerAndManagers")}</p>
               )}
             </div>
           </section>
           <section className="app-card self-start">
             <div className="card-head">
-              <h2 className="card-title">Quyền theo vai trò</h2>
+              <h2 className="card-title">{t("settings.permissionsByRole")}</h2>
             </div>
             <ul className="divide-y divide-line-soft">
               {(Object.keys(ROLE_SCOPE) as (keyof typeof ROLE_SCOPE)[]).map((r) => (
                 <li key={r} className="px-5 py-3">
-                  <p className="text-[13px] font-[600]">{ROLE_LABEL[r]}</p>
-                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{ROLE_SCOPE[r]}</p>
+                  <p className="text-[13px] font-[600]">{t(ROLE_LABEL[r])}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{t(ROLE_SCOPE[r])}</p>
                 </li>
               ))}
             </ul>
@@ -134,26 +147,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="max-w-3xl space-y-5">
           <section className="app-card">
             <div className="card-head">
-              <h2 className="card-title">Tài khoản và đăng nhập</h2>
+              <h2 className="card-title">{t("settings.accountAndSignIn")}</h2>
             </div>
             <dl className="grid gap-x-6 gap-y-5 px-5 py-5 text-[13.5px] sm:grid-cols-2 sm:px-6">
-              <Item label="Email" value={actor.email ?? "—"} />
-              <Item label="Cách đăng nhập đang dùng được" value={methods.join(", ")} />
-              <Item label="Thời hạn phiên" value="30 ngày, hết hạn thì cần đăng nhập lại" />
-              <Item label="Ví blockchain" value="Không cần cho cửa hàng VND" />
+              <Item label={t("common.email")} value={actor.email ?? "—"} />
+              <Item label={t("settings.signInMethodsAvailable")} value={methods.join(", ")} />
+              <Item label={t("settings.sessionLength")} value={t("settings.30DaysThenYouNeedTo")} />
+              <Item label={t("settings.blockchainWallet")} value={t("settings.notNeededForThisStore")} />
             </dl>
             <div className="flex justify-end border-t border-line-soft px-5 py-3.5 sm:px-6">
               <form action={doSignOut}>
                 <button className="btn btn-ghost">
-                  <LogOut size={16} /> Đăng xuất
+                  <LogOut size={16} />{" "}{t("common.signOut")}
                 </button>
               </form>
             </div>
           </section>
           <section className="app-card">
             <div className="card-head">
-              <h2 className="card-title">Passkey</h2>
-              <span className="text-[12px] text-muted">{passkeys.length} passkey</span>
+              <h2 className="card-title">{t("settings.passkey")}</h2>
+              <span className="text-[12px] text-muted">{t("settings.passkey2", { count: passkeys.length })}</span>
             </div>
             <div className="px-5 py-5 sm:px-6">
               <PasskeyManager
@@ -163,7 +176,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   deviceType: p.credentialDeviceType,
                   backedUp: p.credentialBackedUp,
                   createdAt: p.createdAt.toISOString(),
-                  createdLabel: formatDateTime(p.createdAt.toISOString()),
+                  createdLabel: fmt.dateTime(p.createdAt.toISOString()),
                 }))}
               />
             </div>
@@ -177,8 +190,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-canvas text-subtle ring-1 ring-line-soft">
               <CircleDashed size={20} />
             </span>
-            <h2 className="mt-4 text-[15px] font-[620]">{tab.label} chưa có cài đặt</h2>
-            <p className="mt-1 max-w-sm text-[13px] text-muted">Mục này sẽ hoạt động ở giai đoạn {tab.soon}. Hiện chưa có tùy chọn nào để thay đổi.</p>
+            <h2 className="mt-4 text-[15px] font-[620]">{t("settings.hasNoSettingsYet", { label: t(tab.label) })}</h2>
+            <p className="mt-1 max-w-sm text-[13px] text-muted">{t("settings.thisSectionStartsWorkingInMilestone", { soon: tab.soon })}</p>
           </div>
         </section>
       )}

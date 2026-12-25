@@ -1,11 +1,13 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useRef } from "react";
 import { ScanBarcode } from "lucide-react";
 import { BarcodeScanButton } from "@/components/app/BarcodeScanButton";
 
 /** Find a product by barcode: typed + Enter, or scanned with the camera (submits on scan). */
 export function BarcodeLookup({ defaultValue }: { defaultValue?: string }) {
+  const { t } = useI18n();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const input = form.current?.querySelector<HTMLInputElement>("#inv-barcode");
@@ -19,11 +21,11 @@ export function BarcodeLookup({ defaultValue }: { defaultValue?: string }) {
   }, []);
 
   return (
-    <form ref={form} action="/app/inventory" className="flex items-center gap-2" role="search" aria-label="Tìm theo mã vạch">
+    <form ref={form} action="/app/inventory" className="flex items-center gap-2" role="search" aria-label={t("inventory.findByBarcode")}>
       <div className="relative w-full">
-        <label htmlFor="inv-barcode" className="sr-only">Mã vạch</label>
+        <label htmlFor="inv-barcode" className="sr-only">{t("common.barcode")}</label>
         <ScanBarcode size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-        <input id="inv-barcode" name="barcode" inputMode="numeric" defaultValue={defaultValue} placeholder="Mã vạch" className="input pl-9" autoComplete="off" />
+        <input id="inv-barcode" name="barcode" inputMode="numeric" defaultValue={defaultValue} placeholder={t("common.barcode")} className="input pl-9" autoComplete="off" />
       </div>
       <BarcodeScanButton targetId="inv-barcode" />
     </form>

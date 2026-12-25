@@ -1,11 +1,12 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, FileUp, Loader2 } from "lucide-react";
 import { apiUpload } from "@/lib/client/api";
-import { errorText, FILE_REJECT_LABEL } from "@/lib/i18n/vi";
+import { FILE_REJECT_LABEL } from "@/lib/i18n/labels";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -17,6 +18,7 @@ type UploadError = { message: string; existingId?: string };
  * The server checks the real file type; the browser's type and the name are only hints.
  */
 export function UploadDocument({ storeId }: { storeId: string }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -27,7 +29,7 @@ export function UploadDocument({ storeId }: { storeId: string }) {
   async function send(file: File | undefined, source: "UPLOAD" | "CAMERA") {
     if (!file || pending) return;
     setError(null);
-    if (file.size > MAX_BYTES) return setError({ message: FILE_REJECT_LABEL.TOO_LARGE! });
+    if (file.size > MAX_BYTES) return setError({ message: t(FILE_REJECT_LABEL.TOO_LARGE!) });
     setPending(true);
     const r = await apiUpload<{ id: string }>(storeId, file, { purpose: "INVOICE", key: crypto.randomUUID(), fields: { source } });
     if (r.ok) router.push(`/app/documents/${r.data.id}`);
@@ -35,7 +37,7 @@ export function UploadDocument({ storeId }: { storeId: string }) {
       const details = Array.isArray(r.error.details) ? undefined : r.error.details;
       const reason = details?.reason;
       setError({
-        message: reason && FILE_REJECT_LABEL[reason] ? FILE_REJECT_LABEL[reason]! : errorText(r.error.code),
+        message: reason && FILE_REJECT_LABEL[reason] ? t(FILE_REJECT_LABEL[reason]!) : fmt.error(r.error.code),
         existingId: r.error.code === "DOCUMENT_DUPLICATE" ? details?.documentId : undefined,
       });
     }
@@ -52,7 +54,7 @@ export function UploadDocument({ storeId }: { storeId: string }) {
   }, []);
 
   return (
-    <section className="app-card p-5" aria-label="Tải chứng từ">
+    <section className="app-card p-5" aria-label={t("documents.uploadDocument")}>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -71,20 +73,20 @@ export function UploadDocument({ storeId }: { storeId: string }) {
           {pending ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <FileUp size={20} aria-hidden />}
         </span>
         <div>
-          <p className="text-[14px] font-[600] text-ink">{pending ? "Đang tải lên…" : "Tải hóa đơn nhập hàng"}</p>
-          <p className="mt-0.5 text-[12.5px] text-muted">Ảnh JPG/PNG/WEBP hoặc PDF, tối đa 10 MB và 10 trang. Kéo thả vào đây hoặc chọn file.</p>
+          <p className="text-[14px] font-[600] text-ink">{pending ? t("documents.uploading") : t("documents.uploadAPurchaseInvoice")}</p>
+          <p className="mt-0.5 text-[12.5px] text-muted">{t("documents.jpgPngWebpImageOrPdf")}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => cameraInput.current?.click()}>
-            <Camera size={16} /> Chụp hóa đơn
+            <Camera size={16} />{" "}{t("documents.photographInvoice")}
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => fileInput.current?.click()}>
-            <FileUp size={16} /> Chọn ảnh hoặc PDF
+            <FileUp size={16} />{" "}{t("documents.chooseImageOrPdf")}
           </button>
         </div>
-        <label htmlFor="doc-file" className="sr-only">Chọn file chứng từ</label>
+        <label htmlFor="doc-file" className="sr-only">{t("documents.chooseADocumentFile")}</label>
         <input ref={fileInput} id="doc-file" type="file" accept={ACCEPT} className="sr-only" disabled={pending} onChange={(e) => void send(e.target.files?.[0], "UPLOAD")} />
-        <label htmlFor="doc-camera" className="sr-only">Chụp hóa đơn bằng camera</label>
+        <label htmlFor="doc-camera" className="sr-only">{t("documents.photographAnInvoiceWithTheCamera")}</label>
         <input ref={cameraInput} id="doc-camera" type="file" accept="image/*" capture="environment" className="sr-only" disabled={pending} onChange={(e) => void send(e.target.files?.[0], "CAMERA")} />
       </div>
       {error && (
@@ -92,12 +94,12 @@ export function UploadDocument({ storeId }: { storeId: string }) {
           {error.message}{" "}
           {error.existingId && (
             <Link href={`/app/documents/${error.existingId}`} className="font-[600] underline">
-              Mở chứng từ đã có
+              {t("documents.openTheExistingDocument")}
             </Link>
           )}
         </p>
       )}
-      <p className="hint mt-3">Chứng từ chỉ thành viên cửa hàng xem được. StockAI đọc thành bản nháp; tồn kho chỉ thay đổi khi bạn xác nhận.</p>
+      <p className="hint mt-3">{t("documents.onlyStoreMembersCanSeeDocuments")}</p>
     </section>
   );
 }

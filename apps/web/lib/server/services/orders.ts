@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AppError } from "@stockai/shared";
+import { AppError, zonedTime } from "@stockai/shared";
 import type { Prisma } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
@@ -18,7 +18,9 @@ import {
   type OrderContent,
   type OrderStatus,
 } from "../procurement/state";
-import { qtyFromInput, vndFromInput } from "../procurement/money";
+import { listSnapshots, snapshotRates } from "../fx/engine";
+import { amountOut, qtyFromInput, readAmount } from "../procurement/money";
+import { settlementOf } from "../procurement/settlement";
 
 /** Purchase orders (spec B3). Prices are snapshotted from a confirmed quote; approval binds the content hash. */
 
@@ -63,7 +65,7 @@ export async function assertNoDuplicateOpen(tx: Tx, storeId: string, productIds:
   }
 }
 
-type BuiltLine = { productId: string; quoteLineId: string; qtyOrdered: number; unitPriceVnd: bigint; moqUnits: number; leadDays: number; lineTotalVnd: bigint };
+type BuiltLine = { productId: string; quoteLineId: string; qtyOrdered: number; unitPriceMinor: bigint; moqUnits: number; leadDays: number; lineTotalMinor: bigint };
 
 /** Builds priced lines from a usable quote; checks MOQ and that every product is priced on that quote. */
 async function buildLines(tx: Tx, quoteId: string, requested: OrderLineRequest[]) {
@@ -84,22 +86,22 @@ async function buildLines(tx: Tx, quoteId: string, requested: OrderLineRequest[]
       productId: r.productId,
       quoteLineId: ql.id,
       qtyOrdered: qty,
-      unitPriceVnd: ql.unitPriceVnd,
+      unitPriceMinor: ql.unitPriceMinor,
       moqUnits: ql.moqUnits,
       leadDays: ql.leadDays,
-      lineTotalVnd: ql.unitPriceVnd * BigInt(qty),
+      lineTotalMinor: ql.unitPriceMinor * BigInt(qty),
     });
   }
-  const subtotalVnd = lines.reduce((s, l) => s + l.lineTotalVnd, 0n);
-  return { quote, lines, subtotalVnd, shippingFeeVnd: quote.shippingFeeVnd, totalVnd: subtotalVnd + quote.shippingFeeVnd };
+  const subtotalMinor = lines.reduce((s, l) => s + l.lineTotalMinor, 0n);
+  return { quote, currency: quote.currency, lines, subtotalMinor, shippingFeeMinor: quote.shippingFeeMinor, totalMinor: subtotalMinor + quote.shippingFeeMinor };
 }
 
-function defaultDates(storeToday_: string, lines: BuiltLine[], expected?: string | null, deadline?: string | null) {
+function defaultDates(storeToday_: string, timezone: string, lines: BuiltLine[], expected?: string | null, deadline?: string | null) {
   const maxLead = lines.reduce((m, l) => Math.max(m, l.leadDays), 0);
   const expectedDeliveryDate = expected ?? addDaysYmd(storeToday_, maxLead);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expectedDeliveryDate)) throw new AppError("VALIDATION_FAILED", "Date must be YYYY-MM-DD", [{ path: "expectedDeliveryDate", message: "Invalid date" }]);
-  // default deadline: two days after the expected date, end of day in UTC+7 (Asia/Ho_Chi_Minh, the pilot time zone)
-  const deliveryDeadline = deadline ? new Date(deadline) : new Date(`${addDaysYmd(expectedDeliveryDate, 2)}T23:59:00+07:00`);
+  // default deadline: two days after the expected date, end of day in the store's time zone
+  const deliveryDeadline = deadline ? new Date(deadline) : zonedTime(addDaysYmd(expectedDeliveryDate, 2), "23:59", timezone);
   if (Number.isNaN(deliveryDeadline.getTime())) throw new AppError("VALIDATION_FAILED", "Deadline is invalid", [{ path: "deliveryDeadline", message: "Invalid date" }]);
   return { expectedDeliveryDate, deliveryDeadline };
 }
@@ -111,6 +113,8 @@ export type CreateOrderInput = {
   expectedDeliveryDate?: string | null;
   deliveryDeadline?: string | null;
   note?: string | null;
+  /** what the person saw; checked against the server total */
+  expectedTotalMinor?: unknown;
   expectedTotalVnd?: unknown;
   sourceRunId?: string | null;
 };
@@ -124,14 +128,16 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
   if (quoteRow.supplierId !== supplier.id) throw new AppError("VALIDATION_FAILED", "The quote belongs to another supplier", [{ path: "quoteId", message: "Other supplier" }]);
   const built = await buildLines(tx, input.quoteId, input.lines);
   await assertNoDuplicateOpen(tx, access.storeId, built.lines.map((l) => l.productId));
-  if (input.expectedTotalVnd !== undefined && input.expectedTotalVnd !== null) {
-    const expected = vndFromInput(input.expectedTotalVnd, "expectedTotalVnd");
-    if (expected !== built.totalVnd) {
-      throw new AppError("VALIDATION_FAILED", "The total does not match the server calculation", { expectedTotalVnd: expected.toString(), serverTotalVnd: built.totalVnd.toString() });
-    }
+  const expected = readAmount(input, "expectedTotal", built.currency);
+  if (expected !== undefined && expected !== built.totalMinor) {
+    throw new AppError("VALIDATION_FAILED", "The total does not match the server calculation", {
+      ...amountOut("expectedTotal", expected, built.currency),
+      ...amountOut("serverTotal", built.totalMinor, built.currency),
+    });
   }
-  const today = storeToday((await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } })).timezone);
-  const dates = defaultDates(today, built.lines, input.expectedDeliveryDate, input.deliveryDeadline);
+  const { timezone } = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } });
+  const today = storeToday(timezone);
+  const dates = defaultDates(today, timezone, built.lines, input.expectedDeliveryDate, input.deliveryDeadline);
   const number = `PO-${today.replaceAll("-", "")}-${randomUUID().slice(0, 6).toUpperCase()}`;
   const order = await tx.purchaseOrder.create({
     data: {
@@ -141,10 +147,10 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
       quoteId: input.quoteId,
       status: "DRAFT",
       revision: 1,
-      currency: "VND",
-      subtotalVnd: built.subtotalVnd,
-      shippingFeeVnd: built.shippingFeeVnd,
-      totalVnd: built.totalVnd,
+      currency: built.currency,
+      subtotalMinor: built.subtotalMinor,
+      shippingFeeMinor: built.shippingFeeMinor,
+      totalMinor: built.totalMinor,
       expectedDeliveryDate: new Date(`${dates.expectedDeliveryDate}T00:00:00Z`),
       deliveryDeadline: dates.deliveryDeadline,
       sourceRunId: input.sourceRunId ?? null,
@@ -155,10 +161,10 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
           productId: l.productId,
           quoteLineId: l.quoteLineId,
           qtyOrdered: l.qtyOrdered,
-          unitPriceVnd: l.unitPriceVnd,
+          unitPriceMinor: l.unitPriceMinor,
           moqUnits: l.moqUnits,
           leadDays: l.leadDays,
-          lineTotalVnd: l.lineTotalVnd,
+          lineTotalMinor: l.lineTotalMinor,
         })),
       },
     },
@@ -170,7 +176,7 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
     action: "order.create",
     resource: "purchase_order",
     resourceId: order.id,
-    after: { number, supplierId: supplier.id, quoteId: input.quoteId, lines: built.lines.length, totalVnd: built.totalVnd.toString() },
+    after: { number, supplierId: supplier.id, quoteId: input.quoteId, lines: built.lines.length, currency: built.currency, ...amountOut("total", built.totalMinor, built.currency) },
     requestId: ctx.requestId,
   });
   return order.id;
@@ -204,9 +210,10 @@ export async function updateDraft(
     const requested: OrderLineRequest[] = patch.lines ?? o.lines.map((l) => ({ productId: l.productId, qtyOrdered: l.qtyOrdered }));
     const built = await buildLines(tx, quoteId, requested);
     await assertNoDuplicateOpen(tx, access.storeId, built.lines.map((l) => l.productId), o.id);
-    const today = storeToday((await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } })).timezone);
+    const { timezone } = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } });
     const dates = defaultDates(
-      today,
+      storeToday(timezone),
+      timezone,
       built.lines,
       patch.expectedDeliveryDate ?? o.expectedDeliveryDate.toISOString().slice(0, 10),
       patch.deliveryDeadline ?? o.deliveryDeadline.toISOString(),
@@ -219,19 +226,20 @@ export async function updateDraft(
         productId: l.productId,
         quoteLineId: l.quoteLineId,
         qtyOrdered: l.qtyOrdered,
-        unitPriceVnd: l.unitPriceVnd,
+        unitPriceMinor: l.unitPriceMinor,
         moqUnits: l.moqUnits,
         leadDays: l.leadDays,
-        lineTotalVnd: l.lineTotalVnd,
+        lineTotalMinor: l.lineTotalMinor,
       })),
     });
     const res = await tx.purchaseOrder.updateMany({
       where: { id: o.id, storeId: access.storeId, version: expectedVersion, status: "DRAFT" },
       data: {
         quoteId,
-        subtotalVnd: built.subtotalVnd,
-        shippingFeeVnd: built.shippingFeeVnd,
-        totalVnd: built.totalVnd,
+        currency: built.currency,
+        subtotalMinor: built.subtotalMinor,
+        shippingFeeMinor: built.shippingFeeMinor,
+        totalMinor: built.totalMinor,
         expectedDeliveryDate: new Date(`${dates.expectedDeliveryDate}T00:00:00Z`),
         deliveryDeadline: dates.deliveryDeadline,
         note: patch.note === undefined ? o.note : patch.note?.trim().slice(0, 500) || null,
@@ -246,8 +254,8 @@ export async function updateDraft(
       action: "order.update",
       resource: "purchase_order",
       resourceId: o.id,
-      before: { revision: o.revision, totalVnd: o.totalVnd.toString() },
-      after: { revision: o.revision + 1, totalVnd: built.totalVnd.toString(), quoteId },
+      before: { revision: o.revision, currency: o.currency, ...amountOut("total", o.totalMinor, o.currency) },
+      after: { revision: o.revision + 1, currency: built.currency, ...amountOut("total", built.totalMinor, built.currency), quoteId },
       requestId: ctx.requestId,
     });
     return getOrder(access, o.id, tx);
@@ -289,6 +297,7 @@ export async function submitOrder(access: StoreAccess, orderId: string, expected
     const o = await loadOrder(tx, access.storeId, orderId);
     if (o.version !== expectedVersion) throw new AppError("VERSION_CONFLICT", "The order was changed. Reload and try again.");
     await transition(tx, o, "submit", { source: "APP", actorId: access.userId, requestId: ctx.requestId });
+    await snapshotRates(tx, access.storeId, { type: "ORDER", id: o.id, revision: o.revision, event: "SUBMITTED" }, { minor: o.totalMinor, currency: o.currency });
     return getOrder(access, o.id, tx);
   });
 }
@@ -307,10 +316,11 @@ export async function approveOrder(access: StoreAccess, orderId: string, body: {
     const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: o.supplierId }, select: { status: true, name: true } });
     if (supplier.status !== "ACTIVE") throw new AppError("VALIDATION_FAILED", "The supplier is inactive", { supplierName: supplier.name });
     assertQuoteUsable(quote);
+    if (quote.currency !== o.currency) throw new AppError("QUOTE_SUPERSEDED", "The currency of this order no longer matches the quote");
     // every line must still match the quote it was priced from
     for (const l of o.lines) {
       const ql = quote.lines.find((x) => x.productId === l.productId);
-      if (!ql || ql.unitPriceVnd !== l.unitPriceVnd) throw new AppError("QUOTE_SUPERSEDED", "The price on this order no longer matches the quote");
+      if (!ql || ql.unitPriceMinor !== l.unitPriceMinor) throw new AppError("QUOTE_SUPERSEDED", "The price on this order no longer matches the quote");
     }
     const content = contentOf(o);
     const hash = contentHash(content);
@@ -328,6 +338,7 @@ export async function approveOrder(access: StoreAccess, orderId: string, body: {
       requestId: ctx.requestId,
       data: { approvedHash: hash, approvedBy: access.userId, approvedAt: now },
     });
+    await snapshotRates(tx, access.storeId, { type: "ORDER", id: o.id, revision: o.revision, event: "APPROVED" }, { minor: o.totalMinor, currency: o.currency });
     return getOrder(access, o.id, tx);
   });
 }
@@ -434,22 +445,24 @@ export function contentOf(o: {
   supplierId: string;
   quoteId: string;
   revision: number;
-  subtotalVnd: bigint;
-  shippingFeeVnd: bigint;
-  totalVnd: bigint;
+  currency: string;
+  subtotalMinor: bigint;
+  shippingFeeMinor: bigint;
+  totalMinor: bigint;
   expectedDeliveryDate: Date;
   deliveryDeadline: Date;
-  lines: { productId: string; qtyOrdered: number; unitPriceVnd: bigint; moqUnits: number; leadDays: number }[];
+  lines: { productId: string; qtyOrdered: number; unitPriceMinor: bigint; moqUnits: number; leadDays: number }[];
 }): OrderContent {
   return {
     number: o.number,
     supplierId: o.supplierId,
     quoteId: o.quoteId,
     revision: o.revision,
-    lines: o.lines.map((l) => ({ productId: l.productId, qtyOrdered: l.qtyOrdered, unitPriceVnd: l.unitPriceVnd, moqUnits: l.moqUnits, leadDays: l.leadDays })),
-    subtotalVnd: o.subtotalVnd,
-    shippingFeeVnd: o.shippingFeeVnd,
-    totalVnd: o.totalVnd,
+    currency: o.currency,
+    lines: o.lines.map((l) => ({ productId: l.productId, qtyOrdered: l.qtyOrdered, unitPriceMinor: l.unitPriceMinor, moqUnits: l.moqUnits, leadDays: l.leadDays })),
+    subtotalMinor: o.subtotalMinor,
+    shippingFeeMinor: o.shippingFeeMinor,
+    totalMinor: o.totalMinor,
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     deliveryDeadline: o.deliveryDeadline.toISOString(),
   };
@@ -487,7 +500,7 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
   const o = await db.purchaseOrder.findFirst({
     where: { id: orderId, storeId: access.storeId },
     include: {
-      supplier: { select: { id: true, name: true, phone: true, zalo: true, preferredChannel: true } },
+      supplier: { select: { id: true, name: true, phone: true, zalo: true, email: true, preferredChannel: true, country: true, currency: true, language: true, incoterm: true } },
       lines: { include: { product: { select: { name: true, sku: true, baseUnit: true } } }, orderBy: { id: "asc" } },
       events: { orderBy: { at: "asc" }, take: 200 },
       approvals: { orderBy: { at: "asc" } },
@@ -508,9 +521,11 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
     revision: o.revision,
     version: o.version,
     currency: o.currency,
-    subtotalVnd: o.subtotalVnd.toString(),
-    shippingFeeVnd: o.shippingFeeVnd.toString(),
-    totalVnd: o.totalVnd.toString(),
+    ...amountOut("subtotal", o.subtotalMinor, o.currency),
+    ...amountOut("shippingFee", o.shippingFeeMinor, o.currency),
+    ...amountOut("total", o.totalMinor, o.currency),
+    settlement: settlementOf(o),
+    fxSnapshots: await listSnapshots(db, access.storeId, o.id),
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     deliveryDeadline: o.deliveryDeadline.toISOString(),
     deliveryOverdue: isInbound(status) && o.receipts.length === 0 && o.deliveryDeadline.getTime() < now,
@@ -525,7 +540,7 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
     quoteId: o.quoteId,
     sourceRunId: o.sourceRunId,
     createdAt: o.createdAt.toISOString(),
-    supplier: { id: o.supplier.id, name: o.supplier.name, phone: o.supplier.phone, zalo: o.supplier.zalo, preferredChannel: o.supplier.preferredChannel },
+    supplier: { id: o.supplier.id, name: o.supplier.name, phone: o.supplier.phone, zalo: o.supplier.zalo, email: o.supplier.email, preferredChannel: o.supplier.preferredChannel, country: o.supplier.country, incoterm: o.supplier.incoterm },
     lines: o.lines.map((l) => ({
       id: l.id,
       productId: l.productId,
@@ -536,10 +551,10 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       qtyReceived: l.qtyReceived,
       qtyShort: l.qtyShort,
       qtyOpen: openQty(l),
-      unitPriceVnd: l.unitPriceVnd.toString(),
+      ...amountOut("unitPrice", l.unitPriceMinor, o.currency),
       moqUnits: l.moqUnits,
       leadDays: l.leadDays,
-      lineTotalVnd: l.lineTotalVnd.toString(),
+      ...amountOut("lineTotal", l.lineTotalMinor, o.currency),
     })),
     events: o.events.map((e) => ({ id: e.id, fromStatus: e.fromStatus, toStatus: e.toStatus, action: e.action, source: e.source, actorId: e.actorId, note: e.note, at: e.at.toISOString() })),
     approvals: o.approvals.map((a) => ({ id: a.id, revision: a.revision, decision: a.decision, actorId: a.actorId, reason: a.reason, at: a.at.toISOString() })),
@@ -609,7 +624,8 @@ export async function listOrders(access: StoreAccess, opts: { status?: string; s
     status: o.status,
     supplierId: o.supplierId,
     supplierName: o.supplier.name,
-    totalVnd: o.totalVnd.toString(),
+    currency: o.currency,
+    ...amountOut("total", o.totalMinor, o.currency),
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     disputed: o.disputed,
     createdAt: o.createdAt.toISOString(),

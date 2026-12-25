@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ChevronRight, FileImage, FileText, Inbox } from "lucide-react";
 import { AutoRefresh } from "@/components/app/documents/AutoRefresh";
@@ -8,9 +9,9 @@ import { Pagination } from "@/components/ui/Pagination";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listDocuments, type DocumentDto } from "@/lib/server/services/documents";
-import { confidenceTier, DOCUMENT_STATUS_LABEL, formatDateTime } from "@/lib/i18n/vi";
+import { confidenceTier, DOCUMENT_STATUS_LABEL } from "@/lib/i18n/labels";
 
-export const metadata = { title: "Chứng từ · StockAI" };
+export const generateMetadata = pageTitle("common.documentsPageTitle");
 
 const STATUS_TONE: Record<string, string> = {
   QUEUED: "badge-neutral",
@@ -22,6 +23,7 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
+  const { t } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "inventory.read");
   const { cursor } = await searchParams;
@@ -30,7 +32,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Chứng từ" subtitle="Hóa đơn nhập hàng: tải lên hoặc chụp, StockAI đọc thành bản nháp để bạn kiểm tra rồi nhập kho." />
+      <PageHeader title={t("common.documents")} subtitle={t("documents.purchaseInvoicesUploadOrPhotographOne")} />
       <AutoRefresh active={busy} />
       {hasPermission(access, "document.upload") && (
         <div className="mb-5">
@@ -40,11 +42,11 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       <section className="app-card overflow-hidden">
         <div className="card-head border-b border-line-soft px-5 py-4">
-          <h2 className="card-title">Chứng từ đã tải</h2>
+          <h2 className="card-title">{t("documents.uploadedDocuments")}</h2>
         </div>
         {items.length === 0 ? (
-          <EmptyState icon={Inbox} title="Chưa có chứng từ" compact>
-            Chụp hóa đơn khi nhận hàng. StockAI đề xuất sản phẩm và số lượng, bạn xác nhận thì mới cộng vào tồn kho.
+          <EmptyState icon={Inbox} title={t("documents.noDocumentsYet")} compact>
+            {t("documents.photographTheInvoiceWhenGoodsArrive")}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-line-soft">
@@ -59,7 +61,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function DocumentRow({ d }: { d: DocumentDto }) {
+async function DocumentRow({ d }: { d: DocumentDto }) {
+  const { t, fmt } = await getI18n();
   const Icon = d.contentType === "application/pdf" ? FileText : FileImage;
   const lines = d.draft?.data.lines.length ?? 0;
   const tier = d.draft && d.draft.provider !== "manual" ? confidenceTier(d.draft.confidence) : null;
@@ -72,14 +75,14 @@ function DocumentRow({ d }: { d: DocumentDto }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13.5px] font-[580] text-ink">{d.draft?.data.supplierName || d.fileName}</span>
           <span className="block truncate text-[12px] text-muted">
-            {formatDateTime(d.createdAt)}
-            {d.draft?.data.invoiceNumber ? ` · Số ${d.draft.data.invoiceNumber}` : ""}
-            {lines ? ` · ${lines} dòng` : ""}
+            {fmt.dateTime(d.createdAt)}
+            {d.draft?.data.invoiceNumber ? t("documents.no2", { invoiceNumber: d.draft.data.invoiceNumber }) : ""}
+            {lines ? t("documents.lines", { lines }) : ""}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
-          {tier && d.status === "NEEDS_REVIEW" && <span className={`badge badge-${tier.tone}`}>Tin cậy {tier.label.toLowerCase()}</span>}
-          <span className={`badge badge-dot ${STATUS_TONE[d.status] ?? "badge-neutral"}`}>{DOCUMENT_STATUS_LABEL[d.status] ?? d.status}</span>
+          {tier && d.status === "NEEDS_REVIEW" && <span className={`badge badge-${tier.tone}`}>{t("documents.confidence", { value: t(tier.label).toLowerCase() })}</span>}
+          <span className={`badge badge-dot ${STATUS_TONE[d.status] ?? "badge-neutral"}`}>{t(DOCUMENT_STATUS_LABEL[d.status] ?? d.status)}</span>
         </span>
         <ChevronRight size={16} className="hidden shrink-0 text-subtle sm:block" />
       </Link>

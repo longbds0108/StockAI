@@ -1,15 +1,17 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { OrderStatusBadge, fmtDay } from "@/components/app/procurement/shared";
+import { OrderStatusBadge } from "@/components/app/procurement/shared";
 import { getAppContext } from "@/lib/server/active-store";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { listIncoming } from "@/lib/server/services/receipts";
 
-export const metadata = { title: "Hàng đang về · StockAI" };
+export const generateMetadata = pageTitle("orders.incomingGoodsPageTitle");
 
 export default async function IncomingPage() {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.read");
   const { counted, unconfirmed } = await listIncoming(access);
@@ -17,23 +19,23 @@ export default async function IncomingPage() {
   return (
     <>
       <PageHeader
-        title="Hàng đang về"
-        subtitle="Chỉ tính vào tồn dự kiến khi nhà cung cấp đã xác nhận đơn. Đơn chưa xác nhận được liệt kê riêng."
+        title={t("common.incomingGoods")}
+        subtitle={t("orders.countedInProjectedStockOnlyAfter")}
       />
       <section className="app-card mb-6 overflow-hidden">
-        <h2 className="border-b border-line-soft px-5 py-3 text-[14px] font-[620]">Đã tính vào tồn dự kiến</h2>
+        <h2 className="border-b border-line-soft px-5 py-3 text-[14px] font-[620]">{t("orders.countedInProjectedStock")}</h2>
         {counted.length === 0 ? (
-          <EmptyState icon={PackageOpen} title="Không có hàng đang về đã xác nhận" compact>
-            Khi nhà cung cấp xác nhận đơn, hàng sẽ hiện ở đây.
+          <EmptyState icon={PackageOpen} title={t("orders.noConfirmedIncomingGoods")} compact>
+            {t("orders.goodsAppearHereWhenASupplier")}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Sản phẩm</th>
-                  <th className="text-right">Còn về</th>
-                  <th>Đơn</th>
+                  <th>{t("common.products")}</th>
+                  <th className="text-right">{t("orders.stillToCome")}</th>
+                  <th>{t("orders.order2")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -43,7 +45,7 @@ export default async function IncomingPage() {
                       {c.productName} <span className="text-subtle">· {c.sku}</span>
                     </td>
                     <td className="text-right tabular-nums">
-                      {c.open} {c.baseUnit}
+                      {c.open} {fmt.unit(c.baseUnit)}
                     </td>
                     <td className="text-[13px]">
                       {(c.orders as { orderId: string; orderNumber: string; supplierName: string; status: string; open: number; expectedDeliveryDate: string }[]).map((o) => (
@@ -51,7 +53,7 @@ export default async function IncomingPage() {
                           <Link href={`/app/orders/${o.orderId}`} className="text-primary hover:underline">
                             {o.orderNumber}
                           </Link>
-                          <OrderStatusBadge status={o.status} /> {o.supplierName} · dự kiến {fmtDay(o.expectedDeliveryDate)}
+                          <OrderStatusBadge status={o.status} />{" "}{t("orders.expected", { supplierName: o.supplierName, expectedDeliveryDate: fmt.day(o.expectedDeliveryDate) })}
                         </span>
                       ))}
                     </td>
@@ -64,7 +66,7 @@ export default async function IncomingPage() {
       </section>
       {unconfirmed.length > 0 ? (
         <section className="app-card overflow-hidden">
-          <h2 className="border-b border-line-soft px-5 py-3 text-[14px] font-[620]">Chưa tính vào tồn (chờ nhà cung cấp xác nhận)</h2>
+          <h2 className="border-b border-line-soft px-5 py-3 text-[14px] font-[620]">{t("orders.notCountedYetWaitingForSupplier")}</h2>
           <ul className="divide-y divide-line-soft text-[13.5px]">
             {(unconfirmed as { orderId: string; orderNumber: string; productName: string; supplierName: string; status: string; open: number }[]).map((u) => (
               <li key={`${u.orderId}-${u.productName}`} className="flex flex-wrap items-center gap-2 px-5 py-3">

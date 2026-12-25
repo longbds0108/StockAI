@@ -92,7 +92,7 @@ async function main() {
   }
 
   for (const [sku, name, baseUnit, packSize, eds, safetyStock, leadDays, price] of VND_PRODUCTS) {
-    const data = { name, baseUnit, packSize, estimatedDailySales: eds, safetyStock, leadDays, priceVnd: BigInt(price) };
+    const data = { name, baseUnit, packSize, estimatedDailySales: eds, safetyStock, leadDays, priceMinor: BigInt(price), priceCurrency: "VND" };
     await db.product.upsert({
       where: { storeId_sku: { storeId: ID.vndStore, sku } },
       update: data,

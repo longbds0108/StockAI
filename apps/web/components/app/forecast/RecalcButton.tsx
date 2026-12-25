@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -11,7 +12,8 @@ type RunState = { id: string; status: string } | null;
  * Queues a manual recalculation, then polls the run until the worker finishes it.
  * Each click is one intent with its own Idempotency-Key; the server reuses an active run anyway.
  */
-export function RecalcButton({ storeId, active, label = "Tính lại dự báo" }: { storeId: string; active: RunState; label?: string }) {
+export function RecalcButton({ storeId, active, label }: { storeId: string; active: RunState; label?: string }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const [run, setRun] = useState<RunState>(active);
   const [busy, setBusy] = useState(false);
@@ -21,7 +23,7 @@ export function RecalcButton({ storeId, active, label = "Tính lại dự báo" 
   useEffect(() => {
     if (!run || run.status === "DONE" || run.status === "FAILED") return;
     let cancelled = false;
-    const t = setInterval(async () => {
+    const timer = setInterval(async () => {
       try {
         const res = await fetch(`/api/v1/stores/${storeId}/forecast/runs/${run.id}`, { credentials: "same-origin" });
         const json = await res.json().catch(() => null);
@@ -29,7 +31,7 @@ export function RecalcButton({ storeId, active, label = "Tính lại dự báo" 
         const status: string = json.data.status;
         if (status === "DONE" || status === "FAILED") {
           setRun({ id: run.id, status });
-          if (status === "FAILED") setError({ code: json.data.errorCode ?? "FAILED", message: "Lần tính gần nhất không thành công. Hãy thử lại sau." });
+          if (status === "FAILED") setError({ code: "FORECAST_RUN_FAILED", message: "" });
           router.refresh();
         } else {
           setRun({ id: run.id, status });
@@ -40,7 +42,7 @@ export function RecalcButton({ storeId, active, label = "Tính lại dự báo" 
     }, 2500);
     return () => {
       cancelled = true;
-      clearInterval(t);
+      clearInterval(timer);
     };
   }, [run, storeId, router]);
 
@@ -63,12 +65,12 @@ export function RecalcButton({ storeId, active, label = "Tính lại dự báo" 
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <button type="button" className="btn btn-primary btn-sm" onClick={start} disabled={busy || working}>
         <RefreshCw size={16} className={working ? "animate-spin" : undefined} aria-hidden />
-        {working ? "Đang tính…" : label}
+        {working ? t("forecast.calculating") : (label ?? t("forecast.recalculateForecast"))}
       </button>
       <p role="status" className="text-[12px] text-muted">
-        {working ? "Hệ thống đang tính lại. Trang sẽ cập nhật khi xong." : null}
+        {working ? t("forecast.recalculatingThePageUpdatesWhenIt") : null}
       </p>
-      {error && <p className="alert-error text-[13px]">{error.code === "RATE_LIMITED" ? "Bạn đã tính lại nhiều lần trong giờ này. Thử lại sau." : error.message}</p>}
+      {error && <p className="alert-error text-[13px]">{error.code === "RATE_LIMITED" ? t("forecast.youHaveRecalculatedManyTimesThis") : error.code === "FORECAST_RUN_FAILED" ? t("forecast.theLastRunFailedTryAgain") : fmt.error(error.code)}</p>}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 # StockAI
 
-AI procurement assistant for small Vietnamese stores. Two separate modes:
+AI procurement assistant for small stores. USDC-first, in English and Vietnamese, with prices kept in their original
+currency (USDC, USD, EUR, SGD, THB, JPY, VND). Two separate modes:
 
-- **Cửa hàng (VND)**: Web2 workflow for real pilot stores. No wallet needed.
+- **Store**: Web2 workflow for real pilot stores, in any supported currency. No wallet needed.
 - **Arc Testnet demo**: test USDC on Arc Testnet (chain 5042002) only. No mainnet, no real funds.
 
 Specification: `StockAI_MVP_Technical_Specification.md`. Built milestone by milestone (M0–M7).
@@ -24,7 +25,7 @@ Current status and actual test results: [`docs/evidence/`](docs/evidence/).
 ```
 apps/web            Next.js app: landing page, /app workspace, /api/v1
 apps/worker         worker: reads uploaded invoices into drafts and computes forecasts (never touches stock)
-packages/shared     money units (VND, USDC-6, native-18), error codes, API schemas
+packages/shared     currencies and money units, countries and time zones, error codes, API schemas
 packages/domain     roles and permission matrix, CSV parsing, invoice text parsing, product matching
 packages/documents  file checks, private document storage (local disk or R2), OCR providers, job runner
 packages/db         Prisma schema, migrations, synthetic seed
@@ -105,6 +106,7 @@ Server `.env` (never commit, never paste in chat):
 | `pnpm --filter @stockai/worker resilience` | Worker failure drills on `stockai_resilience_test`: kill -9, SIGTERM, database and storage outage. Needs the worker build |
 | `pnpm --filter @stockai/worker bench:ocr`, `bench:db` | OCR cost on this machine; database latency for the URL in `BENCH_DATABASE_URL` |
 | `pnpm --filter @stockai/worker storage:migrate` | Copy local documents to R2 with checksum checks (dry run unless `--apply`) |
+| `packages/db/scripts/migrate-neon.sh` | Apply new migrations to a hosted database without changing any password |
 | `packages/db/scripts/backup.sh`, `restore.sh`, `drill.sh` | Database backup, restore into an empty database, and a drill on test databases |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
@@ -128,13 +130,24 @@ Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to orde
 - Missing days are not zero sales. Receipts are never sales. Sales history, CSV and the inventory ledger are not counted twice.
 - Design and limits: [docs/evidence/M2.md](docs/evidence/M2.md). Algorithm decision: [docs/decisions/ADR-002-postgres-job-queue.md](docs/decisions/ADR-002-postgres-job-queue.md).
 
+## Currencies, exchange rates and languages
+
+Design and reasons: [ADR-005](docs/decisions/ADR-005-global-currency-and-language.md).
+
+- New stores default to USDC and English. Country, language, currency, time zone and units are set per store under Settings. Existing VND stores are unchanged.
+- An amount always stays in its original currency. A converted amount is an estimate, marked "≈" with its date and source. Only an order quoted in USDC has a settlement amount. Nothing is paid yet.
+- `FX_PROVIDER`: empty = Frankfurter, then ExchangeRate-API (no key needed); `mock` = fixed DEMO rates; `off` = no estimates.
+- **Add a currency:** one entry in `packages/shared/src/currency.ts`. **Add a country's defaults:** one line in `packages/shared/src/region.ts`.
+- **Add a language:** a new file in `apps/web/lib/i18n/messages/`, its code in `UI_LANGUAGES`, and its import in `lib/i18n/core.ts`. A test lists missing keys.
+- Screen text is never written in a component: use `t("namespace.key")`, and `fmt` for dates, numbers and money.
+
 ## API conventions (`/api/v1`)
 
 - Success: `{ "data": …, "meta": { "requestId" } }`. Error: `{ "error": { "code", "message", "details", "requestId" } }`.
 - Every write needs an `Idempotency-Key` (UUID) header and a same-origin request. A repeated key with the same body replays the first response.
 - Updates use `If-Match: <version>`; a stale version returns `409 VERSION_CONFLICT`.
 - Store access comes from database membership. A store you are not a member of returns `404`; a missing permission returns `403`.
-- Money is sent as strings (`priceVnd: "10000"`), never floats.
+- Money is sent as strings in minor units with its currency (`priceMinor: "1250000", priceCurrency: "USDC"` is 1.25 USDC), never floats. The older `priceVnd: "10000"` still works and always means VND.
 
 ## Security notes
 

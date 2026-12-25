@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { AppError } from "@stockai/shared";
+import { AppError, LEGACY_CURRENCY } from "@stockai/shared";
 
 /**
  * Purchase order state machine (spec §6.2, amended by ADR-001 where it differs). Every transition is checked
@@ -101,7 +101,7 @@ export function isInbound(status: OrderStatus): boolean {
 export type OrderLineContent = {
   productId: string;
   qtyOrdered: number;
-  unitPriceVnd: bigint;
+  unitPriceMinor: bigint;
   moqUnits: number;
   leadDays: number;
 };
@@ -112,9 +112,10 @@ export type OrderContent = {
   quoteId: string;
   revision: number;
   lines: OrderLineContent[];
-  subtotalVnd: bigint;
-  shippingFeeVnd: bigint;
-  totalVnd: bigint;
+  currency: string;
+  subtotalMinor: bigint;
+  shippingFeeMinor: bigint;
+  totalMinor: bigint;
   expectedDeliveryDate: string;
   deliveryDeadline: string;
 };
@@ -122,6 +123,8 @@ export type OrderContent = {
 /**
  * Hash of the exact content the owner approves (lines, quantities, prices, totals, dates, supplier, quote,
  * revision). Stable: lines sorted by product id, numbers as strings.
+ * The `…Vnd` names are part of the hash of every approval already given, so they stay; the currency is added to the
+ * content only when it is not VND. Hashes of VND orders are therefore the same as before ADR-005.
  */
 export function contentHash(c: OrderContent): string {
   const canonical = {
@@ -129,18 +132,19 @@ export function contentHash(c: OrderContent): string {
     supplierId: c.supplierId,
     quoteId: c.quoteId,
     revision: c.revision,
+    ...(c.currency === LEGACY_CURRENCY ? {} : { currency: c.currency }),
     lines: [...c.lines]
       .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0))
       .map((l) => ({
         productId: l.productId,
         qtyOrdered: l.qtyOrdered,
-        unitPriceVnd: l.unitPriceVnd.toString(),
+        unitPriceVnd: l.unitPriceMinor.toString(),
         moqUnits: l.moqUnits,
         leadDays: l.leadDays,
       })),
-    subtotalVnd: c.subtotalVnd.toString(),
-    shippingFeeVnd: c.shippingFeeVnd.toString(),
-    totalVnd: c.totalVnd.toString(),
+    subtotalVnd: c.subtotalMinor.toString(),
+    shippingFeeVnd: c.shippingFeeMinor.toString(),
+    totalVnd: c.totalMinor.toString(),
     expectedDeliveryDate: c.expectedDeliveryDate,
     deliveryDeadline: c.deliveryDeadline,
   };

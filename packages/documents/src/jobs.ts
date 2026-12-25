@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isCurrencyCode } from "@stockai/shared";
 import { matchProducts, parseInvoiceText, pickSuggested, suggestUnitsPerUnit, type InvoiceDraft, type MatchableProduct, type ProductCandidate } from "@stockai/domain";
 import { Prisma, type Db } from "@stockai/db";
 import { ExtractionError, type ExtractionProvider } from "./extract";
@@ -124,7 +125,9 @@ async function runClaimed(deps: JobDeps, job: ClaimedJob): Promise<"done" | "ret
     const provider = deps.providers.find((p) => p.supports(doc.contentType as AcceptedType));
     if (!provider) throw new ExtractionError("UNSUPPORTED", false, `No provider for ${doc.contentType}`);
     const out = await provider.extract(bytes, doc.contentType as AcceptedType);
-    const draft = parseInvoiceText(out.lines);
+    const store = await db.store.findUniqueOrThrow({ where: { id: doc.storeId }, select: { country: true, currency: true } });
+    // the store's usual currency only matters when the document names none; a person confirms it either way
+    const draft = parseInvoiceText(out.lines, { defaultCurrency: isCurrencyCode(store.currency) ? store.currency : undefined, monthFirst: store.country === "US" });
 
     const products = await db.product.findMany({
       where: { storeId: doc.storeId, active: true },

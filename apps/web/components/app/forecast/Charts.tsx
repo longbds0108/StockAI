@@ -1,4 +1,4 @@
-import { fmtDate, fmtNum } from "@/lib/i18n/forecast";
+import { getI18n } from "@/lib/i18n/server";
 
 /** Plain SVG charts (no new dependency). Every chart has a text summary next to it for screen readers. */
 
@@ -14,7 +14,7 @@ const W = 720;
 const H = 240;
 const PAD = { l: 40, r: 12, t: 14, b: 28 };
 
-export function DemandChart({
+export async function DemandChart({
   history,
   forecast,
   low,
@@ -29,6 +29,7 @@ export function DemandChart({
   startDate: string;
   unit: string;
 }) {
+  const { t, fmt } = await getI18n();
   const hist = history.slice(-60);
   const n = hist.length + (forecast?.length ?? 0);
   if (n === 0) return null;
@@ -57,7 +58,7 @@ export function DemandChart({
 
   return (
     <figure className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Biểu đồ số bán theo ngày và dự báo ${fc.length} ngày tới, đơn vị ${unit}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t("forecast.chartOfDailySalesAndThe", { count: fc.length, unit })}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--color-line-soft, #e5e7eb)" strokeWidth="1" />
@@ -75,28 +76,29 @@ export function DemandChart({
               rx="1.5"
               className={h.status === "STOCKOUT" ? "fill-current text-subtle opacity-40" : "fill-current text-primary"}
             >
-              <title>{`${fmtDate(h.date)}: ${h.status === "STOCKOUT" ? `hết hàng, ghi ${h.qty ?? 0}` : `${h.qty ?? 0} ${unit}`}`}</title>
+              <title>{`${fmt.day(h.date)}: ${h.status === "STOCKOUT" ? t("forecast.outOfStockRecorded", { value: h.qty ?? 0 }) : `${h.qty ?? 0} ${unit}`}`}</title>
             </rect>
           ),
         )}
         {band && <polygon points={band} className="fill-current text-primary opacity-10" />}
         {line && <path d={line} fill="none" strokeWidth="2" strokeDasharray="5 4" className="stroke-current text-primary" />}
-        {first && <text x={PAD.l} y={H - 8} className="fill-current text-[10px] text-subtle">{fmtDate(first)}</text>}
-        {last && <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">{fmtDate(last)}</text>}
+        {first && <text x={PAD.l} y={H - 8} className="fill-current text-[10px] text-subtle">{fmt.day(first)}</text>}
+        {last && <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">{fmt.day(last)}</text>}
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
-        <span>Cột liền: số bán đã ghi nhận</span>
-        <span>Cột nhạt: ngày hết hàng (không dùng để dự báo)</span>
-        <span>Nét đứt: dự báo</span>
-        {band && <span>Vùng nhạt: khoảng ước lượng</span>}
-        <span>Ngày trống không có số bán nên không vẽ</span>
+        <span>{t("forecast.solidBarsRecordedSales")}</span>
+        <span>{t("forecast.lightBarsOutOfStockDays")}</span>
+        <span>{t("forecast.dashedLineForecast")}</span>
+        {band && <span>{t("forecast.lightAreaEstimateRange")}</span>}
+        <span>{t("forecast.blankDaysHaveNoSalesData")}</span>
       </figcaption>
     </figure>
   );
 }
 
 /** Projected stock if sales continue at the forecast rate and no order arrives (open orders are not known until M3). */
-export function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: { onHand: number; dailyMean: number; reorderPoint: number | null; unit: string }) {
+export async function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: { onHand: number; dailyMean: number; reorderPoint: number | null; unit: string }) {
+  const { t, fmt } = await getI18n();
   const days = 30;
   const pts = Array.from({ length: days + 1 }, (_, t) => Math.max(0, onHand - dailyMean * t));
   const yMax = Math.max(1, Math.ceil(Math.max(onHand, reorderPoint ?? 0) * 1.1));
@@ -107,32 +109,33 @@ export function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: { onHa
   const path = pts.map((v, t) => `${t === 0 ? "M" : "L"}${x(t)},${y(v)}`).join(" ");
   return (
     <figure className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Tồn kho dự kiến trong ${days} ngày nếu không nhập thêm`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t("forecast.projectedStockOverDaysIfNothing", { days })}>
         <line x1={PAD.l} x2={W - PAD.r} y1={y(0)} y2={y(0)} stroke="var(--color-line, #d1d5db)" />
         {reorderPoint !== null && reorderPoint > 0 && (
           <>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(reorderPoint)} y2={y(reorderPoint)} strokeDasharray="4 4" className="stroke-current text-warning" />
-            <text x={W - PAD.r} y={y(reorderPoint) - 4} textAnchor="end" className="fill-current text-[10px] text-warning">Điểm đặt hàng {reorderPoint}</text>
+            <text x={W - PAD.r} y={y(reorderPoint) - 4} textAnchor="end" className="fill-current text-[10px] text-warning">{t("forecast.reorderPoint3", { reorderPoint })}</text>
           </>
         )}
         <path d={path} fill="none" strokeWidth="2.5" className="stroke-current text-primary" />
-        <text x={PAD.l} y={y(pts[0]!) - 6} className="fill-current text-[10px] text-muted">{fmtNum(onHand, 0)} {unit}</text>
-        <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">+{days} ngày</text>
+        <text x={PAD.l} y={y(pts[0]!) - 6} className="fill-current text-[10px] text-muted">{fmt.num(onHand, 0)} {unit}</text>
+        <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">{t("forecast.days3", { days })}</text>
       </svg>
-      <figcaption className="mt-2 text-[12px] text-muted">Tồn dự kiến nếu bán đều theo dự báo và không có đơn nào về. Đường này không tính đơn đang về.</figcaption>
+      <figcaption className="mt-2 text-[12px] text-muted">{t("forecast.projectedStockIfSalesFollowThe")}</figcaption>
     </figure>
   );
 }
 
 /** Days of supply per product, longest first, capped at 60 days for readability. */
-export function DaysBars({ rows }: { rows: { name: string; days: number; risk: string }[] }) {
+export async function DaysBars({ rows }: { rows: { name: string; days: number; risk: string }[] }) {
+  const { t, fmt } = await getI18n();
   const cap = 60;
   const rowH = 26;
   const h = rows.length * rowH + 8;
   const labelW = 190;
   const iw = W - labelW - 60;
   return (
-    <svg viewBox={`0 0 ${W} ${h}`} className="h-auto w-full" role="img" aria-label="Số ngày còn đủ hàng theo sản phẩm">
+    <svg viewBox={`0 0 ${W} ${h}`} className="h-auto w-full" role="img" aria-label={t("forecast.daysOfStockLeftByProduct")}>
       {rows.map((r, i) => {
         const v = Math.min(cap, Math.max(0, r.days));
         const barW = (v / cap) * iw;
@@ -142,9 +145,9 @@ export function DaysBars({ rows }: { rows: { name: string; days: number; risk: s
             <text x={0} y={16} className="fill-current text-[12px] text-ink">{r.name.length > 26 ? `${r.name.slice(0, 25)}…` : r.name}</text>
             <rect x={labelW} y={5} width={iw} height={12} rx="6" className="fill-current text-canvas" />
             <rect x={labelW} y={5} width={barW} height={12} rx="6" className={danger ? "fill-current text-danger" : "fill-current text-primary"}>
-              <title>{`${r.name}: còn khoảng ${fmtNum(r.days, 1)} ngày`}</title>
+              <title>{t("forecast.aboutDaysLeft", { name: r.name, days: fmt.num(r.days, 1) })}</title>
             </rect>
-            <text x={W} y={16} textAnchor="end" className="fill-current text-[11px] text-muted">{fmtNum(r.days, 1)} ngày</text>
+            <text x={W} y={16} textAnchor="end" className="fill-current text-[11px] text-muted">{t("forecast.days4", { days: fmt.num(r.days, 1) })}</text>
           </g>
         );
       })}

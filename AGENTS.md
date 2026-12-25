@@ -1,6 +1,6 @@
 # AGENTS.md — rules for coding agents in this repo
 
-Source of truth: `StockAI_MVP_Technical_Specification.md`. Build in milestone order (M0 → M7).
+Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: currencies, languages, regions). Build in milestone order (M0 → M7).
 Finish and test each milestone before starting the next. Do not add features outside the spec without approval.
 
 ## Hard rules
@@ -23,6 +23,9 @@ Finish and test each milestone before starting the next. Do not add features out
 - Every query on store data filters by `storeId`. Cross-tenant reads return 404.
 - Every state change writes an audit event in the same transaction (`recordAudit`).
 - Money: `bigint` / decimal strings only. USDC uses 6 decimals, native gas 18; never mix them.
+- An amount is minor units plus its own currency (ADR-005). Never convert an original amount in place, never add two
+  currencies. `*_vnd` columns hold minor units of the currency column in the same row. Exchange rates are for display only.
+- Screen and message texts live in `apps/web/lib/i18n/messages/{en,vi}.json`, always in both languages.
 - Optimistic concurrency: `version` column + `If-Match`.
 
 ## Checks after every change

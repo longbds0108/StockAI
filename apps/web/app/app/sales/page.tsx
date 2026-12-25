@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { CalendarDays, FileSpreadsheet, PackageMinus, ReceiptText, Search, SearchX, TriangleAlert } from "lucide-react";
 import { DailySalesEntry } from "@/components/app/sales/DailySalesEntry";
@@ -8,11 +9,10 @@ import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { storeToday } from "@/lib/server/services/sales";
-import { formatQty } from "@/lib/i18n/vi";
 
-export const metadata = { title: "Bán hàng · StockAI" };
+export const generateMetadata = pageTitle("sales.salesPageTitle");
 
-const SOURCE_LABEL: Record<string, string> = { CSV: "File CSV", POS: "POS", MANUAL: "Ghi tay", INFERRED: "Suy ra" };
+const SOURCE_LABEL: Record<string, string> = { CSV: "sales.csvFile", POS: "POS", MANUAL: "common.manualEntry", INFERRED: "sales.inferred" };
 /** Store-local calendar window; kept outside render (time is read once per request). */
 function windowFor(timezone: string) {
   const now = Date.now();
@@ -22,9 +22,9 @@ function windowFor(timezone: string) {
     weekAgo: new Date(now - 7 * 86_400_000),
   };
 }
-const day = (d: Date) => new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "inventory.read");
   const q = (await searchParams).q?.trim().slice(0, 120) || undefined;
@@ -68,7 +68,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         {canRecord && entryProducts.length > 0 && <DailySalesEntry storeId={store.id} products={entryProducts} today={storeToday(store.timezone)} />}
         {canImport && (
           <Link href="/app/inventory/import?kind=SALES" className="btn btn-primary btn-sm">
-            <FileSpreadsheet size={16} /> Nhập số bán từ CSV
+            <FileSpreadsheet size={16} />{" "}{t("sales.importSalesFromCsv")}
           </Link>
         )}
       </div>
@@ -76,54 +76,54 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Bán hàng" subtitle="Lịch sử số bán theo ngày, dùng cho dự báo. Tách riêng với số trừ kho trong sổ kho." action={history === 0 ? undefined : actions} />
+      <PageHeader title={t("common.sales")} subtitle={t("sales.dailySalesHistoryUsedForForecasting")} action={history === 0 ? undefined : actions} />
 
-      <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Tóm tắt bán hàng">
-        <MetricCard icon={ReceiptText} label="Số bán 7 ngày" value={history ? formatQty(last7._sum.qty ?? 0) : "—"} muted={!history} note="từ file CSV và số ghi tay" />
-        <MetricCard icon={CalendarDays} label="Ngày có số bán (30 ngày)" value={history ? `${m30.days}/30` : "—"} muted={!history} note={history ? `${formatQty(m30.qty)} đơn vị trong 30 ngày` : "Chưa có lịch sử"} />
-        <MetricCard icon={TriangleAlert} label="Ngày hết hàng (30 ngày)" value={history ? formatQty(m30.stockout) : "—"} muted={!history} note="đánh dấu stockout trong file" />
-        <MetricCard icon={PackageMinus} label="Bán ghi trong kho 7 ngày" value={formatQty(Math.abs(ledger7._sum.delta ?? 0))} note="dòng “Bán hàng” trong sổ kho" />
+      <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("sales.salesSummary")}>
+        <MetricCard icon={ReceiptText} label={t("sales.unitsSold7Days")} value={history ? fmt.qty(last7._sum.qty ?? 0) : "—"} muted={!history} note={t("sales.fromCsvFilesAndManualEntries")} />
+        <MetricCard icon={CalendarDays} label={t("sales.daysWithSalesData30Days")} value={history ? `${m30.days}/30` : "—"} muted={!history} note={history ? t("sales.unitsIn30Days", { qty: fmt.qty(m30.qty) }) : t("sales.noHistoryYet")} />
+        <MetricCard icon={TriangleAlert} label={t("sales.outOfStockDays30Days")} value={history ? fmt.qty(m30.stockout) : "—"} muted={!history} note={t("sales.markedAsStockoutInTheFile")} />
+        <MetricCard icon={PackageMinus} label={t("sales.salesInTheLedger7Days")} value={fmt.qty(Math.abs(ledger7._sum.delta ?? 0))} note={t("sales.saleLinesInTheStockLedger")} />
       </section>
 
       <div className="app-card overflow-hidden">
         {history === 0 ? (
-          <EmptyState icon={ReceiptText} title="Chưa có lịch sử bán" action={actions}>
-            Không có máy POS vẫn dùng được: cuối ngày bấm “Ghi số bán” và nhập số đã bán, hoặc nhập file CSV gồm sku, ngày và số lượng.
+          <EmptyState icon={ReceiptText} title={t("sales.noSalesHistoryYet")} action={actions}>
+            {t("sales.youDoNotNeedAPos")}
           </EmptyState>
         ) : (
           <>
             <div className="border-b border-line-soft p-3 sm:p-4">
               <form className="relative w-full lg:max-w-xs" role="search">
-                <label htmlFor="sales-q" className="sr-only">Tìm sản phẩm</label>
+                <label htmlFor="sales-q" className="sr-only">{t("common.findAProduct")}</label>
                 <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-                <input id="sales-q" name="q" type="search" defaultValue={q} placeholder="Tìm theo tên hoặc SKU" className="input pl-9" />
+                <input id="sales-q" name="q" type="search" defaultValue={q} placeholder={t("common.searchByNameOrSku")} className="input pl-9" />
               </form>
             </div>
             {rows.length === 0 ? (
-              <EmptyState icon={SearchX} title="Không có dòng phù hợp" compact action={<Link href="/app/sales" className="btn btn-ghost btn-sm">Xóa tìm kiếm</Link>}>
-                Thử từ khóa khác.
+              <EmptyState icon={SearchX} title={t("sales.noMatchingLines")} compact action={<Link href="/app/sales" className="btn btn-ghost btn-sm">{t("sales.clearSearch")}</Link>}>
+                {t("sales.tryAnotherKeyword")}
               </EmptyState>
             ) : (
               <ul className="divide-y divide-line-soft">
                 {rows.map((r) => (
                   <li key={r.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <span className="w-[92px] shrink-0 text-[12.5px] capitalize text-muted sm:w-[112px]">{day(r.date)}</span>
+                    <span className="w-[92px] shrink-0 text-[12.5px] capitalize text-muted sm:w-[112px]">{fmt.date(r.date.toISOString().slice(0, 10), { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}</span>
                     <Link href={`/app/inventory/${r.product.id}`} className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-[560] text-ink">{r.product.name}</p>
                       <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-[11.5px] text-subtle" title={r.provenance}>{r.product.sku}</span>
-                        <span className="badge badge-neutral">{SOURCE_LABEL[r.source] ?? r.source}</span>
-                        {r.stockoutFlag && <span className="badge badge-warning">Hết hàng</span>}
+                        <span className="badge badge-neutral">{t(SOURCE_LABEL[r.source] ?? r.source)}</span>
+                        {r.stockoutFlag && <span className="badge badge-warning">{t("common.outOfStock")}</span>}
                       </p>
                     </Link>
                     <span className="w-20 shrink-0 text-right">
-                      <span className="num text-[15px] font-[620]">{formatQty(r.qty)}</span> <span className="text-[11.5px] text-muted">{r.product.baseUnit}</span>
+                      <span className="num text-[15px] font-[620]">{fmt.qty(r.qty)}</span> <span className="text-[11.5px] text-muted">{fmt.unit(r.product.baseUnit)}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-            {rows.length === 100 && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">Hiển thị 100 dòng gần nhất. Dùng ô tìm kiếm để lọc theo sản phẩm.</p>}
+            {rows.length === 100 && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">{t("sales.showingTheLatest100LinesUse")}</p>}
           </>
         )}
       </div>

@@ -1,12 +1,11 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { CatalogForm, QuoteConfirmButton, QuoteForm } from "@/components/app/procurement/SupplierCommercial";
 import { SupplierEditForm } from "@/components/app/procurement/SupplierEditForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { formatVnd } from "@/lib/i18n/vi";
 import { CHANNEL_LABEL, TRUST_LABEL } from "@/lib/i18n/procurement";
-import { fmtDay } from "@/components/app/procurement/shared";
 import { getAppContext } from "@/lib/server/active-store";
 import { orNotFound } from "@/lib/server/procurement/not-found";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
@@ -15,9 +14,10 @@ import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/acce
 import { getSupplier } from "@/lib/server/services/suppliers";
 import { listProducts } from "@/lib/server/services/products";
 
-export const metadata = { title: "Chi tiết nhà cung cấp · StockAI" };
+export const generateMetadata = pageTitle("orders.supplierDetailsPageTitle");
 
 export default async function SupplierDetailPage({ params }: { params: Promise<{ supplierId: string }> }) {
+  const { t, fmt, locale } = await getI18n();
   const { supplierId } = await params;
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "supplier.read");
@@ -28,43 +28,43 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
   const products = canManage || canQuote ? (await listProducts(access, { limit: 200, active: true })).items : [];
   const catalog = detail.catalog;
   const s = detail.supplier;
-  const t = detail.trust;
+  const trust = detail.trust;
 
   return (
     <>
       <Link href="/app/suppliers" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-        <ArrowLeft size={15} aria-hidden /> Nhà cung cấp
+        <ArrowLeft size={15} aria-hidden />{" "}{t("common.supplier")}
       </Link>
       <PageHeader
         title={s.name}
-        subtitle={`Liên hệ: ${CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel}${s.phone ? ` · ${s.phone}` : ""}${s.zalo ? ` · Zalo ${s.zalo}` : ""}`}
-        meta={s.trusted ? <span className="badge badge-success">Tin dùng</span> : undefined}
+        subtitle={t("orders.contact", { value: t(CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel), value2: s.phone ? ` · ${s.phone}` : "", value3: `${s.zalo ? ` · Zalo ${s.zalo}` : ""}${s.email ? ` · ${s.email}` : ""}${s.country ? ` · ${new Intl.DisplayNames([locale], { type: "region" }).of(s.country)}` : ""}` })}
+        meta={s.trusted ? <span className="badge badge-success">{t("common.trusted")}</span> : undefined}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="app-card p-5 lg:col-span-1">
-          <h2 className="text-[13px] font-[620] text-muted">Độ tin cậy</h2>
-          <p className="mt-2 text-[28px] font-[680] tabular-nums">{t.state === "SCORED" && t.score !== null ? `${t.score}/100` : "—"}</p>
-          <p className="mt-1 text-[13px] text-muted">{TRUST_LABEL[t.state] ?? t.state}</p>
+        <section className="app-card min-w-0 p-5 lg:col-span-1">
+          <h2 className="text-[13px] font-[620] text-muted">{t("common.confidence")}</h2>
+          <p className="mt-2 text-[28px] font-[680] tabular-nums">{trust.state === "SCORED" && trust.score !== null ? `${trust.score}/100` : "—"}</p>
+          <p className="mt-1 text-[13px] text-muted">{t(TRUST_LABEL[trust.state] ?? trust.state)}</p>
           <p className="mt-3 text-[12px] leading-relaxed text-subtle">
-            {t.transactionCount} giao dịch đã xác minh. Cần ít nhất {t.minSample} đơn đã xác nhận để có điểm.
+            {t("orders.verifiedTransactionsAtLeastConfirmedOrders", { transactionCount: trust.transactionCount, minSample: trust.minSample })}
           </p>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">Công thức: {TRUST_FORMULA}</p>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">{t("orders.formula", { TRUST_FORMULA })}</p>
         </section>
 
-        <section className="app-card p-5 lg:col-span-2">
-          <h2 className="mb-3 text-[15px] font-[620]">Giá nhập hiện tại</h2>
+        <section className="app-card min-w-0 p-5 lg:col-span-2">
+          <h2 className="mb-3 text-[15px] font-[620]">{t("orders.currentPurchasePrices")}</h2>
           {catalog.length === 0 ? (
-            <p className="text-[13px] text-muted">Chưa có giá nhập. Nhập giá để tạo báo giá.</p>
+            <p className="text-[13px] text-muted">{t("orders.noPurchasePricesYetEnterPrices")}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Sản phẩm</th>
-                    <th className="text-right">Đơn giá</th>
-                    <th className="text-right">Tối thiểu</th>
-                    <th className="text-right">Số ngày giao</th>
+                    <th>{t("common.products")}</th>
+                    <th className="text-right">{t("common.unitPrice")}</th>
+                    <th className="text-right">{t("common.minimum")}</th>
+                    <th className="text-right">{t("common.deliveryDays")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -74,7 +74,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                         {c.productName} <span className="text-subtle">· {c.sku}</span>
                       </td>
                       <td className="text-right tabular-nums">
-                        {formatVnd(c.unitPriceVnd)} / {c.baseUnit}
+                        {fmt.money(c.unitPriceMinor, c.currency)} / {fmt.unit(c.baseUnit)}
                       </td>
                       <td className="text-right">{c.moqUnits}</td>
                       <td className="text-right">{c.leadDays}</td>
@@ -86,8 +86,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           )}
           {canManage ? (
             <div className="mt-5 border-t border-line-soft pt-5">
-              <h3 className="mb-3 text-[14px] font-[620]">Cập nhật giá nhập</h3>
-              <CatalogForm storeId={store.id} supplierId={s.id} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: p.baseUnit }))} />
+              <h3 className="mb-3 text-[14px] font-[620]">{t("orders.updateAPurchasePrice")}</h3>
+              <CatalogForm storeId={store.id} supplierId={s.id} currency={s.currency ?? store.currency} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
             </div>
           ) : null}
         </section>
@@ -95,26 +95,26 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
 
       {canManage ? (
         <section className="app-card mt-6 p-5">
-          <h2 className="mb-3 text-[15px] font-[620]">Thông tin nhà cung cấp</h2>
+          <h2 className="mb-3 text-[15px] font-[620]">{t("orders.supplierDetails")}</h2>
           <SupplierEditForm storeId={store.id} supplier={s} />
         </section>
       ) : null}
       <section className="app-card mt-6 p-5">
-        <h2 className="mb-3 text-[15px] font-[620]">Báo giá</h2>
+        <h2 className="mb-3 text-[15px] font-[620]">{t("common.quotes")}</h2>
         {detail.quotes.length === 0 ? (
-          <EmptyState icon={ClipboardList} title="Chưa có báo giá" compact>
-            Báo giá nháp cần được xác nhận trước khi dùng để đặt hàng.
+          <EmptyState icon={ClipboardList} title={t("common.noQuotesYet")} compact>
+            {t("orders.aDraftQuoteMustBeConfirmed")}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Trạng thái</th>
-                  <th>Hạn</th>
-                  <th className="text-right">Số dòng</th>
-                  <th className="text-right">Phí giao</th>
-                  <th className="text-right">Thao tác</th>
+                  <th>{t("common.status")}</th>
+                  <th>{t("common.validUntil")}</th>
+                  <th className="text-right">{t("orders.lines")}</th>
+                  <th className="text-right">{t("common.deliveryFee")}</th>
+                  <th className="text-right">{t("common.action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -122,13 +122,13 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                   <tr key={q.id}>
                     <td>
                       <span className={`badge badge-${q.status === "CONFIRMED" ? "success" : q.status === "DRAFT" ? "neutral" : "warning"}`}>
-                        {q.status === "CONFIRMED" ? "Đã xác nhận" : q.status === "DRAFT" ? "Nháp" : "Đã thay thế"}
+                        {q.status === "CONFIRMED" ? t("common.confirmed") : q.status === "DRAFT" ? t("common.draft") : t("common.superseded")}
                       </span>
-                      {q.expired && q.status !== "SUPERSEDED" ? <span className="badge badge-danger ml-2">Hết hạn</span> : null}
+                      {q.expired && q.status !== "SUPERSEDED" ? <span className="badge badge-danger ml-2">{t("common.expired")}</span> : null}
                     </td>
-                    <td>{fmtDay(q.expiresAt)}</td>
+                    <td>{fmt.day(q.expiresAt)}</td>
                     <td className="text-right">{q.lineCount}</td>
-                    <td className="text-right tabular-nums">{formatVnd(q.shippingFeeVnd)}</td>
+                    <td className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
                     <td className="text-right">
                       {q.status === "DRAFT" && canConfirm ? <QuoteConfirmButton storeId={store.id} quoteId={q.id} version={q.version} /> : null}
                     </td>
@@ -140,17 +140,19 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
         )}
         {canQuote && catalog.length > 0 ? (
           <div className="mt-5 border-t border-line-soft pt-5">
-            <h3 className="mb-3 text-[14px] font-[620]">Tạo báo giá nháp từ giá nhập</h3>
+            <h3 className="mb-3 text-[14px] font-[620]">{t("orders.createADraftQuoteFromPurchase")}</h3>
             <QuoteForm
+              currency={s.currency ?? store.currency}
               storeId={store.id}
               supplierId={s.id}
-              defaultExpiry={ymdFromNow(30)}
+              defaultExpiry={ymdFromNow(30, store.timezone)}
               catalog={catalog.map((c) => ({
                 productId: c.productId,
                 productName: c.productName,
                 sku: c.sku,
                 baseUnit: c.baseUnit,
-                unitPriceVnd: c.unitPriceVnd,
+                unitPriceMinor: c.unitPriceMinor,
+                currency: c.currency,
                 moqUnits: c.moqUnits,
                 leadDays: c.leadDays,
               }))}

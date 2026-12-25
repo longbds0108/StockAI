@@ -1,10 +1,10 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Fingerprint, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { apiWrite } from "@/lib/client/api";
-import { errorText } from "@/lib/i18n/vi";
 import { useToast } from "@/components/ui/Toast";
 
 type Challenge = { nonce: string; expiresAt: number; challenge: `0x${string}` };
@@ -14,15 +14,16 @@ type Step = "idle" | "passkey" | "circle" | "confirm" | "save";
 function describe(e: unknown): string {
   const name = (e as { name?: string })?.name;
   const msg = String((e as { message?: string })?.message ?? "");
-  if (name === "NotAllowedError" || /not allowed|cancel/i.test(msg)) return "Bạn đã hủy hoặc hết thời gian xác nhận passkey. Hãy thử lại.";
-  if (name === "InvalidStateError") return "Thiết bị này đã có passkey cho ví. Hãy bấm \"Dùng passkey ví đã có\".";
-  if (/entity config/i.test(msg)) return "Circle chưa có cấu hình passkey cho tài khoản này. Vào Circle Console → Wallets → Modular Wallets → Configurator, đặt Passkey domain rồi lưu.";
-  if (name === "SecurityError" || /rp ?id|domain|origin/i.test(msg)) return "Tên miền chưa được Circle cho phép dùng passkey. Kiểm tra mục Passkey domain trong Circle Console.";
-  if (/401|403|unauthori[sz]ed|client key/i.test(msg)) return "Circle từ chối Client Key. Kiểm tra CIRCLE_CLIENT_KEY và tên miền của key.";
-  return "Không tạo được ví lúc này. Hãy thử lại sau.";
+  if (name === "NotAllowedError" || /not allowed|cancel/i.test(msg)) return "common.youCanceledOrThePasskeyPrompt";
+  if (name === "InvalidStateError") return "common.thisDeviceAlreadyHasAPasskey";
+  if (/entity config/i.test(msg)) return "common.circleHasNoPasskeySettingsFor";
+  if (name === "SecurityError" || /rp ?id|domain|origin/i.test(msg)) return "common.circleDoesNotAllowPasskeysOn";
+  if (/401|403|unauthori[sz]ed|client key/i.test(msg)) return "common.circleRejectedTheClientKeyCheck";
+  return "common.theWalletCouldNotBeCreated";
 }
 
 export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase }: { storeId: string; clientKey: string; clientUrl: string; usernameBase: string }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const [step, setStep] = useState<Step>("idle");
@@ -55,7 +56,7 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
       // 3. Prove to StockAI that this passkey is yours: sign a one-time challenge (no transaction).
       setStep("confirm");
       const ch = await apiWrite<Challenge>("POST", `/api/v1/stores/${storeId}/owner-wallet/challenge`, {}, { key: crypto.randomUUID() });
-      if (!ch.ok) throw new Error(errorText(ch.error.code), { cause: "api" });
+      if (!ch.ok) throw new Error(fmt.error(ch.error.code), { cause: "api" });
       const signed = await owner.sign({ hash: ch.data.challenge });
 
       setStep("save");
@@ -73,23 +74,23 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
         },
         { key: crypto.randomUUID() },
       );
-      if (!saved.ok) throw new Error(errorText(saved.error.code), { cause: "api" });
-      toast("Đã tạo ví Arc Testnet");
+      if (!saved.ok) throw new Error(fmt.error(saved.error.code), { cause: "api" });
+      toast(t("common.arcTestnetWalletCreated"));
       router.refresh();
     } catch (e) {
       console.error("[owner-wallet]", e);
-      setError((e as Error)?.cause === "api" ? (e as Error).message : describe(e));
+      setError((e as Error)?.cause === "api" ? (e as Error).message : t(describe(e)));
     } finally {
       setStep("idle");
     }
   }
 
   const label: Record<Step, string> = {
-    idle: "Tạo ví bằng passkey",
-    passkey: "Xác nhận passkey trên thiết bị…",
-    circle: "Đang lấy địa chỉ ví từ Circle…",
-    confirm: "Xác nhận passkey lần nữa để lưu ví…",
-    save: "Đang lưu ví…",
+    idle: t("common.createAWalletWithAPasskey"),
+    passkey: t("common.confirmThePasskeyOnYourDevice"),
+    circle: t("common.gettingTheWalletAddressFromCircle"),
+    confirm: t("common.confirmThePasskeyOnceMoreTo"),
+    save: t("common.savingTheWallet"),
   };
 
   return (
@@ -97,18 +98,18 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
       <ol className="space-y-2.5 text-[13px] text-muted">
         <li className="flex gap-2.5">
           <Fingerprint size={16} className="mt-0.5 shrink-0 text-primary" />
-          <span>Ví được bảo vệ bằng passkey (vân tay, Face ID hoặc mã khóa máy). Không có mã PIN, StockAI không giữ khóa ví.</span>
+          <span>{t("common.theWalletIsProtectedByA")}</span>
         </li>
         <li className="flex gap-2.5">
           <KeyRound size={16} className="mt-0.5 shrink-0 text-primary" />
-          <span>Thiết bị sẽ hỏi xác nhận hai lần: một lần tạo passkey, một lần chứng minh passkey là của bạn.</span>
+          <span>{t("common.yourDeviceWillAskTwiceOnce")}</span>
         </li>
         <li className="flex gap-2.5">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-primary" />
-          <span>Ví là smart account của Circle trên Arc Testnet (chain 5042002), chỉ dùng USDC thử nghiệm. Tạo ví không gửi giao dịch nào.</span>
+          <span>{t("common.theWalletIsACircleSmart")}</span>
         </li>
       </ol>
-      <p className="hint mt-3">Nên bật đồng bộ passkey (iCloud Keychain hoặc Google Password Manager). Mất passkey là mất quyền dùng ví.</p>
+      <p className="hint mt-3">{t("common.turnOnPasskeySyncIcloudKeychain")}</p>
       {error && (
         <p className="alert-error mt-4" role="alert">
           {error}
@@ -121,7 +122,7 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
         </button>
         {!busy && (
           <button type="button" className="btn btn-quiet" onClick={() => run("login")}>
-            Dùng passkey ví đã có
+            {t("common.useMyExistingWalletPasskey")}
           </button>
         )}
       </div>
@@ -130,6 +131,7 @@ export function CreateOwnerWallet({ storeId, clientKey, clientUrl, usernameBase 
 }
 
 export function WalletAddress({ address, explorer }: { address: string; explorer: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -143,10 +145,10 @@ export function WalletAddress({ address, explorer }: { address: string; explorer
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <code className="num min-w-0 break-all rounded-md bg-canvas px-2 py-1 text-[12.5px] text-ink ring-1 ring-line-soft">{address}</code>
-      <button type="button" className="icon-btn" onClick={copy} aria-label="Sao chép địa chỉ ví" data-tip={copied ? "Đã chép" : "Sao chép"}>
+      <button type="button" className="icon-btn" onClick={copy} aria-label={t("common.copyWalletAddress")} data-tip={copied ? t("common.copied") : t("common.copy")}>
         {copied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
       </button>
-      <a className="icon-btn" href={`${explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" aria-label="Xem trên Arc Testnet explorer" data-tip="Explorer">
+      <a className="icon-btn" href={`${explorer}/address/${address}`} target="_blank" rel="noopener noreferrer" aria-label={t("common.viewOnTheArcTestnetExplorer")} data-tip="Explorer">
         <ExternalLink size={16} />
       </a>
     </div>

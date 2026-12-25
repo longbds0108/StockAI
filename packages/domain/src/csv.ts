@@ -128,13 +128,13 @@ export function parseDecimalLoose(raw: string): string | null {
   return s.replace(/^0+(?=\d)/, "");
 }
 
-/** YYYY-MM-DD or DD/MM/YYYY (vi-VN) → YYYY-MM-DD, calendar-checked. */
-export function parseDateLoose(raw: string): string | null {
+/** YYYY-MM-DD or DD/MM/YYYY (MM/DD/YYYY with `monthFirst`) → YYYY-MM-DD, calendar-checked. */
+export function parseDateLoose(raw: string, monthFirst = false): string | null {
   const s = raw.trim();
   let y: number, m: number, d: number;
   let r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   if (r) [y, m, d] = [Number(r[1]), Number(r[2]), Number(r[3])];
-  else if ((r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) [d, m, y] = [Number(r[1]), Number(r[2]), Number(r[3])];
+  else if ((r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) [d, m, y] = monthFirst ? [Number(r[2]), Number(r[1]), Number(r[3])] : [Number(r[1]), Number(r[2]), Number(r[3])];
   else return null;
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || y < 2000) return null;

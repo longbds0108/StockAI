@@ -3,6 +3,7 @@ import { isUniqueViolation } from "@stockai/db";
 import { AppError, type DailySalesInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
+import { storeI18n } from "../text";
 import { recordAudit } from "./audit";
 import { applyMovement } from "./inventory";
 import { withStoreLock } from "./procurement-common";
@@ -58,6 +59,7 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
     });
     let movements = 0;
     if (input.deductStock) {
+      const reason = (await storeI18n(access.storeId, tx)).t("reason.dailySales", { date: input.date });
       for (const [i, l] of input.lines.entries()) {
         if (l.qty === 0) continue;
         try {
@@ -70,7 +72,7 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
             sourceId: batchId,
             sourceLine: i,
             actorId: access.userId,
-            reason: `Số bán ngày ${input.date}`,
+            reason,
           });
         } catch (err) {
           if ((err as { code?: string }).code === "INSUFFICIENT_STOCK") {

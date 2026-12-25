@@ -1,26 +1,28 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { ArrowLeftRight } from "lucide-react";
 import { ModuleUnavailable } from "@/components/app/ModuleUnavailable";
 
-export const metadata = { title: "Giao dịch · StockAI" };
+export const generateMetadata = pageTitle("transactions.transactionsPageTitle");
 
-export default function TransactionsPage() {
+export default async function TransactionsPage() {
+  const { t } = await getI18n();
   return (
     <ModuleUnavailable
       info={{
-        title: "Giao dịch",
+        title: t("common.transactions"),
         icon: ArrowLeftRight,
-        summary: "Lịch sử thanh toán cho đơn nhập hàng.",
-        milestone: "Giai đoạn M3 (VND) và M5 (Arc Testnet)",
+        summary: t("transactions.paymentHistoryForPurchaseOrders"),
+        milestone: t("transactions.milestonesM3OffChainAndM5"),
         capabilities: [
-          "Bảng giao dịch: mã, đơn liên quan, loại, số tiền, tiền tệ, ngày, trạng thái",
-          "Trạng thái: chờ xử lý, đã xác nhận, hoàn tất, thất bại, hoàn tiền, cần kiểm tra",
-          "Chi tiết giao dịch kèm dòng thời gian",
-          "Mã giao dịch và link explorer khi có dữ liệu hợp lệ trên Arc Testnet",
+          t("transactions.transactionTableIdRelatedOrderType"),
+          t("transactions.statusPendingConfirmedCompletedFailedRefunded"),
+          t("transactions.transactionDetailsWithATimeline"),
+          t("transactions.transactionHashAndExplorerLinkWhen"),
         ],
         principles: [
-          "Giao dịch đã gửi chưa phải là hoàn tất; chỉ hoàn tất khi có xác nhận.",
-          "Không bao giờ hiển thị mã giao dịch không có thật.",
-          "VND và USDC thử nghiệm được ghi riêng, không cộng gộp.",
+          t("transactions.aSubmittedTransactionIsNotA"),
+          t("transactions.aTransactionHashThatDoesNot"),
+          t("transactions.eachCurrencyAndTestUsdcAre"),
         ],
       }}
     />

@@ -6,6 +6,7 @@ import { foldVi, INVOICE_UNITS } from "@stockai/domain";
 export function redactContacts(s: string): string {
   return s
     .replace(/[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/g, "[email]")
+    .replace(/(?<!\d)\+\d(?:[\s.()-]{0,2}\d){7,14}(?!\d)/g, "[số điện thoại]")
     .replace(/(?<![\d.])(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, "[số điện thoại]");
 }
 

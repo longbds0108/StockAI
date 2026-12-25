@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import { commitUpload, enqueueOcr, inspectFile, OCR_JOB, type ReviewDraft, type ReviewLine } from "@stockai/documents/web";
 import { foldVi } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, type DocumentDraftInput } from "@stockai/shared";
+import { AppError, type CurrencyCode, type DocumentDraftInput, LEGACY_CURRENCY } from "@stockai/shared";
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
+import { storeI18n } from "../text";
 import { recordAudit } from "./audit";
 import { getStorage, storeVerified } from "./uploads";
 import { applyMovement } from "./inventory";
@@ -199,6 +200,8 @@ function mergeDraft(current: ReviewDraft, input: DocumentDraftInput): ReviewDraf
     supplierName: input.supplierName,
     invoiceNumber: input.invoiceNumber,
     documentDate: input.documentDate,
+    // drafts written before ADR-005 are all in VND
+    currency: input.currency ?? current.currency ?? LEGACY_CURRENCY,
     totalMinor: input.totalMinor,
     shippingFeeMinor: input.shippingFeeMinor,
     lines,
@@ -317,6 +320,7 @@ export async function confirmDocument(
 
       // a linked invoice adds no stock: its goods are counted once, by the goods receipt
       let units = 0;
+      const reason = (await storeI18n(access.storeId, tx)).t("reason.document", { name: input.invoiceNumber ?? doc.fileName }).slice(0, 500);
       for (const { l, i } of link.linkedOrderId ? [] : included) {
         const delta = l.qty * l.unitsPerUnit;
         units += delta;
@@ -329,7 +333,7 @@ export async function confirmDocument(
           sourceId: doc.id,
           sourceLine: i,
           actorId: access.userId,
-          reason: `Chứng từ ${input.invoiceNumber ?? doc.fileName}`.slice(0, 500),
+          reason,
         });
       }
       const stockFromInvoice = !link.linkedOrderId;
@@ -349,6 +353,7 @@ export async function confirmDocument(
         after: {
           ...result,
           invoiceKey: key,
+          currency: merged.currency,
           totalMinor: input.totalMinor,
           matchedOrders: link.matched,
           unlinkedReason: link.linkedOrderId || link.matched.length === 0 ? null : (input.unlinkedReason ?? "").trim().slice(0, 300),
@@ -387,12 +392,13 @@ export async function retryDocument(access: StoreAccess, documentId: string, req
 export async function startManualEntry(access: StoreAccess, documentId: string, requestId?: string) {
   const doc = await findDoc(access, documentId);
   if (doc.status !== "FAILED" || doc.draft) throw new AppError("DOCUMENT_STATE", "Manual entry is for documents OCR could not read");
+  const store = await getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
   const empty: ReviewDraft = {
     documentType: "INVOICE",
     supplierName: null,
     invoiceNumber: null,
     documentDate: null,
-    currency: "VND",
+    currency: store.currency as CurrencyCode,
     lines: [],
     shippingFeeMinor: null,
     totalMinor: null,

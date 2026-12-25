@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -26,15 +27,12 @@ import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getForecastOverview } from "@/lib/server/services/forecast";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
-import { CATEGORY_LABEL } from "@/lib/i18n/vi";
-import { fmtDate } from "@/lib/i18n/forecast";
+import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 
-export const metadata = { title: "Tổng quan · StockAI" };
-
-const TODAY = () =>
-  new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date());
+export const generateMetadata = pageTitle("dashboard.overviewPageTitle");
 
 export default async function DashboardPage() {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const db = getDb();
@@ -65,36 +63,36 @@ export default async function DashboardPage() {
   const ownerWallet = arcOwner ? await getOwnerWallet(access) : null;
 
   const steps: { done: boolean; label: string; note: string; href?: string; soon?: boolean }[] = [
-    { done: true, label: "Tạo cửa hàng", note: CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL] },
-    { done: active >= 1, label: "Thêm sản phẩm bán chạy", note: `${active} / 20 sản phẩm gợi ý`, href: "/app/products" },
+    { done: true, label: t("common.createAStore"), note: t(CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL]) },
+    { done: active >= 1, label: t("dashboard.addYourBestSellingProducts"), note: t("dashboard.20SuggestedProducts", { active }), href: "/app/products" },
     {
       done: active > 0 && withEstimate === active,
-      label: "Nhập ước lượng bán mỗi ngày",
-      note: active ? `${withEstimate} / ${active} sản phẩm đã có ước lượng` : "Cần có sản phẩm trước",
+      label: t("dashboard.enterEstimatedDailySales"),
+      note: active ? t("dashboard.productsHaveAnEstimate", { withEstimate, active }) : t("dashboard.addProductsFirst"),
       href: active ? "/app/products" : undefined,
     },
     ...(arcOwner
-      ? [{ done: Boolean(ownerWallet), label: "Tạo ví Arc Testnet (Circle)", note: ownerWallet ? "Đã có ví chủ cửa hàng" : "Dùng passkey, không gửi giao dịch", href: "/app/treasury" }]
+      ? [{ done: Boolean(ownerWallet), label: t("dashboard.createAnArcTestnetWalletCircle"), note: ownerWallet ? t("dashboard.theOwnerWalletIsReady") : t("dashboard.usesAPasskeyAndSendsNo"), href: "/app/treasury" }]
       : []),
     {
       done: active > 0 && counted === active,
-      label: "Nhập số tồn đầu và kiểm kê nhanh",
-      note: active ? `${counted} / ${active} sản phẩm đã có số tồn` : "Cần có sản phẩm trước",
+      label: t("dashboard.enterOpeningStockAndDoA"),
+      note: active ? t("dashboard.productsHaveAStockFigure", { counted, active }) : t("dashboard.addProductsFirst"),
       href: active ? "/app/inventory?filter=unknown" : undefined,
     },
     {
       done: salesDays > 0,
-      label: "Ghi số bán hằng ngày",
-      note: salesDays > 0 ? "Đã có lịch sử bán" : "Không cần POS: ghi tay cuối ngày hoặc nhập CSV",
+      label: t("dashboard.recordDailySales"),
+      note: salesDays > 0 ? t("dashboard.salesHistoryIsAvailable") : t("dashboard.noPosNeededEnterSalesAt"),
       href: active ? "/app/sales" : undefined,
     },
     {
       done: documents > 0,
-      label: "Chụp hóa đơn khi nhận hàng",
-      note: documents > 0 ? `${documents} chứng từ đã nhập kho` : "StockAI đọc thành bản nháp, bạn xác nhận",
+      label: t("dashboard.photographInvoicesWhenGoodsArrive"),
+      note: documents > 0 ? t("dashboard.documentsAddedToStock", { documents }) : t("dashboard.stockaiReadsADraftYouConfirm"),
       href: active ? "/app/documents" : undefined,
     },
-    { done: false, label: "Thêm nhà cung cấp và báo giá", note: "Có ở giai đoạn M3", soon: true },
+    { done: false, label: t("dashboard.addSuppliersAndQuotes"), note: t("dashboard.availableInMilestoneM3"), soon: true },
   ];
   const doneCount = steps.filter((s) => s.done).length;
 
@@ -102,61 +100,61 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title={store.name}
-        subtitle={<span className="capitalize-first">{TODAY()} · {CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL]}</span>}
+        subtitle={<span className="capitalize-first">{fmt.date(new Date(), { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })} · {t(CATEGORY_LABEL[store.category as keyof typeof CATEGORY_LABEL])}</span>}
       />
 
       {active === 0 && canCreate && (
-        <section aria-label="Bắt đầu" className="app-card mb-5 p-5">
-          <h2 className="card-title">Bắt đầu với cửa hàng chưa có dữ liệu</h2>
-          <p className="mt-1 text-[13px] text-muted">Chọn một cách để có danh mục sản phẩm. Khoảng 20 sản phẩm bán chạy là đủ để StockAI bắt đầu gợi ý.</p>
+        <section aria-label={t("dashboard.getStarted")} className="app-card mb-5 p-5">
+          <h2 className="card-title">{t("dashboard.gettingStartedWithAnEmptyStore")}</h2>
+          <p className="mt-1 text-[13px] text-muted">{t("dashboard.chooseOneWayToBuildYour")}</p>
           <div className="mt-4 grid gap-3 md:grid-cols-3">
-            <StartOption icon={PackagePlus} title="Thêm từng sản phẩm" text="Nhập tên, đơn vị và quét mã vạch. Phù hợp khi bắt đầu với ít sản phẩm." href="/app/products?new=1" />
-            <StartOption icon={FileSpreadsheet} title="Nhập danh mục từ CSV" text="Có sẵn danh sách trong Excel? Tải file mẫu, điền và nhập một lần, kèm tồn đầu." href="/app/inventory/import" />
-            <StartOption icon={ScanLine} title="Chụp hóa đơn nhập hàng" text="Sau khi có sản phẩm, chụp hóa đơn để cộng hàng vào kho sau khi bạn xác nhận." href="/app/documents" />
+            <StartOption icon={PackagePlus} title={t("dashboard.addProductsOneByOne")} text={t("dashboard.enterANameAndUnitAnd")} href="/app/products?new=1" />
+            <StartOption icon={FileSpreadsheet} title={t("dashboard.importAProductListFromCsv")} text={t("dashboard.alreadyHaveAListInExcel")} href="/app/inventory/import" />
+            <StartOption icon={ScanLine} title={t("dashboard.photographAPurchaseInvoice")} text={t("dashboard.onceYouHaveProductsPhotographAn")} href="/app/documents" />
           </div>
         </section>
       )}
 
       {/* Quick actions: big, thumb-friendly tiles on mobile */}
-      <section aria-label="Thao tác nhanh" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <QuickAction icon={PackagePlus} label="Thêm sản phẩm" href={canCreate ? "/app/products?new=1" : undefined} />
-        <QuickAction icon={ScanLine} label="Quét hóa đơn" href={hasPermission(access, "document.upload") ? "/app/documents" : undefined} />
-        <QuickAction icon={ClipboardCheck} label="Kiểm kê" href="/app/inventory?filter=stale" />
-        <QuickAction icon={ClipboardList} label="Tạo đơn nhập" soon="M3" />
+      <section aria-label={t("dashboard.quickActions")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <QuickAction icon={PackagePlus} label={t("common.addProduct")} href={canCreate ? "/app/products?new=1" : undefined} />
+        <QuickAction icon={ScanLine} label={t("dashboard.scanInvoice")} href={hasPermission(access, "document.upload") ? "/app/documents" : undefined} />
+        <QuickAction icon={ClipboardCheck} label={t("common.stockCount")} href="/app/inventory?filter=stale" />
+        <QuickAction icon={ClipboardList} label={t("common.createPurchaseOrder")} soon="M3" />
       </section>
 
-      <section aria-label="Chỉ số chính" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricCard icon={Wallet} label="Giá trị tồn kho" value="—" muted note="Cần giá nhập từ đơn nhập hàng (M3)" />
-            <MetricCard icon={Boxes} label="Sản phẩm đang bán" value={String(active)} note={inactive ? `${inactive} sản phẩm ngừng bán` : `${members} thành viên trong cửa hàng`} />
+      <section aria-label={t("dashboard.keyFigures")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <MetricCard icon={Wallet} label={t("dashboard.stockValue")} value="—" muted note={t("dashboard.needsPurchasePricesFromPurchaseOrders")} />
+            <MetricCard icon={Boxes} label={t("dashboard.activeProducts")} value={String(active)} note={inactive ? t("dashboard.inactiveProducts", { inactive }) : t("dashboard.membersInThisStore", { members })} />
             {counted > 0 ? (
-              <MetricCard icon={PackageMinus} label="Sắp hết hàng" value={String(stock?.low ?? 0)} note={stock?.unknown ? `${stock.unknown} sản phẩm chưa có số tồn` : "tồn ≤ mức tồn an toàn"} />
+              <MetricCard icon={PackageMinus} label={t("dashboard.runningLow")} value={String(stock?.low ?? 0)} note={stock?.unknown ? t("dashboard.productsHaveNoStockFigure", { unknown: stock.unknown }) : t("common.stockSafetyStock")} />
             ) : (
-              <MetricCard icon={PackageMinus} label="Sắp hết hàng" value="—" muted note="Chưa có số tồn: hãy kiểm kê" />
+              <MetricCard icon={PackageMinus} label={t("dashboard.runningLow")} value="—" muted note={t("dashboard.noStockFiguresYetDoA")} />
             )}
-            <MetricCard icon={ClipboardList} label="Đơn nhập chờ xử lý" value="—" muted note="Có ở giai đoạn M3" />
+            <MetricCard icon={ClipboardList} label={t("dashboard.openPurchaseOrders")} value="—" muted note={t("dashboard.availableInMilestoneM3")} />
           </section>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-5">
 
-          <section aria-label="Biểu đồ" className="grid gap-5 md:grid-cols-2">
-            <ChartPlaceholder icon={TrendingUp} title="Xu hướng bán hàng" need="Cần dữ liệu bán hàng (nhập CSV hoặc ghi tay, M1)." />
-            <ChartPlaceholder icon={PieChart} title="Phân bổ tồn kho" need="Biểu đồ phân bổ tồn kho có ở giai đoạn M2." />
-            <ChartPlaceholder icon={LineChart} title="Dự báo nhu cầu" need="Cần số tồn kho; dự báo có ở giai đoạn M2." />
-            <ChartPlaceholder icon={BarChart3} title="Chi phí nhập hàng" need="Cần đơn nhập hàng (M3)." />
+          <section aria-label={t("dashboard.charts")} className="grid gap-5 md:grid-cols-2">
+            <ChartPlaceholder icon={TrendingUp} title={t("dashboard.salesTrend")} need={t("dashboard.needsSalesDataCsvImportOr")} />
+            <ChartPlaceholder icon={PieChart} title={t("dashboard.stockBreakdown")} need={t("dashboard.theStockBreakdownChartComesIn")} />
+            <ChartPlaceholder icon={LineChart} title={t("common.demandForecast")} need={t("dashboard.needsStockFiguresForecastsComeIn")} />
+            <ChartPlaceholder icon={BarChart3} title={t("dashboard.purchasingCost")} need={t("dashboard.needsPurchaseOrdersM3")} />
           </section>
         </div>
 
         <aside className="space-y-5">
           <section className="app-card">
             <div className="card-head">
-              <h2 className="card-title">Việc cần làm trước</h2>
+              <h2 className="card-title">{t("dashboard.doTheseFirst")}</h2>
               <span className="text-[12px] font-[560] text-muted">
                 {doneCount}/{steps.length}
               </span>
             </div>
             <div className="px-5 pt-4">
-              <div className="h-1.5 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label="Tiến độ thiết lập">
+              <div className="h-1.5 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label={t("dashboard.setupProgress")}>
                 <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
               </div>
             </div>
@@ -194,15 +192,15 @@ export default async function DashboardPage() {
           <section className="app-card">
             <div className="card-head">
               <h2 className="card-title flex items-center gap-2">
-                <Sparkles size={16} className="text-primary" /> Đề xuất của AI
+                <Sparkles size={16} className="text-primary" />{" "}{t("dashboard.aiSuggestions")}
               </h2>
             </div>
             <ul className="divide-y divide-line-soft">
               {[
-                { icon: PackagePlus, label: "Sản phẩm cần nhập thêm", value: fc ? String(fc.reorder) : null },
-                { icon: AlertTriangle, label: "Sản phẩm tồn kho quá cao", value: fc ? String(fc.overstock) : null },
-                { icon: PackageX, label: "Tồn chết (không bán 30 ngày)", value: fc ? String(fc.dead) : null },
-                { icon: ClipboardList, label: "Đơn hàng cần phê duyệt", value: null, soon: "M3" },
+                { icon: PackagePlus, label: t("dashboard.productsToReorder"), value: fc ? String(fc.reorder) : null },
+                { icon: AlertTriangle, label: t("dashboard.overstockedProducts"), value: fc ? String(fc.overstock) : null },
+                { icon: PackageX, label: t("dashboard.deadStockNoSalesIn30"), value: fc ? String(fc.dead) : null },
+                { icon: ClipboardList, label: t("dashboard.ordersWaitingForApproval"), value: null, soon: "M3" },
               ].map(({ icon: Icon, label, value, soon }) => (
                 <li key={label} className="flex items-center gap-3 px-5 py-3">
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-canvas text-subtle ring-1 ring-line-soft">
@@ -210,17 +208,17 @@ export default async function DashboardPage() {
                   </span>
                   <span className="flex-1 text-[13px] text-muted">{label}</span>
                   {soon ? (
-                    <span className="text-[12px] text-subtle">Có ở giai đoạn {soon}</span>
+                    <span className="text-[12px] text-subtle">{t("dashboard.availableInMilestone", { soon })}</span>
                   ) : value !== null ? (
-                    <Link href={label.startsWith("Tồn chết") || label.includes("tồn kho quá") ? "/app/forecast/risk" : "/app/forecast/recommendations"} className="num text-[14px] font-[650] hover:underline">{value}</Link>
+                    <Link href={label.startsWith(t("common.deadStock")) || label.includes(t("dashboard.overstocked")) ? "/app/forecast/risk" : "/app/forecast/recommendations"} className="num text-[14px] font-[650] hover:underline">{value}</Link>
                   ) : (
-                    <span className="text-[12px] text-subtle">Chưa có dữ liệu</span>
+                    <span className="text-[12px] text-subtle">{t("dashboard.noDataYet")}</span>
                   )}
                 </li>
               ))}
             </ul>
             <p className="border-t border-line-soft px-5 py-3 text-[12px] leading-relaxed text-subtle">
-              {fc ? `Số liệu từ lần tính dự báo ngày ${fmtDate(fc.asOf)}.` : ""} Đề xuất chỉ xuất hiện khi có số tồn kho thật. StockAI không tự tạo đề xuất khi thiếu dữ liệu.
+              {t("dashboard.suggestionsAppearOnlyWhenThereAre", { value: fc ? t("dashboard.figuresFromTheForecastRunOf", { asOf: fmt.day(fc.asOf) }) : "" })}
             </p>
           </section>
         </aside>
@@ -243,7 +241,8 @@ function StartOption({ icon: Icon, title, text, href }: { icon: LucideIcon; titl
   );
 }
 
-function QuickAction({ icon: Icon, label, href, soon }: { icon: LucideIcon; label: string; href?: string; soon?: string }) {
+async function QuickAction({ icon: Icon, label, href, soon }: { icon: LucideIcon; label: string; href?: string; soon?: string }) {
+  const { t } = await getI18n();
   const inner = (
     <>
       <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${href ? "bg-primary-light text-primary" : "bg-canvas text-subtle ring-1 ring-line-soft"}`}>
@@ -251,7 +250,7 @@ function QuickAction({ icon: Icon, label, href, soon }: { icon: LucideIcon; labe
       </span>
       <span className="min-w-0">
         <span className={`block text-[13.5px] font-[600] ${href ? "text-ink" : "text-muted"}`}>{label}</span>
-        <span className="block text-[11.5px] text-subtle">{href ? "Mở ngay" : `Sắp có · ${soon}`}</span>
+        <span className="block text-[11.5px] text-subtle">{href ? t("dashboard.openNow") : t("dashboard.comingSoon", { soon })}</span>
       </span>
     </>
   );
@@ -267,12 +266,13 @@ function QuickAction({ icon: Icon, label, href, soon }: { icon: LucideIcon; labe
   );
 }
 
-function ChartPlaceholder({ icon: Icon, title, need }: { icon: LucideIcon; title: string; need: string }) {
+async function ChartPlaceholder({ icon: Icon, title, need }: { icon: LucideIcon; title: string; need: string }) {
+  const { t } = await getI18n();
   return (
     <section className="app-card flex flex-col">
       <div className="card-head">
         <h2 className="card-title">{title}</h2>
-        <span className="badge badge-neutral">Chưa có dữ liệu</span>
+        <span className="badge badge-neutral">{t("dashboard.noDataYet")}</span>
       </div>
       <div className="relative flex min-h-[180px] flex-1 flex-col items-center justify-center px-6 py-8 text-center">
         {/* empty axes only: no shape that could be read as data */}

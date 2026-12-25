@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Boxes, ChevronRight, LayoutGrid, List, Search, SearchX } from "lucide-react";
 import { AddProductPanel } from "@/components/app/AddProductPanel";
@@ -8,18 +9,18 @@ import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listProducts, type ProductDto } from "@/lib/server/services/products";
-import { formatVndString } from "@/lib/i18n/vi";
 
-export const metadata = { title: "Sản phẩm · StockAI" };
+export const generateMetadata = pageTitle("common.productsPageTitle");
 
 type Search = { q?: string; status?: string; view?: string; new?: string; barcode?: string };
 const STATUS = [
-  { key: "all", label: "Tất cả" },
-  { key: "active", label: "Đang bán" },
-  { key: "inactive", label: "Ngừng bán" },
+  { key: "all", label: "common.all" },
+  { key: "active", label: "common.active" },
+  { key: "inactive", label: "common.inactive" },
 ] as const;
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "product.read");
   const sp = await searchParams;
@@ -46,15 +47,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader
-        title="Sản phẩm"
-        subtitle={total ? `${total} sản phẩm · ${activeCount} đang bán` : "Danh mục sản phẩm và quy cách đóng gói."}
+        title={t("common.products")}
+        subtitle={total ? t("products.productsActive", { total, activeCount }) : t("products.productListAndPackSizes")}
         action={canCreate ? <AddProductPanel storeId={store.id} defaultOpen={sp.new === "1"} defaultBarcode={sp.barcode?.trim().slice(0, 64) || undefined} /> : undefined}
       />
 
       {total === 0 ? (
         <div className="app-card">
-          <EmptyState icon={Boxes} title="Chưa có sản phẩm">
-            {canCreate ? "Bắt đầu với khoảng 20 sản phẩm bán chạy nhất. Bấm “Thêm sản phẩm” ở góc trên; chỉ cần tên, mã SKU và đơn vị bán." : "Chủ cửa hàng hoặc nhân viên sẽ thêm sản phẩm."}
+          <EmptyState icon={Boxes} title={t("common.noProductsYet")}>
+            {canCreate ? t("products.startWithAbout20BestSelling") : t("products.theStoreOwnerOrStaffWill")}
           </EmptyState>
         </div>
       ) : (
@@ -62,25 +63,25 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           {/* Toolbar */}
           <div className="flex flex-col gap-3 border-b border-line-soft p-3 sm:p-4 lg:flex-row lg:items-center">
             <form className="relative w-full lg:max-w-sm" role="search">
-              <label htmlFor="q" className="sr-only">Tìm sản phẩm</label>
+              <label htmlFor="q" className="sr-only">{t("common.findAProduct")}</label>
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-              <input id="q" name="q" type="search" defaultValue={q} placeholder="Tìm theo tên, SKU hoặc mã vạch" className="input pl-9" />
+              <input id="q" name="q" type="search" defaultValue={q} placeholder={t("products.searchByNameSkuOrBarcode")} className="input pl-9" />
               {status !== "all" && <input type="hidden" name="status" value={status} />}
               {view === "grid" && <input type="hidden" name="view" value="grid" />}
             </form>
             <div className="flex items-center justify-between gap-2 lg:ml-auto">
-              <nav aria-label="Lọc theo trạng thái" className="segmented segmented-fill flex-1 lg:flex-none">
+              <nav aria-label={t("products.filterByStatus")} className="segmented segmented-fill flex-1 lg:flex-none">
                 {STATUS.map((s) => (
                   <Link key={s.key} href={href({ status: s.key })} aria-current={status === s.key ? "page" : undefined}>
-                    {s.label}
+                    {t(s.label)}
                   </Link>
                 ))}
               </nav>
-              <nav aria-label="Kiểu hiển thị" className="segmented">
-                <Link href={href({ view: "table" })} aria-current={view === "table" ? "page" : undefined} aria-label="Dạng bảng">
+              <nav aria-label={t("products.view")} className="segmented">
+                <Link href={href({ view: "table" })} aria-current={view === "table" ? "page" : undefined} aria-label={t("products.tableView")}>
                   <List size={16} />
                 </Link>
-                <Link href={href({ view: "grid" })} aria-current={view === "grid" ? "page" : undefined} aria-label="Dạng lưới">
+                <Link href={href({ view: "grid" })} aria-current={view === "grid" ? "page" : undefined} aria-label={t("products.gridView")}>
                   <LayoutGrid size={16} />
                 </Link>
               </nav>
@@ -88,8 +89,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </div>
 
           {items.length === 0 ? (
-            <EmptyState icon={SearchX} title="Không tìm thấy sản phẩm" compact action={filtered ? <Link href="/app/products" className="btn btn-ghost btn-sm">Xóa bộ lọc</Link> : undefined}>
-              Thử từ khóa khác hoặc đổi bộ lọc trạng thái.
+            <EmptyState icon={SearchX} title={t("products.noProductsFound")} compact action={filtered ? <Link href="/app/products" className="btn btn-ghost btn-sm">{t("common.clearFilters")}</Link> : undefined}>
+              {t("products.tryAnotherKeywordOrChangeThe")}
             </EmptyState>
           ) : view === "grid" ? (
             <ul className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-3 2xl:grid-cols-4">
@@ -105,12 +106,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     </div>
                     <div className="mt-4 flex items-end justify-between gap-2 border-t border-line-soft pt-3">
                       <div className="text-[12px] text-muted">
-                        {p.packSize} {p.baseUnit}/thùng
+                        {t("products.carton", { packSize: p.packSize, baseUnit: fmt.unit(p.baseUnit) })}
                         <br />
-                        Giao {p.leadDays} ngày
+                        {t("products.daysDelivery", { leadDays: p.leadDays })}
                       </div>
                       <div className="text-right">
-                        <p className="num text-[15px]">{formatVndString(p.priceVnd)}</p>
+                        <p className="num text-[15px]">{fmt.money(p.priceMinor, p.priceCurrency)}</p>
                         <StatusBadge active={p.active} />
                       </div>
                     </div>
@@ -125,14 +126,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Sản phẩm</th>
-                      <th className="hidden xl:table-cell">Mã vạch</th>
-                      <th>Quy cách</th>
-                      <th className="is-num">Giá bán</th>
-                      <th className="is-num">Ước lượng bán/ngày</th>
-                      <th>Giao hàng</th>
-                      <th>Trạng thái</th>
-                      <th className="w-10"><span className="sr-only">Mở</span></th>
+                      <th>{t("common.products")}</th>
+                      <th className="hidden xl:table-cell">{t("common.barcode")}</th>
+                      <th>{t("products.packSize")}</th>
+                      <th className="is-num">{t("common.sellingPrice")}</th>
+                      <th className="is-num">{t("products.estimatedSalesDay")}</th>
+                      <th>{t("products.delivery")}</th>
+                      <th>{t("common.status")}</th>
+                      <th className="w-10"><span className="sr-only">{t("products.open")}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -151,11 +152,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                         </td>
                         <td className="hidden font-mono text-[12px] text-muted xl:table-cell">{p.barcode ?? "—"}</td>
                         <td className="whitespace-nowrap text-muted">
-                          {p.packSize} {p.baseUnit}/thùng
+                          {t("products.carton", { packSize: p.packSize, baseUnit: fmt.unit(p.baseUnit) })}
                         </td>
-                        <td className="is-num whitespace-nowrap font-[600]">{formatVndString(p.priceVnd)}</td>
-                        <td className="is-num whitespace-nowrap text-muted">{p.estimatedDailySales ? `${trimDecimal(p.estimatedDailySales)} ${p.baseUnit}` : "—"}</td>
-                        <td className="whitespace-nowrap text-muted">{p.leadDays} ngày</td>
+                        <td className="is-num whitespace-nowrap font-[600]">{fmt.money(p.priceMinor, p.priceCurrency)}</td>
+                        <td className="is-num whitespace-nowrap text-muted">{p.estimatedDailySales ? `${trimDecimal(p.estimatedDailySales)} ${fmt.unit(p.baseUnit)}` : "—"}</td>
+                        <td className="whitespace-nowrap text-muted">{t("common.days", { leadDays: p.leadDays })}</td>
                         <td><StatusBadge active={p.active} /></td>
                         <td><ChevronRight size={16} className="text-subtle" /></td>
                       </tr>
@@ -173,33 +174,35 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               </ul>
             </>
           )}
-          {nextCursor && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">Đang hiển thị 100 sản phẩm đầu tiên. Dùng ô tìm kiếm để lọc.</p>}
+          {nextCursor && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">{t("common.showingTheFirst100ProductsUse")}</p>}
         </div>
       )}
     </>
   );
 }
 
-function MobileRow({ p }: { p: ProductDto }) {
+async function MobileRow({ p }: { p: ProductDto }) {
+  const { t, fmt } = await getI18n();
   return (
     <Link href={`/app/products/${p.id}`} className="flex min-h-[64px] items-center gap-3 px-4 py-3 active:bg-canvas">
       <ProductAvatar name={p.name} size={40} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-[580]">{p.name}</p>
         <p className="truncate text-[12px] text-muted">
-          <span className="font-mono">{p.sku}</span> · {p.packSize} {p.baseUnit}/thùng
+          <span className="font-mono">{p.sku}</span>{" "}{t("products.carton2", { packSize: p.packSize, baseUnit: fmt.unit(p.baseUnit) })}
         </p>
       </div>
       <div className="shrink-0 text-right">
-        <p className="num text-[13.5px]">{formatVndString(p.priceVnd)}</p>
+        <p className="num text-[13.5px]">{fmt.money(p.priceMinor, p.priceCurrency)}</p>
         {!p.active && <StatusBadge active={false} />}
       </div>
     </Link>
   );
 }
 
-function StatusBadge({ active }: { active: boolean }) {
-  return active ? <span className="badge badge-success badge-dot">Đang bán</span> : <span className="badge badge-neutral badge-dot">Ngừng bán</span>;
+async function StatusBadge({ active }: { active: boolean }) {
+  const { t } = await getI18n();
+  return active ? <span className="badge badge-success badge-dot">{t("common.active")}</span> : <span className="badge badge-neutral badge-dot">{t("common.inactive")}</span>;
 }
 
 const trimDecimal = (s: string) => (s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s).replace(".", ",");

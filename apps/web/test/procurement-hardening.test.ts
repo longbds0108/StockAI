@@ -360,10 +360,11 @@ describe("supplier confirmation link security", () => {
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
     const view = await viewSupplierLink(link.url.split("#").pop()!);
-    expect(Object.keys(view).sort()).toEqual(["answer", "order", "state"]);
+    expect(Object.keys(view).sort()).toEqual(["answer", "order", "region", "state"]);
     expect(Object.keys(view.order).sort()).toEqual(
-      ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "revision", "shippingFeeVnd", "status", "storeName", "subtotalVnd", "supplierName", "totalVnd"].sort(),
+      ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "currency", "revision", "shippingFeeMinor", "subtotalMinor", "totalMinor", "shippingFeeVnd", "status", "storeName", "subtotalVnd", "supplierName", "totalVnd"].sort(),
     );
+    expect(Object.keys(view.region).sort()).toEqual(["currency", "language", "locale", "timezone", "unitSystem"]);
     expect(JSON.stringify(view)).not.toMatch(/budget|member|userId|onHand|customer/i);
   });
 
@@ -573,7 +574,7 @@ describe("M4 interface: data model only (no contract, no transaction)", () => {
     const { order } = await approvedOrder(ctx, 10);
     const wallet = await verifiedWallet(ctx, true);
     const terms = await getDb().orderEscrowTerm.create({ data: escrowInput(ctx, order, wallet.id, 2_500_000n) });
-    await expect(getDb().purchaseOrder.update({ where: { id: order.id }, data: { totalVnd: 1n } })).rejects.toThrow(/locked by escrow/);
+    await expect(getDb().purchaseOrder.update({ where: { id: order.id }, data: { totalMinor: 1n } })).rejects.toThrow(/locked by escrow/);
     await expect(getDb().purchaseOrderLine.update({ where: { id: order.lines[0]!.id }, data: { qtyOrdered: 99 } })).rejects.toThrow(/locked by escrow/);
     await expect(getDb().orderEscrowTerm.update({ where: { id: terms.id }, data: { paymentAmountUnits: 1n } })).rejects.toThrow(/append-only/);
     await expect(getDb().orderEscrowTerm.delete({ where: { id: terms.id } })).rejects.toThrow(/append-only/);

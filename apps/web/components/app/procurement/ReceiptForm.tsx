@@ -1,6 +1,8 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
+import { zonedTime } from "@stockai/shared";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { useToast } from "@/components/ui/Toast";
@@ -15,6 +17,7 @@ export type ReceiptLineView = { id: string; productName: string; baseUnit: strin
  * (INVOICE_ALREADY_IN_STOCK) instead of counting them a second time.
  */
 export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orderId: string; lines: ReceiptLineView[] }) {
+  const { t, fmt, timezone } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -34,7 +37,7 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
     e.preventDefault();
     const body = {
       deliveryRef: ref.trim(),
-      deliveredAt: when ? `${when}T12:00:00+07:00` : null,
+      deliveredAt: when ? zonedTime(when, "12:00", timezone).toISOString() : null,
       note: note.trim() || null,
       goodsAlreadyStockedByInvoice: stockedByInvoice,
       lines: lines.map((l) => ({
@@ -52,7 +55,7 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
     if (!r.ok) return setError(r.error);
     idem.reset();
     setStockedByInvoice(false);
-    toast("Đã ghi nhận hàng nhập");
+    toast(t("orders.goodsReceiptRecorded"));
     router.push(`/app/orders/${orderId}`);
   }
 
@@ -64,20 +67,19 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={stockedByInvoice} onChange={(e) => setStockedByInvoice(e.target.checked)} />
             <span>
-              Hàng này đã được cộng vào kho theo hóa đơn đã xác nhận. Ghi nhận phiếu này để đối chiếu, không cộng kho thêm lần nữa.
-              Số lượng nhận tốt phải bằng số lượng trên hóa đơn.
+              {t("orders.theseGoodsWereAlreadyAddedTo")}
             </span>
           </label>
         </div>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Labeled id="r-ref" label="Số phiếu giao hàng">
+        <Labeled id="r-ref" label={t("orders.deliveryNoteNumber")}>
           <input id="r-ref" required minLength={2} maxLength={60} value={ref} onChange={(e) => setRef(e.target.value)} className="input" />
         </Labeled>
-        <Labeled id="r-when" label="Ngày giao (không bắt buộc)">
+        <Labeled id="r-when" label={t("orders.deliveryDateOptional")}>
           <input id="r-when" type="date" value={when} onChange={(e) => setWhen(e.target.value)} className="input" />
         </Labeled>
-        <Labeled id="r-note" label="Ghi chú">
+        <Labeled id="r-note" label={t("common.note")}>
           <input id="r-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="input" />
         </Labeled>
       </div>
@@ -85,25 +87,25 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
         <table className="data-table">
           <thead>
             <tr>
-              <th>Sản phẩm</th>
-              <th className="text-right">Còn chờ</th>
-              <th className="text-right">Nhận tốt (nhập kho)</th>
-              <th className="text-right">Hỏng</th>
-              <th className="text-right">Sai hàng</th>
-              <th className="text-right">Vượt đơn (không nhập kho)</th>
+              <th>{t("common.products")}</th>
+              <th className="text-right">{t("common.outstanding")}</th>
+              <th className="text-right">{t("orders.goodIntoStock")}</th>
+              <th className="text-right">{t("orders.damaged")}</th>
+              <th className="text-right">{t("orders.wrongItem")}</th>
+              <th className="text-right">{t("orders.overTheOrderNotIntoStock")}</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((l) => (
               <tr key={l.id}>
                 <td>
-                  {l.productName} <span className="text-subtle">· {l.baseUnit}</span>
+                  {l.productName} <span className="text-subtle">· {fmt.unit(l.baseUnit)}</span>
                 </td>
                 <td className="text-right tabular-nums">{l.qtyOpen}</td>
                 {(["good", "damaged", "wrong", "excess"] as const).map((k) => (
                   <td key={k} className="text-right">
                     <input
-                      aria-label={`${k === "good" ? "Nhận tốt" : k === "damaged" ? "Hỏng" : k === "wrong" ? "Sai hàng" : "Vượt đơn"} ${l.productName}`}
+                      aria-label={`${k === "good" ? t("orders.good") : k === "damaged" ? t("orders.damaged") : k === "wrong" ? t("orders.wrongItem") : t("orders.overTheOrder")} ${l.productName}`}
                       inputMode="numeric"
                       className="input w-24 text-right"
                       value={vals[l.id]![k]}
@@ -117,7 +119,7 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
         </table>
       </div>
       <button type="submit" disabled={busy} className="btn btn-primary w-full sm:w-auto">
-        {busy ? "Đang ghi nhận…" : "Ghi nhận hàng nhập"}
+        {busy ? t("orders.recording") : t("common.receiveGoods")}
       </button>
     </form>
   );

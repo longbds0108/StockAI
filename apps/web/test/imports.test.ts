@@ -54,7 +54,7 @@ describe("product CSV", () => {
     expect(result).toMatchObject({ created: 3, skipped: 0, total: 3 });
 
     const coca = await getDb().product.findFirstOrThrow({ where: { storeId: store.id, sku: "COCA-330" } });
-    expect(coca).toMatchObject({ name: "Coca-Cola lon 330ml", barcode: "8934588012228", packSize: 24, leadDays: 2, safetyStock: 20, priceVnd: 10000n });
+    expect(coca).toMatchObject({ name: "Coca-Cola lon 330ml", barcode: "8934588012228", packSize: 24, leadDays: 2, safetyStock: 20, priceMinor: 10000n, priceCurrency: "VND" });
     expect(coca.estimatedDailySales?.toString()).toBe("12.5");
     const item = await inv.getInventoryItem(access, coca.id);
     expect(item).toMatchObject({ onHand: 30, status: "OK", stale: true, lastCountedAt: null });
@@ -65,7 +65,7 @@ describe("product CSV", () => {
     const hh = await getDb().product.findFirstOrThrow({ where: { storeId: store.id, sku: "HH-01" } });
     expect((await inv.getInventoryItem(access, hh.id)).status).toBe("OUT");
     const aq = await getDb().product.findFirstOrThrow({ where: { storeId: store.id, sku: "AQ-500" } });
-    expect(aq).toMatchObject({ packSize: 24, leadDays: 1, safetyStock: 0, barcode: null, priceVnd: null });
+    expect(aq).toMatchObject({ packSize: 24, leadDays: 1, safetyStock: 0, barcode: null, priceMinor: null });
     expect((await inv.getInventoryItem(access, aq.id)).status).toBe("UNKNOWN");
 
     expect(await inv.reconcileStore(access)).toEqual([]);

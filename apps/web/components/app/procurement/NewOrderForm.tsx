@@ -1,19 +1,20 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
-import { formatVnd } from "@/lib/i18n/vi";
 import { ErrorBox, Labeled } from "./shared";
 
-type QuoteLine = { productId: string; productName: string; sku: string; baseUnit: string; unitPriceVnd: string; moqUnits: number; leadDays: number };
-export type ConfirmedQuote = { id: string; supplierId: string; supplierName: string; expiresAt: string; lines: QuoteLine[] };
+type QuoteLine = { productId: string; productName: string; sku: string; baseUnit: string; unitPriceMinor: string; moqUnits: number; leadDays: number };
+export type ConfirmedQuote = { id: string; supplierId: string; supplierName: string; expiresAt: string; currency: string; lines: QuoteLine[] };
 
 /**
  * Creates a draft order priced from one confirmed quote. Nothing is sent to the supplier here:
  * the owner submits, approves, and then sends the confirmation link.
  */
 export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string; quotes: ConfirmedQuote[]; defaultDate: string }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const idem = useIdempotencyKey();
   const [quoteId, setQuoteId] = useState(quotes[0]?.id ?? "");
@@ -52,11 +53,11 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
   if (quotes.length === 0) return null;
   return (
     <div className="space-y-6">
-      <Labeled id="o-quote" label="Báo giá đã xác nhận" hint="Đơn chỉ được tạo từ báo giá còn hạn và đã xác nhận.">
+      <Labeled id="o-quote" label={t("orders.confirmedQuote")} hint={t("orders.ordersCanBeCreatedOnlyFrom")}>
         <select id="o-quote" className="input" value={quoteId} onChange={(e) => setQuoteId(e.target.value)}>
           {quotes.map((q) => (
             <option key={q.id} value={q.id}>
-              {q.supplierName} · hết hạn {new Date(q.expiresAt).toLocaleDateString("vi-VN")}
+              {t("orders.validUntil", { supplierName: q.supplierName, value: `${fmt.day(q.expiresAt)} · ${q.currency}` })}
             </option>
           ))}
         </select>
@@ -69,10 +70,10 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Sản phẩm</th>
-                  <th className="text-right">Đơn giá</th>
-                  <th className="text-right">Tối thiểu</th>
-                  <th className="text-right">Số lượng đặt</th>
+                  <th>{t("common.products")}</th>
+                  <th className="text-right">{t("common.unitPrice")}</th>
+                  <th className="text-right">{t("common.minimum")}</th>
+                  <th className="text-right">{t("common.orderQuantity")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -82,12 +83,12 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
                       {l.productName} <span className="text-subtle">· {l.sku}</span>
                     </td>
                     <td className="text-right tabular-nums">
-                      {formatVnd(l.unitPriceVnd)} / {l.baseUnit}
+                      {fmt.money(l.unitPriceMinor, quote.currency)} / {fmt.unit(l.baseUnit)}
                     </td>
                     <td className="text-right">{l.moqUnits}</td>
                     <td className="text-right">
                       <input
-                        aria-label={`Số lượng ${l.productName}`}
+                        aria-label={t("common.quantityOf", { productName: l.productName })}
                         inputMode="numeric"
                         className="input w-28 text-right"
                         value={qtyOf(l)}
@@ -100,15 +101,15 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
             </table>
           </div>
           <form onSubmit={(e) => { e.preventDefault(); void send("draft", e.currentTarget); }} noValidate className="grid gap-4 sm:grid-cols-2">
-            <Labeled id="o-date" label="Ngày nhận dự kiến">
+            <Labeled id="o-date" label={t("common.expectedDeliveryDate")}>
               <input id="o-date" name="expectedDeliveryDate" type="date" defaultValue={defaultDate} className="input" />
             </Labeled>
-            <Labeled id="o-note" label="Ghi chú cho nhà cung cấp">
+            <Labeled id="o-note" label={t("orders.noteToTheSupplier")}>
               <input id="o-note" name="note" maxLength={500} className="input" />
             </Labeled>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <button type="submit" disabled={pending !== null} className="btn btn-primary">
-                {pending === "draft" ? "Đang tạo…" : "Tạo đơn nháp"}
+                {pending === "draft" ? t("common.creating") : t("orders.createDraftOrder")}
               </button>
               <button
                 type="button"
@@ -116,7 +117,7 @@ export function NewOrderForm({ storeId, quotes, defaultDate }: { storeId: string
                 className="btn btn-ghost"
                 onClick={(e) => void send("forecast", e.currentTarget.form)}
               >
-                {pending === "forecast" ? "Đang tạo…" : "Tạo từ đề xuất dự báo"}
+                {pending === "forecast" ? t("common.creating") : t("orders.createFromForecastSuggestions")}
               </button>
             </div>
           </form>

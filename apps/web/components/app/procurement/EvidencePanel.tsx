@@ -1,11 +1,12 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiUpload, apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { useToast } from "@/components/ui/Toast";
 import { PROOF_KIND_LABEL } from "@/lib/i18n/procurement";
-import { ErrorBox, Labeled, fmtDateTime } from "./shared";
+import { ErrorBox, Labeled } from "./shared";
 
 export type EvidenceProof = {
   id: string;
@@ -39,6 +40,7 @@ export function EvidencePanel({
   proofs: EvidenceProof[];
   canRecord: boolean;
 }) {
+  const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -59,7 +61,7 @@ export function EvidencePanel({
     e.target.value = "";
     if (!r.ok) return setError(r.error);
     setFile(r.data);
-    toast("Đã tải tệp bằng chứng");
+    toast(t("orders.evidenceFileUploaded"));
   }
 
   async function onRecord(e: React.FormEvent<HTMLFormElement>) {
@@ -82,7 +84,7 @@ export function EvidencePanel({
     idem.reset();
     setFile(null);
     form.reset();
-    toast("Đã thêm bằng chứng giao hàng");
+    toast(t("orders.deliveryEvidenceAdded"));
     router.refresh();
   }
 
@@ -92,7 +94,7 @@ export function EvidencePanel({
       {canRecord ? (
         <div className="space-y-3">
           <label htmlFor="ev-file" className="label">
-            Chụp ảnh hoặc chọn tệp (JPG, PNG, WEBP, PDF)
+            {t("orders.takeAPhotoOrChooseA")}
           </label>
           <input
             id="ev-file"
@@ -103,67 +105,65 @@ export function EvidencePanel({
             disabled={busy !== null}
             onChange={onFile}
           />
-          {busy === "upload" ? <p className="text-[12.5px] text-muted">Đang tải tệp…</p> : null}
+          {busy === "upload" ? <p className="text-[12.5px] text-muted">{t("orders.uploadingFile")}</p> : null}
           {file ? (
             <p className="text-[12.5px] text-muted">
-              Đã chọn: {file.fileName}. Xem trước: <a href={fileUrl(file.id)} target="_blank" rel="noopener" className="underline">mở tệp</a>
+              {t("orders.selectedPreview", { fileName: file.fileName })}{" "}<a href={fileUrl(file.id)} target="_blank" rel="noopener" className="underline">{t("orders.openFile")}</a>
             </p>
           ) : null}
           <form onSubmit={onRecord} noValidate className="grid gap-4 sm:grid-cols-3">
-            <Labeled id="ev-kind" label="Loại bằng chứng">
+            <Labeled id="ev-kind" label={t("orders.evidenceType")}>
               <select id="ev-kind" name="kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
                 {Object.entries(PROOF_KIND_LABEL).map(([k, label]) => (
                   <option key={k} value={k}>
-                    {label}
+                    {t(label)}
                   </option>
                 ))}
               </select>
             </Labeled>
             {kind === "TRACKING" ? (
-              <Labeled id="ev-track" label="Mã vận đơn">
+              <Labeled id="ev-track" label={t("common.trackingNumber")}>
                 <input id="ev-track" name="trackingNumber" maxLength={80} className="input" />
               </Labeled>
             ) : null}
-            <Labeled id="ev-note" label="Ghi chú">
+            <Labeled id="ev-note" label={t("common.note")}>
               <input id="ev-note" name="note" maxLength={500} className="input" />
             </Labeled>
             <div className="sm:col-span-3">
               <button type="submit" disabled={busy !== null || (FILE_KINDS.includes(kind) && !file)} className="btn btn-ghost">
-                {busy === "record" ? "Đang lưu…" : "Thêm vào hồ sơ giao hàng"}
+                {busy === "record" ? t("common.saving") : t("orders.addToTheDeliveryRecord")}
               </button>
-              {FILE_KINDS.includes(kind) && !file ? <p className="mt-2 text-[12px] text-subtle">Chọn tệp trước khi thêm loại này.</p> : null}
+              {FILE_KINDS.includes(kind) && !file ? <p className="mt-2 text-[12px] text-subtle">{t("orders.chooseAFileBeforeAddingThis")}</p> : null}
             </div>
           </form>
         </div>
       ) : null}
 
       {proofs.length === 0 ? (
-        <p className="text-[13px] text-muted">Chưa có bằng chứng giao hàng.</p>
+        <p className="text-[13px] text-muted">{t("orders.noDeliveryEvidenceYet")}</p>
       ) : (
         <ul className="space-y-3 text-[13px]">
           {proofs.map((p) => (
             <li key={p.id} className="rounded-lg bg-canvas/60 px-3 py-2">
-              <div className="font-[580]">{PROOF_KIND_LABEL[p.kind] ?? p.kind}</div>
+              <div className="font-[580]">{t(PROOF_KIND_LABEL[p.kind] ?? p.kind)}</div>
               <div className="text-muted">
-                {p.trackingNumber ? `Mã vận đơn ${p.trackingNumber} · ` : ""}
-                {p.note ? `${p.note} · ` : ""}
-                ghi lúc {fmtDateTime(p.at)}
+                {t("orders.recorded", { value: p.trackingNumber ? t("orders.trackingNumber", { trackingNumber: p.trackingNumber }) : "", value2: p.note ? `${p.note} · ` : "", at: fmt.dateTime(p.at) })}
               </div>
               {p.documentId ? (
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-[12.5px]">
                   <a href={fileUrl(p.documentId)} target="_blank" rel="noopener" className="underline">
-                    Xem
+                    {t("orders.view")}
                   </a>
                   <a href={fileUrl(p.documentId)} download className="underline">
-                    Tải về
+                    {t("orders.download")}
                   </a>
-                  <span className="font-mono text-subtle" title="SHA-256 của tệp">
-                    sha256 {p.documentSha256?.slice(0, 16)}…
+                  <span className="font-mono text-subtle" title={t("orders.sha256OfTheFile")}>
+                    {t("orders.sha256", { value: p.documentSha256?.slice(0, 16) })}
                   </span>
                 </div>
               ) : null}
-              <div className="font-mono text-[11.5px] text-subtle" title="Băm bản ghi bằng chứng (manifest v1)">
-                hash bản ghi {p.proofHash.slice(0, 16)}…
+              <div className="font-mono text-[11.5px] text-subtle" title={t("orders.evidenceRecordHashManifestV1")}>
+                {t("orders.recordHash", { value: p.proofHash.slice(0, 16) })}
               </div>
             </li>
           ))}

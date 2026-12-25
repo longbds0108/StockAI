@@ -1,53 +1,54 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileUp, RotateCcw, Upload } from "lucide-react";
 import { toCsv } from "@stockai/domain";
-import { PRODUCT_CSV_COLUMNS, SALES_CSV_COLUMNS } from "@stockai/shared";
+import { PRODUCT_CSV_COLUMNS, PRODUCT_CSV_COLUMNS_VND, SALES_CSV_COLUMNS } from "@stockai/shared";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
-import { errorText, formatQty } from "@/lib/i18n/vi";
 import type { ImportPreview } from "@/lib/server/services/imports";
 
 type Kind = "PRODUCTS" | "SALES";
 const KIND_INFO: Record<Kind, { label: string; columns: readonly string[]; required: string[]; notes: string[] }> = {
   PRODUCTS: {
-    label: "Danh mục sản phẩm",
+    label: "inventory.productList",
     columns: PRODUCT_CSV_COLUMNS,
     required: ["sku", "name", "base_unit"],
     notes: [
-      "SKU đã có trong cửa hàng sẽ được bỏ qua, không ghi đè.",
-      "opening_qty là số tồn đầu: ghi vào sổ kho, sản phẩm vẫn ở trạng thái “Cần đếm” cho tới khi kiểm kê.",
-      "Số có thể viết 10.000 hoặc 10000; ước lượng bán dùng dấu phẩy hoặc chấm thập phân.",
+      "inventory.skusAlreadyInTheStoreAre",
+      "inventory.openingQtyIsTheOpeningStock",
+      "inventory.numbersMayBeWritten10000",
     ],
   },
   SALES: {
-    label: "Số bán theo ngày",
+    label: "inventory.dailySales",
     columns: SALES_CSV_COLUMNS,
     required: ["sku", "date", "qty"],
     notes: [
-      "Dùng làm lịch sử bán cho dự báo. Không trừ tồn kho; để trừ tồn, dùng “Ghi nhận → Bán hàng”.",
-      "date: YYYY-MM-DD hoặc DD/MM/YYYY. source: CSV (mặc định), POS hoặc MANUAL. stockout_flag: 1/0 hoặc có/không.",
-      "Ngày đã có số bán (cùng SKU, cùng nguồn) sẽ được bỏ qua, không ghi đè.",
+      "inventory.usedAsSalesHistoryForForecasting",
+      "inventory.dateYyyyMmDdOrDd",
+      "inventory.daysThatAlreadyHaveSalesSame",
     ],
   },
 };
 
 const FILE_ERROR: Record<string, string> = {
-  EMPTY: "File trống.",
-  NOT_UTF8: "File không phải UTF-8. Trong Excel chọn Lưu thành → “CSV UTF-8”.",
-  UNTERMINATED_QUOTE: "File có dấu ngoặc kép chưa đóng",
-  TOO_MANY_ROWS: "File có quá nhiều dòng",
-  HEADER_DUPLICATE: "Dòng tiêu đề có cột trùng tên.",
-  COLUMN_TWICE: "Hai cột cùng chỉ một trường dữ liệu",
-  MISSING_COLUMNS: "Thiếu cột bắt buộc",
-  NOTHING_TO_IMPORT: "Không có dòng mới để nhập: mọi dòng đều đã có.",
+  EMPTY: "common.theFileIsEmpty",
+  NOT_UTF8: "inventory.theFileIsNotUtf8",
+  UNTERMINATED_QUOTE: "inventory.theFileHasAnUnclosedQuotation",
+  TOO_MANY_ROWS: "inventory.theFileHasTooManyLines",
+  HEADER_DUPLICATE: "inventory.theHeaderRowHasDuplicateColumns",
+  COLUMN_TWICE: "inventory.twoColumnsPointToTheSame",
+  MISSING_COLUMNS: "inventory.requiredColumnsAreMissing",
+  NOTHING_TO_IMPORT: "inventory.thereAreNoNewLinesTo",
 };
 
 type FileErrorDetails = { fileError?: string; line?: number; missing?: string[]; field?: string; maxRows?: number; maxBytes?: number };
 
 export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialKind }: { storeId: string; maxBytes: number; maxRows: number; canProducts: boolean; initialKind?: Kind }) {
+  const { t, fmt, currency } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -58,7 +59,8 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"preview" | "apply" | null>(null);
   const [show, setShow] = useState<"all" | "ERROR" | "SKIP">("all");
-  const info = KIND_INFO[kind];
+  // stores in VND keep the template they already use; every file format stays accepted
+  const info = kind === "PRODUCTS" && currency === "VND" ? { ...KIND_INFO.PRODUCTS, columns: PRODUCT_CSV_COLUMNS_VND } : KIND_INFO[kind];
 
   // A file chosen before hydration fires no React onChange: pick it up once mounted.
   useEffect(() => {
@@ -79,14 +81,14 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
   function describe(code: string, details: unknown) {
     const d = (details ?? {}) as FileErrorDetails;
     if (code === "IMPORT_INVALID" && d.fileError) {
-      const base = FILE_ERROR[d.fileError] ?? errorText(code);
+      const base = FILE_ERROR[d.fileError] ? t(FILE_ERROR[d.fileError]!) : fmt.error(code);
       if (d.fileError === "MISSING_COLUMNS") return `${base}: ${d.missing?.join(", ")}.`;
-      if (d.fileError === "TOO_MANY_ROWS") return `${base} (tối đa ${formatQty(d.maxRows ?? maxRows)} dòng). Hãy chia nhỏ file.`;
-      if (d.fileError === "UNTERMINATED_QUOTE") return `${base} (dòng ${d.line}).`;
+      if (d.fileError === "TOO_MANY_ROWS") return t("inventory.atMostLinesSplitTheFile", { base, value: fmt.qty(d.maxRows ?? maxRows) });
+      if (d.fileError === "UNTERMINATED_QUOTE") return t("inventory.line", { base, line: d.line });
       if (d.fileError === "COLUMN_TWICE") return `${base} (${d.field}).`;
       return base;
     }
-    return errorText(code);
+    return fmt.error(code);
   }
 
   async function runPreview(next: { name: string; content: string }, k: Kind) {
@@ -103,7 +105,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
   async function onFile(f: File | undefined) {
     if (!f) return;
     if (f.size > maxBytes) {
-      setError(`File quá lớn (tối đa ${Math.round(maxBytes / 1024)} KB). Hãy chia nhỏ file.`);
+      setError(t("inventory.theFileIsTooLargeAt", { value: Math.round(maxBytes / 1024) }));
       return;
     }
     const content = await f.text();
@@ -125,7 +127,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
       if (r.error.code === "IMPORT_INVALID" || r.error.code === "CONFLICT") await runPreview(file, kind);
       return;
     }
-    toast(`Đã nhập ${formatQty(r.data.created)} dòng${r.data.skipped ? `, bỏ qua ${formatQty(r.data.skipped)}` : ""}`);
+    toast(t("inventory.importedLines", { created: fmt.qty(r.data.created), value: r.data.skipped ? t("inventory.skipped2", { skipped: fmt.qty(r.data.skipped) }) : "" }));
     reset();
     router.refresh();
   }
@@ -145,8 +147,8 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
       <section className="app-card p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <h2 className="card-title">1. Chọn loại dữ liệu</h2>
-            <nav className="segmented mt-3" aria-label="Loại dữ liệu">
+            <h2 className="card-title">{t("inventory.1ChooseTheDataType")}</h2>
+            <nav className="segmented mt-3" aria-label={t("inventory.dataType")}>
               {(["PRODUCTS", "SALES"] as const).map((k) => (
                 <button
                   key={k}
@@ -158,18 +160,18 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                     if (file) void runPreview(file, k);
                   }}
                 >
-                  {KIND_INFO[k].label}
+                  {t(KIND_INFO[k].label)}
                 </button>
               ))}
             </nav>
             <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-muted">
               {info.notes.map((n) => (
-                <li key={n}>{n}</li>
+                <li key={n}>{t(n)}</li>
               ))}
             </ul>
           </div>
           <div className="shrink-0 rounded-lg bg-canvas p-4 ring-1 ring-line-soft lg:w-[320px]">
-            <p className="text-[12.5px] font-[560] text-ink">Cột trong file</p>
+            <p className="text-[12.5px] font-[560] text-ink">{t("inventory.columnsInTheFile")}</p>
             <p className="mt-1 break-words font-mono text-[11.5px] leading-relaxed text-muted">
               {info.columns.map((c, i) => (
                 <span key={c}>
@@ -178,18 +180,18 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                 </span>
               ))}
             </p>
-            <p className="hint mt-1">Đậm = bắt buộc. Tiêu đề tiếng Việt (ví dụ “Tên sản phẩm”, “Tồn đầu”) cũng được nhận.</p>
-            <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => download(kind === "PRODUCTS" ? "stockai-mau-san-pham.csv" : "stockai-mau-so-ban.csv", [[...info.columns]])}>
-              <Download size={15} /> Tải file mẫu
+            <p className="hint mt-1">{t("inventory.boldRequiredVietnameseHeadersForExample")}</p>
+            <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={() => download(t(kind === "PRODUCTS" ? "inventory.templateProducts" : "inventory.templateSales"), [[...info.columns]])}>
+              <Download size={15} />{" "}{t("inventory.downloadTemplate")}
             </button>
           </div>
         </div>
       </section>
 
       <section className="app-card p-5">
-        <h2 className="card-title">2. Chọn file CSV</h2>
+        <h2 className="card-title">{t("inventory.2ChooseACsvFile")}</h2>
         <p className="hint mt-1">
-          UTF-8, dấu phẩy hoặc chấm phẩy, tối đa {Math.round(maxBytes / 1024)} KB và {formatQty(maxRows)} dòng. File chỉ được kiểm tra ở bước này, chưa ghi gì.
+          {t("inventory.utf8CommaOrSemicolonUp", { value: Math.round(maxBytes / 1024), maxRows: fmt.qty(maxRows) })}
         </p>
         <label
           htmlFor="import-file"
@@ -197,8 +199,8 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
           className="mt-3 flex min-h-[96px] cursor-pointer aria-disabled:pointer-events-none aria-disabled:opacity-60 flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-line px-4 py-5 text-center transition-colors hover:border-primary hover:bg-primary-light/40"
         >
           <FileUp size={22} className="text-primary" aria-hidden />
-          <span className="text-[13.5px] font-[580] text-ink">{file ? file.name : "Bấm để chọn file .csv"}</span>
-          <span className="text-[12px] text-subtle">{pending === "preview" ? "Đang kiểm tra…" : file ? "Bấm để chọn file khác" : "Dữ liệu chỉ gửi tới cửa hàng của bạn"}</span>
+          <span className="text-[13.5px] font-[580] text-ink">{file ? file.name : t("inventory.clickToChooseACsvFile")}</span>
+          <span className="text-[12px] text-subtle">{pending === "preview" ? t("inventory.checking") : file ? t("inventory.clickToChooseAnotherFile") : t("inventory.theDataGoesOnlyToYour")}</span>
         </label>
         <input ref={input} id="import-file" type="file" accept=".csv,text/csv" className="sr-only" disabled={pending !== null} onChange={(e) => void onFile(e.target.files?.[0])} />
         {error && (
@@ -212,12 +214,12 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
         <section className="app-card overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-line-soft p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="card-title">3. Xem trước và nhập</h2>
+              <h2 className="card-title">{t("inventory.3PreviewAndImport")}</h2>
               <p className="mt-1 flex flex-wrap gap-1.5 text-[12.5px]">
-                <span className="badge badge-neutral">{formatQty(preview.summary.total)} dòng</span>
-                <span className="badge badge-success">{formatQty(preview.summary.create)} sẽ thêm</span>
-                {preview.summary.skip > 0 && <span className="badge badge-neutral">{formatQty(preview.summary.skip)} bỏ qua</span>}
-                {preview.summary.error > 0 && <span className="badge badge-danger">{formatQty(preview.summary.error)} lỗi</span>}
+                <span className="badge badge-neutral">{t("inventory.lines", { total: fmt.qty(preview.summary.total) })}</span>
+                <span className="badge badge-success">{t("inventory.toAdd", { create: fmt.qty(preview.summary.create) })}</span>
+                {preview.summary.skip > 0 && <span className="badge badge-neutral">{t("inventory.skipped3", { skip: fmt.qty(preview.summary.skip) })}</span>}
+                {preview.summary.error > 0 && <span className="badge badge-danger">{t("inventory.errors", { error: fmt.qty(preview.summary.error) })}</span>}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -229,46 +231,46 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                     download(`loi-${preview.fileName}`, [["line", "sku", "status", "messages"], ...preview.rows.filter((r) => r.status === "ERROR").map((r) => [r.line, r.sku, r.status, r.messages.join("; ")])])
                   }
                 >
-                  <Download size={15} /> Tải danh sách lỗi
+                  <Download size={15} />{" "}{t("inventory.downloadErrorList")}
                 </button>
               )}
               <button type="button" className="btn btn-quiet btn-sm" onClick={reset}>
-                <RotateCcw size={15} /> Chọn lại
+                <RotateCcw size={15} />{" "}{t("inventory.startOver")}
               </button>
               <button type="button" className="btn btn-primary btn-sm" disabled={!canApply || pending !== null} onClick={() => void apply()}>
-                <Upload size={15} /> {pending === "apply" ? "Đang nhập…" : `Nhập ${formatQty(preview.summary.create)} dòng`}
+                <Upload size={15} /> {pending === "apply" ? t("common.adding") : t("inventory.importLines", { create: fmt.qty(preview.summary.create) })}
               </button>
             </div>
           </div>
 
           {preview.alreadyImported && (
             <p className="flex items-start gap-2 border-b border-line-soft bg-canvas px-5 py-3 text-[13px] text-muted">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" /> File này đã được nhập trước đó. StockAI không nhập lại để tránh trùng dữ liệu.
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" />{" "}{t("common.thisFileWasImportedBeforeStockai")}
             </p>
           )}
           {preview.summary.error > 0 && (
             <p className="flex items-start gap-2 border-b border-line-soft bg-canvas px-5 py-3 text-[13px] text-muted">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" /> Còn dòng lỗi nên chưa thể nhập. Sửa trong file rồi chọn lại; StockAI chỉ nhập khi cả file hợp lệ.
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" />{" "}{t("inventory.thereAreLinesWithErrorsSo")}
             </p>
           )}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line-soft px-5 py-3 text-[12px] text-muted">
-            <span className="font-[560] text-ink">Cột nhận diện:</span>
+            <span className="font-[560] text-ink">{t("inventory.columnsRecognized")}</span>
             {preview.columns.map((c) => (
-              <span key={c.header} className={c.field ? "" : "text-subtle line-through"} title={c.field ? `→ ${c.field}` : "Bỏ qua cột này"}>
-                <span className="font-mono">{c.header || "(trống)"}</span>
+              <span key={c.header} className={c.field ? "" : "text-subtle line-through"} title={c.field ? `→ ${c.field}` : t("inventory.thisColumnIsIgnored")}>
+                <span className="font-mono">{c.header || t("inventory.blank")}</span>
                 {c.field && c.field !== c.header ? <> → <span className="font-mono text-ink">{c.field}</span></> : null}
               </span>
             ))}
           </div>
 
           <div className="flex items-center gap-2 px-5 pt-3">
-            <nav className="segmented" aria-label="Lọc dòng">
+            <nav className="segmented" aria-label={t("inventory.filterLines")}>
               {(
                 [
-                  ["all", "Tất cả"],
-                  ["ERROR", "Lỗi"],
-                  ["SKIP", "Bỏ qua"],
+                  ["all", t("common.all")],
+                  ["ERROR", t("inventory.errors2")],
+                  ["SKIP", t("inventory.skipped4")],
                 ] as const
               ).map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
@@ -279,7 +281,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
           </div>
           {rows.length === 0 ? (
             <p className="px-5 py-8 text-center text-[13px] text-muted">
-              <CheckCircle2 size={18} className="mx-auto mb-1 text-success" /> Không có dòng nào ở mục này.
+              <CheckCircle2 size={18} className="mx-auto mb-1 text-success" />{" "}{t("inventory.noLinesHere")}
             </p>
           ) : (
             <ul className="divide-y divide-line-soft">
@@ -293,15 +295,15 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                     {r.messages.length > 0 && <p className={`text-[12.5px] ${r.status === "ERROR" ? "text-danger" : "text-muted"}`}>{r.messages.join(" · ")}</p>}
                   </div>
                   <span className={`badge shrink-0 ${r.status === "CREATE" ? "badge-success" : r.status === "SKIP" ? "badge-neutral" : "badge-danger"}`}>
-                    {r.status === "CREATE" ? "Thêm" : r.status === "SKIP" ? "Bỏ qua" : "Lỗi"}
+                    {r.status === "CREATE" ? t("common.add") : r.status === "SKIP" ? t("inventory.skipped4") : t("inventory.errors2")}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          {rows.length > 200 && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">Hiển thị 200 dòng đầu. Tải danh sách lỗi để xem đủ.</p>}
+          {rows.length > 200 && <p className="border-t border-line-soft px-5 py-3 text-[12.5px] text-muted">{t("inventory.showingTheFirst200LinesDownload")}</p>}
           <p className="flex items-center gap-1.5 border-t border-line-soft px-5 py-3 text-[12px] text-subtle">
-            <FileSpreadsheet size={14} /> {preview.fileName} · dấu phân cách “{preview.delimiter}”
+            <FileSpreadsheet size={14} />{" "}{t("inventory.separator", { fileName: preview.fileName, delimiter: preview.delimiter })}
           </p>
         </section>
       )}

@@ -13,6 +13,8 @@ async function signIn(page: Page, email: string) {
 async function createStore(page: Page, name: string) {
   await expect(page).toHaveURL(/\/onboarding/);
   await page.getByLabel("Tên cửa hàng").fill(name);
+  await page.getByLabel("Quốc gia").selectOption("VN");
+  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();

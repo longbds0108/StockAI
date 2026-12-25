@@ -14,6 +14,8 @@ async function newStore(page: Page) {
   await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
   await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
   await page.getByLabel("Tên cửa hàng").fill("Dự báo E2E");
+  await page.getByLabel("Quốc gia").selectOption("VN");
+  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;

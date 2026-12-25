@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, type Db } from "@stockai/db";
+import { divRound, LEGACY_CURRENCY } from "@stockai/shared";
 import { analyzeProduct, ALGORITHM_VERSION, PARAMS, type ProductInput, type ProductResult } from "./analyze";
 import { addDays, localToday, type YMD } from "./dates";
 import type { SalesRow, SourceName } from "./series";
@@ -91,12 +92,12 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
         take: 500,
         select: { validatedJson: true },
       });
-      const unitCost = new Map<string, bigint>();
+      const unitCost = new Map<string, { minor: bigint; currency: string }>();
       for (const d of drafts) {
-        const v = d.validatedJson as { lines?: { productId: string | null; include: boolean; unitCostMinor: string | null; unitsPerUnit: number }[] } | null;
+        const v = d.validatedJson as { currency?: string; lines?: { productId: string | null; include: boolean; unitCostMinor: string | null; unitsPerUnit: number }[] } | null;
         for (const l of v?.lines ?? []) {
           if (!l.include || !l.productId || l.unitCostMinor === null || unitCost.has(l.productId) || l.unitsPerUnit < 1) continue;
-          unitCost.set(l.productId, BigInt(Math.round(Number(l.unitCostMinor) / l.unitsPerUnit)));
+          unitCost.set(l.productId, { minor: divRound(BigInt(l.unitCostMinor), BigInt(l.unitsPerUnit)), currency: v?.currency ?? LEGACY_CURRENCY });
         }
       }
 
@@ -150,7 +151,8 @@ export async function computeStoreRun(db: Db, storeId: string, asOf: YMD): Promi
             moq: p.moq,
             onHand: p.balance?.onHand ?? null,
             lastCountedAt: p.balance?.lastCountedAt ? ymd(p.balance.lastCountedAt) : null,
-            unitCostVnd: unitCost.get(p.id) ?? null,
+            unitCostMinor: unitCost.get(p.id)?.minor ?? null,
+            costCurrency: unitCost.get(p.id)?.currency ?? LEGACY_CURRENCY,
             onOrder: onOrderByProduct.get(p.id) ?? 0,
             rows: rowsBy.get(p.id) ?? [],
             asOf,
@@ -279,11 +281,12 @@ export async function finishRun(
         reorderPoint: r.reorderPoint,
         orderUpTo: r.orderUpTo,
         reorderQty: r.reorderQty,
-        expectedCostVnd: r.expectedCostVnd,
+        expectedCostMinor: r.expectedCostMinor,
+        costCurrency: r.costCurrency,
         forecast: r.forecast as unknown as Prisma.InputJsonValue,
         backtest: r.backtest === null ? Prisma.JsonNull : (r.backtest as unknown as Prisma.InputJsonValue),
         quality: r.quality as unknown as Prisma.InputJsonValue,
-        replenishment: { ...r.replenishment, expectedCostVnd: r.replenishment.expectedCostVnd?.toString() ?? null } as unknown as Prisma.InputJsonValue,
+        replenishment: { ...r.replenishment, expectedCostMinor: r.replenishment.expectedCostMinor?.toString() ?? null } as unknown as Prisma.InputJsonValue,
         explanation: r.explanation as unknown as Prisma.InputJsonValue,
       }));
       for (let i = 0; i < rows.length; i += 1000) await tx.forecastResult.createMany({ data: rows.slice(i, i + 1000) });

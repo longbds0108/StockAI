@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
@@ -36,6 +37,7 @@ export function OrderActions({
   contentHash: string;
   flags: OrderFlags;
 }) {
+  const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
@@ -43,7 +45,7 @@ export function OrderActions({
   const [error, setError] = useState<ApiError | null>(null);
   const [reason, setReason] = useState("");
 
-  async function run(action: string, method: "POST", url: string, body: unknown, ifMatch?: number, done = "Đã cập nhật đơn") {
+  async function run(action: string, method: "POST", url: string, body: unknown, ifMatch?: number, done = t("orders.orderUpdated")) {
     setBusy(action);
     setError(null);
     const r = await apiWrite(method, url, body, { key: idem.keyFor(`${action}:${JSON.stringify(body)}`), ifMatch });
@@ -64,8 +66,8 @@ export function OrderActions({
       <ErrorBox error={error} />
       <div className="flex flex-wrap gap-2">
         {flags.submit ? (
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("submit", "POST", `${base}/submit`, {}, version, "Đã gửi chờ duyệt")}>
-            {busy === "submit" ? "Đang gửi…" : "Gửi chủ cửa hàng duyệt"}
+          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("submit", "POST", `${base}/submit`, {}, version, t("orders.submittedForApproval"))}>
+            {busy === "submit" ? t("common.sending") : t("orders.submitToTheStoreOwner")}
           </button>
         ) : null}
         {flags.approve ? (
@@ -73,19 +75,19 @@ export function OrderActions({
             type="button"
             className="btn btn-primary"
             disabled={busy !== null}
-            onClick={() => run("approve", "POST", `${base}/approve`, { revision, approvedHash: contentHash }, undefined, "Đã duyệt đơn")}
+            onClick={() => run("approve", "POST", `${base}/approve`, { revision, approvedHash: contentHash }, undefined, t("orders.orderApproved"))}
           >
-            {busy === "approve" ? "Đang duyệt…" : "Duyệt đơn này"}
+            {busy === "approve" ? t("orders.approving") : t("orders.approveThisOrder")}
           </button>
         ) : null}
         {flags.dispatch ? (
-          <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => run("dispatch", "POST", `${base}/dispatch`, {}, undefined, "Đã chuyển sang đang giao")}>
-            Nhà cung cấp đã giao đi
+          <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => run("dispatch", "POST", `${base}/dispatch`, {}, undefined, t("orders.markedAsOnTheWay"))}>
+            {t("orders.theSupplierHasDispatchedIt")}
           </button>
         ) : null}
         {flags.resumeReview ? (
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("resume", "POST", `${base}/resume`, {}, version, "Đã mở lại nhận hàng")}>
-            Mở lại nhận hàng
+          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("resume", "POST", `${base}/resume`, {}, version, t("orders.receivingReopened"))}>
+            {t("orders.reopenReceiving")}
           </button>
         ) : null}
       </div>
@@ -94,7 +96,7 @@ export function OrderActions({
         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
             <label htmlFor="o-reason" className="label">
-              Lý do (bắt buộc khi từ chối, hủy hoặc đưa vào kiểm tra lại; ghi chú khi đóng đơn)
+              {t("orders.reasonRequiredToDeclineCancelOr")}
             </label>
             <input id="o-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
@@ -104,9 +106,9 @@ export function OrderActions({
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("reject", "POST", `${base}/reject`, { reason: reason.trim() }, undefined, "Đã từ chối đơn")}
+                onClick={() => run("reject", "POST", `${base}/reject`, { reason: reason.trim() }, undefined, t("orders.orderDeclined"))}
               >
-                Từ chối
+                {t("orders.decline")}
               </button>
             ) : null}
             {flags.cancel ? (
@@ -114,9 +116,9 @@ export function OrderActions({
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("cancel", "POST", `${base}/cancel`, { reason: reason.trim() }, version, "Đã hủy đơn")}
+                onClick={() => run("cancel", "POST", `${base}/cancel`, { reason: reason.trim() }, version, t("orders.orderCanceled"))}
               >
-                Hủy đơn
+                {t("orders.cancelOrder")}
               </button>
             ) : null}
             {flags.review ? (
@@ -124,9 +126,9 @@ export function OrderActions({
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("review", "POST", `${base}/review`, { reason: reason.trim() }, version, "Đơn đã đưa vào kiểm tra lại. Chưa nhận thêm hàng.")}
+                onClick={() => run("review", "POST", `${base}/review`, { reason: reason.trim() }, version, t("orders.theOrderIsUnderReviewNo"))}
               >
-                Đưa vào kiểm tra lại
+                {t("orders.putUnderReview")}
               </button>
             ) : null}
             {flags.close ? (
@@ -134,9 +136,9 @@ export function OrderActions({
                 type="button"
                 className="btn btn-ghost"
                 disabled={busy !== null}
-                onClick={() => run("close", "POST", `${base}/close`, { note: reason.trim() || null }, undefined, "Đã đóng đơn. Phần thiếu được ghi nhận.")}
+                onClick={() => run("close", "POST", `${base}/close`, { note: reason.trim() || null }, undefined, t("orders.orderClosedTheMissingQuantityWas"))}
               >
-                Đóng đơn (ghi nhận phần thiếu)
+                {t("orders.closeOrderRecordWhatIsMissing")}
               </button>
             ) : null}
           </div>

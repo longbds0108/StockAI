@@ -1,18 +1,25 @@
+"use client";
+
+import { useI18n } from "@/lib/i18n/client";
 import type { ApiError } from "@/lib/client/api";
-import { errorText } from "@/lib/i18n/vi";
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE } from "@/lib/i18n/procurement";
 
+/** An amount typed in a form that is not a clear number in the chosen currency. */
+export const INVALID_AMOUNT: ApiError = { code: "AMOUNT_UNCLEAR", message: "" };
+
 export function ErrorBox({ error }: { error: ApiError | null }) {
+  const { fmt } = useI18n();
   if (!error) return null;
   return (
     <p role="alert" className="alert-error">
-      {errorText(error.code)}
+      {fmt.error(error.code)}
     </p>
   );
 }
 
 export function OrderStatusBadge({ status }: { status: string }) {
-  return <span className={`badge badge-${ORDER_STATUS_TONE[status] ?? "neutral"}`}>{ORDER_STATUS_LABEL[status] ?? status}</span>;
+  const { t } = useI18n();
+  return <span className={`badge badge-${ORDER_STATUS_TONE[status] ?? "neutral"}`}>{t(ORDER_STATUS_LABEL[status] ?? status)}</span>;
 }
 
 export function Labeled({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
@@ -27,5 +34,3 @@ export function Labeled({ id, label, hint, children }: { id: string; label: stri
   );
 }
 
-export const fmtDay = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
-export const fmtDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("vi-VN") : "—");

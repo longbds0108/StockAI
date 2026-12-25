@@ -1,3 +1,4 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -7,9 +8,10 @@ import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
 import { getQuote, listQuotes } from "@/lib/server/services/quotes";
 
-export const metadata = { title: "Tạo đơn nhập · StockAI" };
+export const generateMetadata = pageTitle("orders.createPurchaseOrderPageTitle");
 
 export default async function NewOrderPage() {
+  const { t } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.create");
   const confirmed = (await listQuotes(access, { status: "CONFIRMED" })).filter((q) => !q.expired);
@@ -21,12 +23,13 @@ export default async function NewOrderPage() {
       supplierId: full.supplierId,
       supplierName: full.supplierName ?? "—",
       expiresAt: full.expiresAt,
+      currency: full.currency,
       lines: full.lines.map((l) => ({
         productId: l.productId,
         productName: l.productName ?? "—",
         sku: l.sku ?? "",
         baseUnit: l.baseUnit ?? "",
-        unitPriceVnd: l.unitPriceVnd,
+        unitPriceMinor: l.unitPriceMinor,
         moqUnits: l.moqUnits,
         leadDays: l.leadDays,
       })),
@@ -35,14 +38,14 @@ export default async function NewOrderPage() {
 
   return (
     <>
-      <PageHeader title="Tạo đơn nhập" subtitle="Đơn được tạo từ báo giá đã xác nhận. Sau khi tạo, bạn gửi chủ cửa hàng duyệt." />
+      <PageHeader title={t("common.createPurchaseOrder")} subtitle={t("orders.ordersAreCreatedFromAConfirmed")} />
       <section className="app-card p-5">
         {quotes.length === 0 ? (
-          <EmptyState icon={ClipboardList} title="Chưa có báo giá đã xác nhận" compact>
-            Xác nhận một báo giá (còn hạn) trước khi tạo đơn.
+          <EmptyState icon={ClipboardList} title={t("orders.noConfirmedQuotesYet")} compact>
+            {t("orders.confirmAValidQuoteBeforeCreating")}
           </EmptyState>
         ) : (
-          <NewOrderForm storeId={store.id} quotes={quotes} defaultDate={ymdFromNow(3)} />
+          <NewOrderForm storeId={store.id} quotes={quotes} defaultDate={ymdFromNow(3, store.timezone)} />
         )}
       </section>
     </>

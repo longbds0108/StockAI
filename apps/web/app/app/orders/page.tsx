@@ -1,16 +1,17 @@
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { fmtDay, OrderStatusBadge } from "@/components/app/procurement/shared";
-import { formatVnd } from "@/lib/i18n/vi";
+import { OrderStatusBadge } from "@/components/app/procurement/shared";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listOrders } from "@/lib/server/services/orders";
 
-export const metadata = { title: "Đơn nhập hàng · StockAI" };
+export const generateMetadata = pageTitle("orders.purchaseOrdersPageTitle");
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; supplierId?: string }> }) {
+  const { t, fmt } = await getI18n();
   const sp = await searchParams;
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.read");
@@ -20,25 +21,25 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
-        title="Đơn nhập hàng"
-        subtitle="Mỗi đơn cần chủ cửa hàng duyệt. Không có đơn nào được đặt tự động."
-        action={canCreate ? <Link href="/app/orders/new" className="btn btn-primary btn-sm">Tạo đơn nhập</Link> : undefined}
+        title={t("common.purchaseOrders")}
+        subtitle={t("orders.everyOrderNeedsTheStoreOwner")}
+        action={canCreate ? <Link href="/app/orders/new" className="btn btn-primary btn-sm">{t("common.createPurchaseOrder")}</Link> : undefined}
       />
       <section className="app-card overflow-hidden">
         {orders.length === 0 ? (
-          <EmptyState icon={ClipboardList} title="Chưa có đơn nhập hàng" compact>
-            Tạo đơn từ báo giá đã xác nhận, hoặc từ đề xuất dự báo.
+          <EmptyState icon={ClipboardList} title={t("orders.noPurchaseOrdersYet")} compact>
+            {t("orders.createAnOrderFromAConfirmed")}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Số đơn</th>
-                  <th>Nhà cung cấp</th>
-                  <th>Trạng thái</th>
-                  <th>Ngày nhận dự kiến</th>
-                  <th className="text-right">Tổng (₫)</th>
+                  <th>{t("orders.orderNo")}</th>
+                  <th>{t("common.supplier")}</th>
+                  <th>{t("common.status")}</th>
+                  <th>{t("common.expectedDeliveryDate")}</th>
+                  <th className="text-right">{t("orders.total")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -48,14 +49,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <Link href={`/app/orders/${o.id}`} className="font-[580] text-primary hover:underline">
                         {o.number}
                       </Link>
-                      {o.disputed ? <span className="badge badge-danger ml-2">Tranh chấp</span> : null}
+                      {o.disputed ? <span className="badge badge-danger ml-2">{t("common.disputes")}</span> : null}
                     </td>
                     <td>{o.supplierName}</td>
                     <td>
                       <OrderStatusBadge status={o.status} />
                     </td>
-                    <td>{fmtDay(o.expectedDeliveryDate)}</td>
-                    <td className="text-right tabular-nums">{formatVnd(o.totalVnd)}</td>
+                    <td>{fmt.day(o.expectedDeliveryDate)}</td>
+                    <td className="text-right tabular-nums">{fmt.money(o.totalMinor, o.currency)}</td>
                   </tr>
                 ))}
               </tbody>

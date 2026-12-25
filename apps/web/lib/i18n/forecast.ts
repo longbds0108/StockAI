@@ -1,13 +1,13 @@
-/** Vietnamese labels for forecasting. Safe to import from server and client code (no database, no engine). */
+/** Message keys for forecasting. Safe to import from server and client code (no database, no engine). */
 
 export const RISK_LABEL: Record<string, string> = {
-  NO_DATA: "Thiếu số liệu",
-  STOCKOUT: "Hết hàng",
-  DEAD_STOCK: "Tồn chết",
-  HIGH: "Nguy cơ cao",
-  MEDIUM: "Cần nhập",
-  OVERSTOCK: "Tồn quá nhiều",
-  OK: "Ổn định",
+  NO_DATA: "forecast.missingData2",
+  STOCKOUT: "common.outOfStock",
+  DEAD_STOCK: "common.deadStock",
+  HIGH: "forecast.highRisk",
+  MEDIUM: "forecast.reorder",
+  OVERSTOCK: "forecast.overstocked",
+  OK: "forecast.stable",
 };
 
 export const RISK_TONE: Record<string, "success" | "warning" | "danger" | "neutral" | "accent"> = {
@@ -23,7 +23,7 @@ export const RISK_TONE: Record<string, "success" | "warning" | "danger" | "neutr
 /** Higher = more urgent. Used to sort the recommendations and the risk list. */
 export const RISK_PRIORITY: Record<string, number> = { STOCKOUT: 0, HIGH: 1, MEDIUM: 2, DEAD_STOCK: 3, OVERSTOCK: 4, NO_DATA: 5, OK: 6 };
 
-export const CONFIDENCE_LABEL: Record<string, string> = { HIGH: "Cao", MEDIUM: "Trung bình", LOW: "Thấp", NONE: "Chưa có" };
+export const CONFIDENCE_LABEL: Record<string, string> = { HIGH: "common.high", MEDIUM: "common.medium", LOW: "common.low", NONE: "common.none2" };
 export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
   HIGH: "success",
   MEDIUM: "warning",
@@ -32,46 +32,32 @@ export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "danger" | 
 };
 
 export const OUTCOME_LABEL: Record<string, string> = {
-  FORECAST: "Từ số bán đã ghi nhận",
-  COLD_START: "Từ ước lượng bạn nhập",
-  NEEDS_INPUT: "Chưa đủ dữ liệu",
+  FORECAST: "forecast.fromRecordedSales",
+  COLD_START: "forecast.fromYourEstimate",
+  NEEDS_INPUT: "forecast.notEnoughData2",
 };
 
-export const TREND_LABEL = "Dự báo theo số bán đã ghi nhận, không tính hàng đang về.";
+export const TREND_LABEL = "forecast.forecastFromRecordedSalesIncomingGoods";
 
 export const FLAG_LABEL: Record<string, string> = {
-  NO_OPEN_ORDER_DATA: "Chưa có đơn đang về (sẽ có ở M3), đề xuất chưa trừ hàng đã đặt.",
-  STALE_COUNT: "Tồn kho chưa kiểm kê gần đây.",
-  NO_SIGMA: "Chưa đủ ngày bán để ước lượng biến động; tồn an toàn theo mức bạn nhập.",
-  NO_UNIT_COST: "Chưa có đơn giá từ hóa đơn đã xác nhận nên chưa tính chi phí.",
-  NO_STOCK_COUNT: "Chưa có số tồn. Hãy kiểm kê để có đề xuất nhập hàng.",
+  NO_OPEN_ORDER_DATA: "forecast.noIncomingOrdersYetComesIn",
+  STALE_COUNT: "forecast.stockWasNotCountedRecently",
+  NO_SIGMA: "forecast.notEnoughSalesDaysToEstimate",
+  NO_UNIT_COST: "forecast.noUnitPriceFromAConfirmed",
+  NO_STOCK_COUNT: "forecast.noStockFigureYetCountStock",
 };
 
-export const SCHEDULE_NOTE = "Tự động tính lại mỗi ngày và khi có số bán, kiểm kê hoặc nhập hàng mới.";
+export const SCHEDULE_NOTE = "forecast.recalculatedAutomaticallyEveryDayAndAfter";
 
 export const ANOMALY_LABEL: Record<string, string> = {
-  SPIKE_UP: "Tăng bất thường",
-  SPIKE_DOWN: "Giảm mạnh",
-  OUTLIER_DAY: "Ngày bất thường",
-  ZERO_STREAK: "Nhiều ngày bằng 0",
-  HIGH_STOCKOUT: "Nhiều ngày hết hàng",
-  SOURCE_CONFLICT: "Số bán trùng nguồn",
-  LEDGER_MISMATCH: "Lệch sổ kho",
-  STALE_COUNT: "Chưa kiểm kê",
+  SPIKE_UP: "forecast.unusualIncrease",
+  SPIKE_DOWN: "forecast.sharpDrop",
+  OUTLIER_DAY: "forecast.unusualDay",
+  ZERO_STREAK: "forecast.manyZeroDays",
+  HIGH_STOCKOUT: "forecast.manyOutOfStockDays",
+  SOURCE_CONFLICT: "forecast.salesFromTwoSources",
+  LEDGER_MISMATCH: "forecast.doesNotMatchTheLedger",
+  STALE_COUNT: "common.neverCounted",
 };
 
 export const QUALITY_TONE: Record<string, "success" | "warning" | "danger"> = { Tốt: "success", "Trung bình": "warning", Thấp: "danger" };
-
-/** Interprets a forecast number honestly; the UI never shows a number without its confidence. */
-export function confidenceText(c: string): string {
-  return c === "NONE" ? "Chưa có dự báo" : `Độ tin cậy ${CONFIDENCE_LABEL[c]?.toLowerCase() ?? c}`;
-}
-
-export const fmtNum = (n: number | null | undefined, digits = 1): string =>
-  n === null || n === undefined || !Number.isFinite(n) ? "—" : n.toLocaleString("vi-VN", { maximumFractionDigits: digits });
-
-export const fmtDate = (ymd: string | null | undefined): string => {
-  if (!ymd) return "—";
-  const [y, m, d] = ymd.split("-");
-  return `${d}/${m}/${y}`;
-};

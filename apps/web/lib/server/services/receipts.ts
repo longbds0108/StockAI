@@ -2,6 +2,7 @@ import { AppError } from "@stockai/shared";
 import { isUniqueViolation } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
+import { storeI18n } from "../text";
 import { recordAudit } from "./audit";
 import { applyMovement } from "./inventory";
 import { withStoreLock } from "./procurement-common";
@@ -73,6 +74,7 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
     outcome = await withStoreLock(access.storeId, async (tx) => {
       // row lock on the order: a second receipt for the same order waits here, not in the pool
       await tx.$executeRaw`SELECT id FROM purchase_orders WHERE id = ${orderId}::uuid AND store_id = ${access.storeId}::uuid FOR UPDATE`;
+      const { t } = await storeI18n(access.storeId, tx);
       const o = await loadOrder(tx, access.storeId, orderId);
       const dup = await tx.receipt.findFirst({ where: { orderId: o.id, deliveryRef } });
       if (dup) throw new AppError("DUPLICATE_RECEIPT", "This delivery note was already received on this order", { receiptId: dup.id });
@@ -197,7 +199,7 @@ export async function receiveGoods(access: StoreAccess, orderId: string, input: 
             sourceId: receipt.id,
             sourceLine: idx,
             actorId: access.userId,
-            reason: `Nhập theo đơn ${o.number} (phiếu ${deliveryRef})`,
+            reason: t("reason.receipt", { number: o.number, ref: deliveryRef }),
           });
         }
         if (p.qtyGood > 0) {

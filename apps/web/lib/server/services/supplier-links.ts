@@ -1,4 +1,4 @@
-import { AppError } from "@stockai/shared";
+import { AppError, isUiLanguage, languageOf } from "@stockai/shared";
 import { isUniqueViolation } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
@@ -7,7 +7,9 @@ import { withStoreLock, type Tx } from "./procurement-common";
 import { loadOrder, transition } from "./orders";
 import { hashLinkToken, LINK_DEFAULT_HOURS, newLinkToken, supplierLinkUrl } from "../procurement/links";
 import { nextStatus, type OrderStatus } from "../procurement/state";
-import { qtyFromInput } from "../procurement/money";
+import { amountOut, qtyFromInput } from "../procurement/money";
+import { makeI18n, type Region, regionOf } from "../../i18n/core";
+import { storeI18n } from "../text";
 
 /**
  * Supplier confirmation without an account (spec 6.1, B4). A link is a bearer token: it proves possession of the
@@ -15,29 +17,36 @@ import { qtyFromInput } from "../procurement/money";
  * The supplier's answer is stored with its source. The owner's phone or Zalo answer is stored separately.
  */
 
-const fmtVnd = (v: bigint) => `${v.toLocaleString("vi-VN")} đ`;
+/** The supplier reads in their own language (else the store's), with the store's formats and time zone. */
+const supplierRegion = (store: { locale: string; country: string | null; timezone: string; currency: string; unitSystem: string }, supplier: { language: string | null }): Region =>
+  regionOf(store, isUiLanguage(supplier.language) ? supplier.language : languageOf(store.locale));
+const STORE_REGION = { name: true, locale: true, country: true, timezone: true, currency: true, unitSystem: true } as const;
 
+/** The message the owner copies to the supplier. */
 export function buildZaloText(input: {
+  region: Region;
   storeName: string;
   supplierName: string;
   number: string;
-  lines: { productName: string; baseUnit: string; qtyOrdered: number; unitPriceVnd: bigint; lineTotalVnd: bigint }[];
-  shippingFeeVnd: bigint;
-  totalVnd: bigint;
+  currency: string;
+  lines: { productName: string; baseUnit: string; qtyOrdered: number; unitPriceMinor: bigint; lineTotalMinor: bigint }[];
+  shippingFeeMinor: bigint;
+  totalMinor: bigint;
   expectedDeliveryDate: string;
   url?: string | null;
   expiresAt?: Date | null;
 }): string {
-  const rows = input.lines.map((l) => `- ${l.productName}: ${l.qtyOrdered} ${l.baseUnit} × ${fmtVnd(l.unitPriceVnd)} = ${fmtVnd(l.lineTotalVnd)}`);
+  const { t, fmt } = makeI18n(input.region);
+  const money = (v: bigint) => fmt.money(v, input.currency);
   const parts = [
-    `Chào ${input.supplierName}, ${input.storeName} gửi đơn đặt hàng ${input.number}:`,
-    ...rows,
-    input.shippingFeeVnd > 0n ? `Phí vận chuyển: ${fmtVnd(input.shippingFeeVnd)}` : null,
-    `Tổng: ${fmtVnd(input.totalVnd)}`,
-    `Giao hàng trước ngày: ${input.expectedDeliveryDate}`,
+    t("supplierMessage.greeting", { supplier: input.supplierName, store: input.storeName, number: input.number }),
+    ...input.lines.map((l) => `- ${l.productName}: ${l.qtyOrdered} ${l.baseUnit} × ${money(l.unitPriceMinor)} = ${money(l.lineTotalMinor)}`),
+    input.shippingFeeMinor > 0n ? t("supplierMessage.shipping", { amount: money(input.shippingFeeMinor) }) : null,
+    t("supplierMessage.total", { amount: money(input.totalMinor) }),
+    t("supplierMessage.deliverBy", { date: input.expectedDeliveryDate }),
     input.url
-      ? `Xác nhận đơn tại: ${input.url}${input.expiresAt ? ` (hết hạn ${input.expiresAt.toLocaleString("vi-VN")})` : ""}`
-      : `Vui lòng trả lời "XÁC NHẬN" hoặc "TỪ CHỐI" qua Zalo.`,
+      ? `${t("supplierMessage.confirmAt", { url: input.url })}${input.expiresAt ? ` ${t("supplierMessage.expires", { date: fmt.dateTime(input.expiresAt) })}` : ""}`
+      : t("supplierMessage.reply"),
   ];
   return parts.filter((p): p is string => p !== null).join("\n");
 }
@@ -47,24 +56,26 @@ export async function orderZaloText(access: StoreAccess, orderId: string, url?: 
   const db = getDb();
   const o = await loadOrder(db as unknown as Tx, access.storeId, orderId);
   const [store, supplier] = await Promise.all([
-    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { name: true } }),
-    db.supplier.findUniqueOrThrow({ where: { id: o.supplierId }, select: { name: true } }),
+    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: STORE_REGION }),
+    db.supplier.findUniqueOrThrow({ where: { id: o.supplierId }, select: { name: true, language: true } }),
   ]);
   const products = await db.product.findMany({ where: { id: { in: o.lines.map((l) => l.productId) } }, select: { id: true, name: true, baseUnit: true } });
   const byId = new Map(products.map((p) => [p.id, p]));
   return buildZaloText({
+    region: supplierRegion(store, supplier),
     storeName: store.name,
     supplierName: supplier.name,
     number: o.number,
+    currency: o.currency,
     lines: o.lines.map((l) => ({
       productName: byId.get(l.productId)?.name ?? "",
       baseUnit: byId.get(l.productId)?.baseUnit ?? "",
       qtyOrdered: l.qtyOrdered,
-      unitPriceVnd: l.unitPriceVnd,
-      lineTotalVnd: l.lineTotalVnd,
+      unitPriceMinor: l.unitPriceMinor,
+      lineTotalMinor: l.lineTotalMinor,
     })),
-    shippingFeeVnd: o.shippingFeeVnd,
-    totalVnd: o.totalVnd,
+    shippingFeeMinor: o.shippingFeeMinor,
+    totalMinor: o.totalMinor,
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     url,
     expiresAt,
@@ -133,9 +144,10 @@ export async function viewSupplierLink(token: string) {
   const db = getDb();
   const order = await db.purchaseOrder.findUniqueOrThrow({
     where: { id: link.orderId },
-    include: { supplier: { select: { name: true } }, lines: { include: { product: { select: { name: true, baseUnit: true } } }, orderBy: { id: "asc" } } },
+    include: { supplier: { select: { name: true, language: true } }, lines: { include: { product: { select: { name: true, baseUnit: true } } }, orderBy: { id: "asc" } } },
   });
-  const store = await db.store.findUniqueOrThrow({ where: { id: link.storeId }, select: { name: true } });
+  const store = await db.store.findUniqueOrThrow({ where: { id: link.storeId }, select: STORE_REGION });
+  const region = supplierRegion(store, order.supplier);
   // read-only: a GET never changes state (link previews and crawlers fetch this page too)
   const answer = link.usedAt ? await previousAnswer(link.id) : null;
   const stale = order.revision !== link.revision;
@@ -148,20 +160,21 @@ export async function viewSupplierLink(token: string) {
     expiresAt: link.expiresAt.toISOString(),
     expectedDeliveryDate: order.expectedDeliveryDate.toISOString().slice(0, 10),
     deliveryDeadline: order.deliveryDeadline.toISOString(),
+    currency: order.currency,
     lines: order.lines.map((l) => ({
       productName: l.product.name,
       baseUnit: l.product.baseUnit,
       qtyOrdered: l.qtyOrdered,
-      unitPriceVnd: l.unitPriceVnd.toString(),
-      lineTotalVnd: l.lineTotalVnd.toString(),
+      ...amountOut("unitPrice", l.unitPriceMinor, order.currency),
+      ...amountOut("lineTotal", l.lineTotalMinor, order.currency),
     })),
-    subtotalVnd: order.subtotalVnd.toString(),
-    shippingFeeVnd: order.shippingFeeVnd.toString(),
-    totalVnd: order.totalVnd.toString(),
+    ...amountOut("subtotal", order.subtotalMinor, order.currency),
+    ...amountOut("shippingFee", order.shippingFeeMinor, order.currency),
+    ...amountOut("total", order.totalMinor, order.currency),
   };
-  if (answer) return { state: "ANSWERED" as const, answer, order: view };
+  if (answer) return { state: "ANSWERED" as const, answer, region, order: view };
   if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
-  return { state: "OPEN" as const, answer: null, order: view };
+  return { state: "OPEN" as const, answer: null, region, order: view };
 }
 
 /**
@@ -191,6 +204,7 @@ export async function respondSupplierLink(token: string, input: { decision: unkn
       if (order.revision !== link.revision || order.status !== "APPROVED") {
         throw new AppError("LINK_STALE", "This order changed after the link was made");
       }
+      const { t } = await storeI18n(link.storeId, tx);
       const action = decision === "CONFIRMED" ? "supplier_confirm" : "supplier_reject";
       nextStatus(order.status as OrderStatus, action);
       const at = new Date();
@@ -202,7 +216,7 @@ export async function respondSupplierLink(token: string, input: { decision: unkn
         actorId: null,
         note,
         requestId,
-        data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "SUPPLIER_LINK" } : { canceledReason: `Nhà cung cấp từ chối${note ? `: ${note}` : ""}` },
+        data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "SUPPLIER_LINK" } : { canceledReason: `${t("orders.supplierDeclined")}${note ? `: ${note}` : ""}` },
       });
       return { decision, at: at.toISOString(), replayed: false };
     });
@@ -233,6 +247,7 @@ export async function recordOwnerAnswer(
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 300) || null : null;
   return withStoreLock(access.storeId, async (tx) => {
     const o = await loadOrder(tx, access.storeId, orderId);
+    const { t } = await storeI18n(access.storeId, tx);
     const action = decision === "CONFIRMED" ? "supplier_confirm" : "supplier_reject";
     nextStatus(o.status as OrderStatus, action);
     const at = new Date();
@@ -249,7 +264,7 @@ export async function recordOwnerAnswer(
       actorId: access.userId,
       note: `${reference}${note ? ` · ${note}` : ""}`,
       requestId,
-      data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "OWNER_PHONE" } : { canceledReason: `Nhà cung cấp từ chối (ghi nhận bởi chủ cửa hàng)` },
+      data: decision === "CONFIRMED" ? { supplierConfirmedAt: at, supplierConfirmSource: "OWNER_PHONE" } : { canceledReason: t("orders.supplierDeclinedByOwner") },
     });
     return { decision, source: "OWNER_PHONE" as const, at: at.toISOString() };
   });

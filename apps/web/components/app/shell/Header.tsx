@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
@@ -19,33 +20,34 @@ type Props = {
 };
 
 export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
+  const { t } = useI18n();
   const path = usePathname();
   return (
     <header className="sticky top-0 z-30 border-b border-line-soft bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
-        <button onClick={onOpenMenu} className="icon-btn lg:hidden" aria-label="Mở menu">
+        <button onClick={onOpenMenu} className="icon-btn lg:hidden" aria-label={t("common.openMenu")}>
           <MenuIcon size={20} />
         </button>
-        <Link href="/app/dashboard" className="lg:hidden" aria-label="Về tổng quan">
+        <Link href="/app/dashboard" className="lg:hidden" aria-label={t("common.backToOverview")}>
           <LogoMark size="sm" />
         </Link>
 
         <Breadcrumb path={path} />
 
         <form action="/app/products" role="search" className="relative ml-auto hidden min-w-0 max-w-[320px] flex-1 md:block">
-          <label htmlFor="global-search" className="sr-only">Tìm sản phẩm</label>
+          <label htmlFor="global-search" className="sr-only">{t("common.findAProduct")}</label>
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-          <input id="global-search" name="q" type="search" placeholder="Tìm sản phẩm, SKU, mã vạch…" className="input h-9 pl-9 text-[13px]" />
+          <input id="global-search" name="q" type="search" placeholder={t("nav.searchProductsSkuBarcode")} className="input h-9 pl-9 text-[13px]" />
         </form>
 
         <div className="ml-auto flex items-center gap-1 md:ml-0">
           {store.mode === "ARC_TESTNET" &&
             (store.walletAddress ? (
-              <Link href="/app/treasury" className="badge badge-success badge-dot hidden xl:inline-flex" title={`Ví chủ cửa hàng: ${store.walletAddress}`}>
-                Arc Testnet · <span className="font-mono">{store.walletAddress.slice(0, 6)}…{store.walletAddress.slice(-4)}</span>
+              <Link href="/app/treasury" className="badge badge-success badge-dot hidden xl:inline-flex" title={t("nav.ownerWallet", { walletAddress: store.walletAddress })}>
+                {t("nav.arcTestnet")}{" "}<span className="font-mono">{store.walletAddress.slice(0, 6)}…{store.walletAddress.slice(-4)}</span>
               </Link>
             ) : (
-              <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex">Arc Testnet</span>
+              <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex">{t("nav.arcTestnet2")}</span>
             ))}
           <StoreSwitcher stores={stores} store={store} />
           <Notifications />
@@ -54,8 +56,8 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
       </div>
       {(store.isSynthetic || store.mode === "ARC_TESTNET") && (
         <div className="border-t border-line-soft bg-primary-light/60 px-4 py-1.5 text-center text-[12px] text-primary-deep sm:px-6">
-          {store.isSynthetic && <span className="font-[560]">Dữ liệu mẫu (synthetic), không phải số liệu thật. </span>}
-          {store.mode === "ARC_TESTNET" && <span>Chế độ demo Arc Testnet: USDC thử nghiệm, không phải tiền thật.</span>}
+          {store.isSynthetic && <span className="font-[560]">{t("nav.sampleDataSyntheticNotRealFigures")}{" "}</span>}
+          {store.mode === "ARC_TESTNET" && <span>{t("nav.arcTestnetDemoModeTestUsdc")}</span>}
         </div>
       )}
     </header>
@@ -63,30 +65,32 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
 }
 
 /** Named sub-pages; any other path below a nav item is a record detail page. */
-const SUB_PAGE: Record<string, string> = { "/app/inventory/import": "Nhập từ CSV" };
+const SUB_PAGE: Record<string, string> = { "/app/inventory/import": "common.importFromCsv" };
 
 function Breadcrumb({ path }: { path: string }) {
+  const { t } = useI18n();
   const item = ALL_NAV.find((i) => isActive(path, i.href));
   if (!item) return <div className="hidden lg:block" />;
   const isDetail = path !== item.href;
   return (
-    <nav aria-label="Vị trí" className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] lg:flex">
-      <span className="text-subtle">{item.group}</span>
+    <nav aria-label={t("nav.location")} className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] lg:flex">
+      <span className="text-subtle">{t(item.group)}</span>
       <ChevronRight size={14} className="text-line" />
       {isDetail ? (
         <>
-          <Link href={item.href} className="text-muted hover:text-ink">{item.label}</Link>
+          <Link href={item.href} className="text-muted hover:text-ink">{t(item.label)}</Link>
           <ChevronRight size={14} className="text-line" />
-          <span className="font-[560] text-ink">{SUB_PAGE[path] ?? "Chi tiết"}</span>
+          <span className="font-[560] text-ink">{t(SUB_PAGE[path] ?? "nav.details")}</span>
         </>
       ) : (
-        <span className="font-[560] text-ink" aria-current="page">{item.label}</span>
+        <span className="font-[560] text-ink" aria-current="page">{t(item.label)}</span>
       )}
     </nav>
   );
 }
 
 function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellStore }) {
+  const { t } = useI18n();
   const router = useRouter();
   async function change(id: string) {
     if (id === store.id) return;
@@ -98,7 +102,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
   }
   return (
     <Menu
-      label={`Cửa hàng: ${store.name}. Đổi cửa hàng`}
+      label={t("nav.storeSwitchStore", { name: store.name })}
       triggerClassName="flex h-10 max-w-[180px] items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] font-[560] shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:bg-canvas sm:max-w-[220px]"
       trigger={
         <>
@@ -110,7 +114,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
     >
       {(close) => (
         <div>
-          <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-[600] uppercase tracking-[0.06em] text-subtle">Cửa hàng của bạn</p>
+          <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-[600] uppercase tracking-[0.06em] text-subtle">{t("nav.yourStores")}</p>
           {stores.map((s) => (
             <button
               key={s.id}
@@ -121,13 +125,13 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
               className={menuItemClass}
             >
               <span className="min-w-0 flex-1 truncate">{s.name}</span>
-              {s.mode === "ARC_TESTNET" && <span className="badge badge-neutral">Testnet</span>}
+              {s.mode === "ARC_TESTNET" && <span className="badge badge-neutral">{t("nav.testnet")}</span>}
               {s.id === store.id && <Check size={15} className="text-primary" />}
             </button>
           ))}
           <div className="my-1 h-px bg-line-soft" />
           <Link href="/onboarding" onClick={close} className={`${menuItemClass} text-muted`}>
-            <Plus size={15} /> Tạo cửa hàng khác
+            <Plus size={15} />{" "}{t("nav.createAnotherStore")}
           </Link>
         </div>
       )}
@@ -136,16 +140,17 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
 }
 
 function Notifications() {
+  const { t } = useI18n();
   return (
-    <Menu label="Thông báo" trigger={<Bell size={18} />} panelClassName="w-80">
+    <Menu label={t("common.notifications")} trigger={<Bell size={18} />} panelClassName="w-80">
       {() => (
         <div className="px-3 py-6 text-center">
           <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-xl bg-canvas text-subtle ring-1 ring-line-soft">
             <Bell size={18} />
           </span>
-          <p className="mt-3 text-[13.5px] font-[600]">Chưa có thông báo</p>
+          <p className="mt-3 text-[13.5px] font-[600]">{t("nav.noNotificationsYet")}</p>
           <p className="mx-auto mt-1 max-w-[230px] text-[12.5px] leading-relaxed text-muted">
-            Cảnh báo sắp hết hàng và đơn cần duyệt sẽ hiện ở đây khi các tính năng đó hoạt động.
+            {t("nav.lowStockWarningsAndOrdersTo")}
           </p>
         </div>
       )}
@@ -154,10 +159,11 @@ function Notifications() {
 }
 
 function Profile({ user, signOut }: { user: ShellUser; signOut: () => Promise<void> }) {
+  const { t } = useI18n();
   const initial = user.email.trim().charAt(0).toUpperCase();
   return (
     <Menu
-      label="Tài khoản"
+      label={t("common.account")}
       triggerClassName="ml-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-ink text-[13px] font-[600] text-white ring-2 ring-white transition-shadow hover:ring-line"
       trigger={initial}
       panelClassName="w-64"
@@ -170,11 +176,11 @@ function Profile({ user, signOut }: { user: ShellUser; signOut: () => Promise<vo
           </div>
           <div className="my-1 h-px bg-line-soft" />
           <Link href="/app/settings" onClick={close} className={menuItemClass}>
-            <Settings size={15} className="text-muted" /> Cài đặt
+            <Settings size={15} className="text-muted" />{" "}{t("common.settings")}
           </Link>
           <form action={signOut}>
             <button className={menuItemClass}>
-              <LogOut size={15} className="text-muted" /> Đăng xuất
+              <LogOut size={15} className="text-muted" />{" "}{t("common.signOut")}
             </button>
           </form>
         </div>

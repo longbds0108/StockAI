@@ -36,7 +36,7 @@ export type ReplenishInput = {
   userSafetyStock: number;
   moq: number | null;
   packSize: number;
-  unitCostVnd: bigint | null;
+  unitCostMinor: bigint | null;
   lastCountedAt: YMD | null;
   /** recorded days and sold quantity in the last 60 days, for the dead-stock rule */
   recent60: { observedDays: number; qty: number };
@@ -58,7 +58,7 @@ export type ReplenishOut = {
   stockoutDate: YMD | null;
   risk: RiskCode;
   flags: string[];
-  expectedCostVnd: bigint | null;
+  expectedCostMinor: bigint | null;
   /** inbound quantity counted in the position (0 when no open-order data) */
   onOrder: number;
   /** on hand + on order, the quantity the reorder rule compares with the reorder point */
@@ -125,9 +125,9 @@ export function replenishment(input: ReplenishInput): ReplenishOut {
   else if (daysOfSupply! > OVERSTOCK_DAYS) risk = "OVERSTOCK";
   else risk = "OK";
 
-  const expectedCostVnd =
-    orderRecommended && reorderQty > 0 && input.unitCostVnd !== null ? input.unitCostVnd * BigInt(reorderQty) : null;
-  if (orderRecommended && input.unitCostVnd === null) flags.push("NO_UNIT_COST");
+  const expectedCostMinor =
+    orderRecommended && reorderQty > 0 && input.unitCostMinor !== null ? input.unitCostMinor * BigInt(reorderQty) : null;
+  if (orderRecommended && input.unitCostMinor === null) flags.push("NO_UNIT_COST");
 
   return {
     leadDays: L,
@@ -143,7 +143,7 @@ export function replenishment(input: ReplenishInput): ReplenishOut {
     stockoutDate,
     risk,
     flags,
-    expectedCostVnd,
+    expectedCostMinor,
     onOrder,
     position,
   };
@@ -165,7 +165,7 @@ export function noStockReplenishment(leadDays: number, reviewDays: number): Repl
     stockoutDate: null,
     risk: "NO_DATA",
     flags: ["NO_STOCK_COUNT"],
-    expectedCostVnd: null,
+    expectedCostMinor: null,
     onOrder: 0,
     position: 0,
   };

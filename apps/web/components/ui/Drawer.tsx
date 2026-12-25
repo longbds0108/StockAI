@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { Portal } from "./Portal";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
@@ -16,6 +17,7 @@ type Props = {
 
 /** Right-side drawer on desktop, bottom sheet on mobile. Escape and backdrop close it. */
 export function Drawer({ open, onClose, title, description, children, footer, width = "max-w-[560px]" }: Props) {
+  const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   useModalBehaviour(open, onClose, panel);
   if (!open) return null;
@@ -36,7 +38,7 @@ export function Drawer({ open, onClose, title, description, children, footer, wi
             <h2 className="text-[17px] font-[640] tracking-[-0.02em]">{title}</h2>
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
-          <button onClick={onClose} aria-label="Đóng" className="icon-btn -mr-2 -mt-1">
+          <button onClick={onClose} data-drawer-close aria-label={t("common.close")} className="icon-btn -mr-2 -mt-1">
             <X size={18} />
           </button>
         </div>
@@ -57,7 +59,7 @@ export function useModalBehaviour(open: boolean, onClose: () => void, panel: Rea
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>("input,select,textarea,button:not([aria-label='Đóng'])");
+    const first = panel.current?.querySelector<HTMLElement>("input,select,textarea,button:not([data-drawer-close])");
     (first ?? panel.current)?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", onKey);

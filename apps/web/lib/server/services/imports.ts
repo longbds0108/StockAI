@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { normalizeHeader, parseBoolLoose, parseCsv, parseDateLoose, parseDecimalLoose, parseIntLoose } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { AppError, createProductSchema, type ImportFileInput, type ImportKindValue } from "@stockai/shared";
+import { AppError, createProductSchema, currencyInfo, isCurrencyCode, LEGACY_CURRENCY, toMinor, type ImportFileInput, type ImportKindValue } from "@stockai/shared";
 import { getDb } from "../db";
 import { getEnv } from "../env";
 import { hasPermission, type StoreAccess } from "../permissions/access";
+import type { MessageKey } from "../../i18n/core";
+import { readerI18n } from "../text";
 import { recordAudit } from "./audit";
 import { applyMovement } from "./inventory";
 
@@ -51,7 +53,8 @@ const PRODUCT_ALIASES: Record<string, string> = {
   estimated_daily_sales: "estimated_daily_sales", ban_moi_ngay: "estimated_daily_sales", uoc_luong_ban_moi_ngay: "estimated_daily_sales",
   lead_days: "lead_days", so_ngay_giao: "lead_days", ngay_giao_hang: "lead_days",
   safety_stock: "safety_stock", ton_an_toan: "safety_stock",
-  price_vnd: "price_vnd", price: "price_vnd", gia_ban: "price_vnd", gia: "price_vnd",
+  price_vnd: "price_vnd", price: "price", gia_ban: "price", gia: "price",
+  price_currency: "price_currency", currency: "price_currency", loai_tien: "price_currency", tien_te: "price_currency",
 };
 const SALES_ALIASES: Record<string, string> = {
   sku: "sku", ma_sku: "sku", ma_hang: "sku",
@@ -73,6 +76,39 @@ function requireImportPermission(access: StoreAccess, kind: ImportKindValue) {
   if (kind === "PRODUCTS" && !(hasPermission(access, "product.create") && hasPermission(access, "inventory.move"))) {
     throw new AppError("FORBIDDEN", "You do not have permission for this action");
   }
+}
+
+type Price = { minor: string | null; currency: string } | { problem: MessageKey; currency: string };
+
+/**
+ * The price of a product row. `price_vnd` is whole dong, as always. `price` is in `price_currency`, or in the store's
+ * currency. "1.250" can be one or one thousand: when the usual CSV reading (decimal point) and the reader's own number
+ * format disagree, the row is refused instead of guessed.
+ */
+function readPrice(price: string, priceVnd: string, currencyCell: string, storeCurrency: string, parseLocal: (text: string, currency: string) => string | null): Price {
+  if (priceVnd && price) return { problem: "import.priceTwice", currency: storeCurrency };
+  if (priceVnd) {
+    const n = parseIntLoose(priceVnd);
+    return n === null ? { problem: "import.priceVnd", currency: LEGACY_CURRENCY } : { minor: String(n), currency: LEGACY_CURRENCY };
+  }
+  const currency = currencyCell || storeCurrency;
+  if (!price) return { minor: null, currency };
+  if (!isCurrencyCode(currency)) return { problem: "import.priceCurrency", currency };
+  if (currencyInfo(currency).minorDigits === 0) {
+    // no decimals in this currency: a point or a comma can only group thousands
+    const n = /[.,]\d{1,2}$/.test(price) ? null : parseIntLoose(price);
+    return n === null ? { problem: "import.price", currency } : { minor: String(n), currency };
+  }
+  let plain: string | null = null;
+  try {
+    plain = toMinor(price, currency).toString();
+  } catch {
+    // not in the plain form 1234.50
+  }
+  const local = parseLocal(price, currency);
+  if (plain !== null && local !== null && plain !== local) return { problem: "import.priceAmbiguous", currency };
+  const minor = plain ?? local;
+  return minor === null ? { problem: "import.price", currency } : { minor, currency };
 }
 
 async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Promise<Parsed> {
@@ -103,6 +139,8 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
   // stable fingerprint of the content, so the same file cannot be applied twice
   const fileSha256 = createHash("sha256").update(input.content.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")).digest("hex");
   const db = getDb();
+  const store = await db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true, country: true, currency: true } });
+  const { t, fmt } = await readerI18n(access.storeId);
   const alreadyImported = Boolean(
     await db.importBatch.findUnique({ where: { storeId_kind_fileSha256: { storeId: access.storeId, kind: input.kind, fileSha256 } }, select: { id: true } }),
   );
@@ -126,30 +164,26 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       const messages: string[] = [];
       const sku = c("sku");
       const name = c("name");
-      const int = (f: string, label: string, min: number, max: number) => {
+      const int = (f: string, min: number, max: number) => {
         const raw = c(f);
         if (!raw) return undefined;
         const n = parseIntLoose(raw);
         if (n === null || n < min || n > max) {
-          messages.push(`${label} phải là số nguyên từ ${min} đến ${max.toLocaleString("vi-VN")}`);
+          messages.push(t("import.wholeNumber", { label: t(`import.field.${f}`), min, max: fmt.qty(max) }));
           return undefined;
         }
         return n;
       };
-      const packSize = int("pack_size", "Quy cách (pack_size)", 1, 10_000);
-      const leadDays = int("lead_days", "Số ngày giao (lead_days)", 0, 365);
-      const safetyStock = int("safety_stock", "Tồn an toàn (safety_stock)", 0, MAX_QTY);
-      const openingQty = int("opening_qty", "Tồn đầu (opening_qty)", 0, MAX_QTY);
-      let priceVnd: string | null = null;
-      if (c("price_vnd")) {
-        const n = parseIntLoose(c("price_vnd"));
-        if (n === null) messages.push("Giá bán (price_vnd) phải là số đồng, không có phần lẻ");
-        else priceVnd = String(n);
-      }
+      const packSize = int("pack_size", 1, 10_000);
+      const leadDays = int("lead_days", 0, 365);
+      const safetyStock = int("safety_stock", 0, MAX_QTY);
+      const openingQty = int("opening_qty", 0, MAX_QTY);
+      const price = readPrice(c("price"), c("price_vnd"), c("price_currency").toUpperCase(), store.currency, fmt.parseMoney);
+      if ("problem" in price) messages.push(t(price.problem, { currency: price.currency }));
       let estimated: string | null = null;
       if (c("estimated_daily_sales")) {
         estimated = parseDecimalLoose(c("estimated_daily_sales"));
-        if (estimated === null) messages.push("Ước lượng bán mỗi ngày phải là số, tối đa 3 chữ số thập phân");
+        if (estimated === null) messages.push(t("import.estimatedDailySales"));
       }
       const candidate = {
         sku,
@@ -157,7 +191,8 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
         baseUnit: c("base_unit"),
         barcode: c("barcode") || null,
         estimatedDailySales: estimated,
-        priceVnd,
+        priceMinor: "minor" in price ? price.minor : null,
+        ...("minor" in price && price.minor !== null ? { priceCurrency: price.currency } : {}),
         ...(packSize !== undefined ? { packSize } : {}),
         ...(leadDays !== undefined ? { leadDays } : {}),
         ...(safetyStock !== undefined ? { safetyStock } : {}),
@@ -166,36 +201,37 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           const f = String(issue.path[0] ?? "");
-          const msg = FIELD_MESSAGE[f];
+          const msg = FIELD_MESSAGE[f] && t(FIELD_MESSAGE[f], { max: fmt.qty(10_000) });
           if (msg && !messages.includes(msg)) messages.push(msg);
         }
       }
       if (sku) {
         const prev = seenSku.get(sku);
-        if (prev) messages.push(`SKU trùng với dòng ${prev} trong file`);
+        if (prev) messages.push(t("import.skuTwice", { line: prev }));
         else seenSku.set(sku, r.line);
       }
       const barcode = c("barcode");
       if (barcode) {
         const prev = seenBarcode.get(barcode);
-        if (prev) messages.push(`Mã vạch trùng với dòng ${prev} trong file`);
+        if (prev) messages.push(t("import.barcodeTwice", { line: prev }));
         else seenBarcode.set(barcode, r.line);
       }
 
       let status: ImportRowStatus = messages.length ? "ERROR" : "CREATE";
       if (status === "CREATE" && existingSku.has(sku)) {
         status = "SKIP";
-        messages.push("SKU đã có trong danh mục: giữ nguyên, không ghi đè");
+        messages.push(t("import.skuExists"));
       } else if (status === "CREATE" && barcode && existingBarcode.has(barcode)) {
         status = "ERROR";
-        messages.push("Mã vạch đã thuộc sản phẩm khác trong cửa hàng");
+        messages.push(t("import.barcodeTaken"));
       }
       rows.push({ line: r.line, status, sku, label: name, messages });
       if (status === "CREATE" && parsed.success) out.products.push({ line: r.line, input: parsed.data, openingQty: openingQty ?? null });
     }
   } else {
-    const store = await db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } });
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: store.timezone }).format(new Date()); // YYYY-MM-DD
+    // 03/04/2027 is 4 March in a US store and 3 April elsewhere
+    const monthFirst = store.country === "US";
     const oldest = `${Number(today.slice(0, 4)) - 3}${today.slice(4)}`;
     const skus = [...new Set(csv.rows.map((r) => cell(r.cells, "sku")).filter(Boolean))];
     const products = await db.product.findMany({ where: { storeId: access.storeId, sku: { in: skus } }, select: { id: true, sku: true } });
@@ -208,23 +244,23 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       const messages: string[] = [];
       const sku = c("sku");
       const productId = sku ? bySku.get(sku) : undefined;
-      if (!sku) messages.push("Thiếu SKU");
-      else if (!productId) messages.push("Không có SKU này trong danh mục. Hãy thêm sản phẩm trước");
-      const date = parseDateLoose(c("date"));
-      if (!date) messages.push("Ngày phải theo dạng YYYY-MM-DD hoặc DD/MM/YYYY");
-      else if (date > today) messages.push("Ngày bán nằm trong tương lai");
-      else if (date < oldest) messages.push("Ngày bán cũ hơn 3 năm");
+      if (!sku) messages.push(t("import.skuMissing"));
+      else if (!productId) messages.push(t("import.skuUnknown"));
+      const date = parseDateLoose(c("date"), monthFirst);
+      if (!date) messages.push(t(monthFirst ? "import.dateFormatUs" : "import.dateFormat"));
+      else if (date > today) messages.push(t("import.dateFuture"));
+      else if (date < oldest) messages.push(t("import.dateOld"));
       const qty = parseIntLoose(c("qty"));
-      if (qty === null || qty > MAX_QTY) messages.push(`Số lượng phải là số nguyên từ 0 đến ${MAX_QTY.toLocaleString("vi-VN")}`);
+      if (qty === null || qty > MAX_QTY) messages.push(t("import.wholeNumber", { label: t("common.quantity"), min: 0, max: fmt.qty(MAX_QTY) }));
       const rawSource = normalizeHeader(c("source")).toUpperCase() || "CSV";
       const source = (["CSV", "POS", "MANUAL"] as const).find((s) => s === rawSource);
-      if (!source) messages.push("Nguồn (source) chỉ nhận CSV, POS hoặc MANUAL");
+      if (!source) messages.push(t("import.source"));
       const stockout = parseBoolLoose(c("stockout_flag"));
-      if (stockout === null) messages.push("Hết hàng (stockout_flag) nhận 1/0, có/không, true/false");
+      if (stockout === null) messages.push(t("import.stockout"));
       if (productId && date && source) {
         const key = `${productId}|${date}|${source}`;
         const prev = seen.get(key);
-        if (prev) messages.push(`Trùng SKU, ngày và nguồn với dòng ${prev} trong file`);
+        if (prev) messages.push(t("import.saleTwice", { line: prev }));
         else seen.set(key, r.line);
       }
       const row: ImportPreviewRow = {
@@ -250,7 +286,7 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
       for (const { row, sale } of candidates) {
         if (have.has(`${sale.productId}|${sale.date}|${sale.source}`)) {
           row.status = "SKIP";
-          row.messages.push("Đã có số bán của ngày này: giữ nguyên, không ghi đè");
+          row.messages.push(t("import.saleExists"));
         } else out.sales.push(sale);
       }
     }
@@ -266,16 +302,16 @@ async function parseAndValidate(access: StoreAccess, input: ImportFileInput): Pr
   return out;
 }
 
-const FIELD_MESSAGE: Record<string, string> = {
-  sku: "SKU chỉ gồm chữ, số, dấu chấm, gạch ngang, gạch dưới (tối đa 64 ký tự)",
-  name: "Tên sản phẩm bắt buộc, tối đa 120 ký tự",
-  baseUnit: "Đơn vị bán bắt buộc, tối đa 20 ký tự",
-  barcode: "Mã vạch gồm 4–64 chữ hoặc số",
-  packSize: "Quy cách (pack_size) phải là số nguyên từ 1 đến 10.000",
-  estimatedDailySales: "Ước lượng bán mỗi ngày phải là số, tối đa 3 chữ số thập phân",
-  safetyStock: "Tồn an toàn (safety_stock) không hợp lệ",
-  leadDays: "Số ngày giao (lead_days) phải từ 0 đến 365",
-  priceVnd: "Giá bán (price_vnd) không hợp lệ",
+const FIELD_MESSAGE: Record<string, MessageKey> = {
+  sku: "import.sku",
+  name: "import.name",
+  baseUnit: "import.baseUnit",
+  barcode: "import.barcode",
+  packSize: "import.packSize",
+  estimatedDailySales: "import.estimatedDailySales",
+  safetyStock: "import.safetyStock",
+  leadDays: "import.leadDays",
+  priceMinor: "import.priceInvalid",
 };
 
 export async function previewImport(access: StoreAccess, input: ImportFileInput): Promise<ImportPreview> {
@@ -286,6 +322,7 @@ export async function previewImport(access: StoreAccess, input: ImportFileInput)
 export async function applyImport(access: StoreAccess, input: ImportFileInput, requestId?: string): Promise<ImportResult> {
   requireImportPermission(access, input.kind);
   const { preview, products, sales } = await parseAndValidate(access, input);
+  const { currency: storeCurrency } = await getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
   if (preview.alreadyImported) throw new AppError("IMPORT_DUPLICATE", "This file was already imported");
   if (preview.summary.error > 0) {
     throw new AppError("IMPORT_INVALID", "Some rows have errors", {
@@ -312,12 +349,14 @@ export async function applyImport(access: StoreAccess, input: ImportFileInput, r
         });
         if (input.kind === "PRODUCTS") {
           for (const p of products) {
-            const { priceVnd, estimatedDailySales, ...rest } = p.input;
+            const { priceMinor, priceCurrency, estimatedDailySales, ...rest } = p.input;
+            delete rest.priceVnd; // the parser always fills priceMinor
             const row = await tx.product.create({
               data: {
                 ...rest,
                 storeId: access.storeId,
-                priceVnd: priceVnd == null ? null : BigInt(priceVnd),
+                priceMinor: priceMinor == null ? null : BigInt(priceMinor),
+                priceCurrency: priceCurrency ?? storeCurrency,
                 estimatedDailySales: estimatedDailySales == null ? null : new Prisma.Decimal(estimatedDailySales),
               },
             });

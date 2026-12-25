@@ -7,6 +7,8 @@ export function loadTestEnv(): string {
   // the developer's own assistant settings and paid key never reach a test
   process.env.AI_MODE = "";
   process.env.LLM_API_KEY = "";
+  // no test reaches an exchange rate service; tests that need rates inject a provider
+  process.env.FX_PROVIDER = "off";
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("TEST_DATABASE_URL is not set");
   const dbName = new URL(url).pathname.replace(/^\//, "");

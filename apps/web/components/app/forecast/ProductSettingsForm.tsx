@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
@@ -18,6 +19,7 @@ export type ForecastSettings = {
  * Saved through the product PATCH with If-Match, so a change made elsewhere is refused instead of overwritten.
  */
 export function ProductSettingsForm({ storeId, settings }: { storeId: string; settings: ForecastSettings }) {
+  const { t } = useI18n();
   const router = useRouter();
   const key = useIdempotencyKey();
   const [vals, setVals] = useState({
@@ -55,7 +57,7 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
     setPending(false);
     if (!r.ok) {
       if (r.error.code === "VERSION_CONFLICT" || r.error.code === "PRECONDITION_FAILED") {
-        setError({ code: r.error.code, message: "Sản phẩm vừa được sửa ở nơi khác. Tải lại trang rồi nhập lại." });
+        setError({ code: r.error.code, message: t("forecast.thisProductWasJustEditedElsewhere") });
       } else setError(r.error);
       return;
     }
@@ -69,24 +71,24 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
   return (
     <form onSubmit={save} className="grid grid-cols-2 gap-3 sm:grid-cols-4" noValidate>
       <label className="flex flex-col gap-1 text-[13px]">
-        <span className="text-muted">Thời gian giao hàng (ngày)</span>
+        <span className="text-muted">{t("forecast.deliveryTimeDays")}</span>
         <input className={field} inputMode="numeric" value={vals.leadDays} onChange={(e) => setVals({ ...vals, leadDays: e.target.value })} aria-invalid={!!fe.leadDays} />
       </label>
       <label className="flex flex-col gap-1 text-[13px]">
-        <span className="text-muted">Tồn an toàn (đơn vị)</span>
+        <span className="text-muted">{t("forecast.safetyStockUnits")}</span>
         <input className={field} inputMode="numeric" value={vals.safetyStock} onChange={(e) => setVals({ ...vals, safetyStock: e.target.value })} aria-invalid={!!fe.safetyStock} />
       </label>
       <label className="flex flex-col gap-1 text-[13px]">
-        <span className="text-muted">Số lượng nhập tối thiểu (để trống nếu không có)</span>
+        <span className="text-muted">{t("forecast.minimumOrderQuantityLeaveBlankIf")}</span>
         <input className={field} inputMode="numeric" value={vals.moq} onChange={(e) => setVals({ ...vals, moq: e.target.value })} aria-invalid={!!fe.moq} />
       </label>
       <label className="flex flex-col gap-1 text-[13px]">
-        <span className="text-muted">Chu kỳ nhập (ngày)</span>
+        <span className="text-muted">{t("forecast.orderingCycleDays")}</span>
         <input className={field} inputMode="numeric" value={vals.reviewDays} onChange={(e) => setVals({ ...vals, reviewDays: e.target.value })} aria-invalid={!!fe.reviewDays} />
       </label>
       <div className="col-span-2 flex flex-wrap items-center gap-3 sm:col-span-4">
-        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? "Đang lưu…" : "Lưu thiết lập"}</button>
-        {saved && <span role="status" className="badge badge-success">Đã lưu. Bấm “Tính lại dự báo” để áp dụng vào đề xuất.</span>}
+        <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? t("common.saving") : t("forecast.saveSettings")}</button>
+        {saved && <span role="status" className="badge badge-success">{t("forecast.savedPressRecalculateForecastToApply")}</span>}
         {error && <span className="alert-error text-[13px]">{error.message}</span>}
       </div>
     </form>
