@@ -66,7 +66,9 @@ All on one Mac (Apple, 8 GB), PostgreSQL 16, Node 24 (production uses 22), Found
 - An earlier full browser run on the same day had one failure, a connection reset between the test and the development server. The test passed when repeated, and the full run in the table, made after the last change to the pages, had none.
 - The contract tests, the migration drill, the guard scripts and the simulation were run before the last small changes to pages and demo data, which do not touch them.
 
-Not run here: the Docker images of the two workers (no Docker on this computer: the same build steps were run in a folder holding exactly the files of the image context; CI builds both images), gitleaks (runs in CI; a search for every value of the local `.env` and for known key formats in all files that could be committed found nothing secret), and Slither again (contracts unchanged since its last run: 0 High, 4 Medium judged intended or false, 13 Low, see the [threat model](../security/M4-threat-model.md)).
+**On GitHub Actions**, commit `2bd0fe3`, [run 51804000038](https://github.com/longbds0108/StockAI/actions/runs/51804000038): the main job (lint, types, tests, drills, build, both browser runs), the contracts with Slither, and the images of both workers passed. The secret scan failed on a false alarm: a made-up UUID in a test of the payment worker. The test now makes a random one, and `.gitleaksignore` names that single line of that commit.
+
+Not run on this computer: the Docker images of the two workers (no Docker on this computer: the same build steps were run in a folder holding exactly the files of the image context; CI builds both images), gitleaks (runs in CI; a search for every value of the local `.env` and for known key formats in all files that could be committed found nothing secret), and Slither again (contracts unchanged since its last run: 0 High, 4 Medium judged intended or false, 13 Low, see the [threat model](../security/M4-threat-model.md)).
 
 **Existing tests that changed.** The browser and web tests of M0 to M3 entered amounts in dong and chose a currency. They now enter USDC. The checks themselves stayed: no assertion was loosened to make a test pass. Six findings of this round were defects in the product and were fixed there:
 
@@ -114,12 +116,12 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 
 ## 8. What only the owner can do
 
-In this order. Every step is described in the [deployment guide](../deployment.md#5-arc-testnet-payments).
+In this order. Every step, with the demo script: [go-live guide in Vietnamese](../go-live-arc-testnet.md). Background: [deployment guide](../deployment.md#5-arc-testnet-payments).
 
 1. Done on 2026-12-25: the **commit** and the **push of the branch** were approved.
 2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Open: that a dispute without a decision stays locked (ADR-006, N1), before the deployment; the final **domain** for passkeys (Q7), before the first wallet.
 3. Rehearse and apply the **Neon migration**, then approve the merge to `main`, which deploys production.
-4. Approve the **contract deployment**: one transaction, about 0.5 test USDC for the fee.
+4. Approve the **contract deployment**: one transaction, at most about 0.6 test USDC for the fee.
 5. Create the **executor** at Circle, and name the **resolver's** address.
 6. Get **test USDC** for the deployer, the executor and the owner's wallet.
 7. Approve **each transaction** of the first run in the app. Then `pnpm proof <vault>` writes the evidence.

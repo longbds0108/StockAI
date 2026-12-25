@@ -102,7 +102,7 @@ If the log shows `worker.config`, the message names the setting that is missing 
 
 ## 5. Arc Testnet payments
 
-Test USDC only. There is no setting for another network. Nothing here runs by itself: each step is one command or one page, and steps 3 and 7 send real testnet transactions.
+Test USDC only. There is no setting for another network. Nothing here runs by itself: each step is one command or one page, and steps 3 and 7 send real testnet transactions. The owner's checklist in Vietnamese, with the order of work and the demo script: [go-live-arc-testnet.md](go-live-arc-testnet.md).
 
 | # | Who | Step |
 |---|---|---|
@@ -111,7 +111,7 @@ Test USDC only. There is no setting for another network. Nothing here runs by it
 | 3 | Owner | **Contract.** The code in `contracts/src` must be committed. Make a key once: `~/.foundry/bin/cast wallet new ~/.foundry/keystores stockai-deployer`, and send it 1 test USDC from https://faucet.circle.com (Arc Testnet). Then `bash contracts/scripts/deploy-testnet.sh` (simulation), and the same with `--broadcast` (asks for the word `deploy`). The address is checked against the build and recorded in `contracts/deployments/arc-testnet.json`. The factory has no owner and holds no money: the deployer key has no power afterwards |
 | 4 | Owner | **Executor.** `CIRCLE_API_KEY` (a `TEST_API_KEY:…`) in `.env`, then `pnpm --filter @stockai/payment-worker setup:executor`. It makes the entity secret, registers it once and creates the wallet. Copy the recovery file from `.data/circle` to a safe place outside the computer. Send the executor address 1 test USDC for network fees |
 | 5 | Owner | **Resolver.** The address of a wallet that belongs to somebody other than the store owner and other than the executor |
-| 6 | Owner | **Settings.** Vercel: `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY` and the three `ARC_*_ADDRESS`. Railway service `payment-worker`: `DATABASE_URL` (step 1), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID`; then `railway config plan` and `railway config apply`. Circle Console: passkey domain and Client Key domain = the host of `APP_URL` |
+| 6 | Owner | **Settings.** Vercel: `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY` and the three `ARC_*_ADDRESS`. Railway service `payment-worker`: `DATABASE_URL` (step 1), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID`. Create that service empty first (`railway add --service payment-worker`), so that it does not start without its settings; then `railway config plan` and `railway config apply`. Circle Console: passkey domain and Client Key domain = the host of `APP_URL` |
 | 7 | Owner | **First use**, in the app: create a wallet, write down the recovery words and test them, create the vault, deposit a small amount, set the limits, allow a supplier. Each is one passkey signature after a review. A new vault has limits of 0 and pays nothing |
 
 `ENABLE_ARC_TESTNET=true` decides what kind of store is **new**. Existing stores keep working without a vault.

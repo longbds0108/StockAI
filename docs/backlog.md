@@ -88,7 +88,16 @@ No critical or high warning is exploitable today, so none blocks a release.
 - **A:** `ws` can be raised with a pnpm override inside the same major version. `zod` cannot be forced from 3 to 4 under `web3-validator` without risk; wait for Circle's SDK, or test an override on its own.
 - **B:** raise with the next Prisma release, or by override.
 - **C:** wait for Auth.js. Do not start to rely on passkey attestation before that.
-- Repeat the audit before M4 code starts. M4 uses the Circle SDK and `viem` more: **no WebSocket transport** until `ws` is updated.
+- **No WebSocket transport** until `ws` is updated.
+
+**Checked again on 2026-12-25 for sign-in, wallet and payment,** at commit `2bd0fe3`, with the development dependencies too (the two workers are bundled, so `--prod` alone does not see all of their packages). The list is the same: 4 high, 1 low.
+
+| Path | What was looked at | Result |
+|---|---|---|
+| Payment worker, OCR and forecast worker | The packages inside the built files | None of the four high ones is in them |
+| Owner's wallet and Treasury (web) | `ws` and `web3` are in the server files, brought by Circle's SDK and `viem` | Not used: the SDK takes one error class (`ResponseError`) from `web3`; all chain access is HTTPS; nothing opens or serves a WebSocket |
+| Sign-in with a passkey | `@simplewebauthn/server` 9 | Low: no manufacturer certificate is asked for |
+| Database | `effect`, `mysql2` | Only in Prisma's command line, not in a running service |
 
 ## GitHub Actions
 

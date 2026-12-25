@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { forEachAlone } from "./each";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildCalls, vaultAbi, type VaultAction } from "@stockai/chain";
@@ -83,7 +83,7 @@ describe("Circle adapter, against a stand-in for Circle's server", () => {
 
   it("sends fundOrder with our key as the idempotency key, and never the entity secret itself", async () => {
     const ex = await open();
-    const key = "5f0c6a5e-6d0a-4c1e-9f7b-0d1c2b3a4e5f";
+    const key = randomUUID();
     expect(await ex.submit({ to: VAULT, data: fund }, key)).toEqual({ providerId: "tx-1" });
     const post = seen.find((r) => r.method === "POST")!;
     expect(post.body).toMatchObject({ walletId: "w1", contractAddress: VAULT, callData: fund, idempotencyKey: key });
