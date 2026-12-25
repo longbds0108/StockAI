@@ -10,6 +10,10 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
 rpc="${ARC_RPC_URL:-https://rpc.testnet.arc.io}"
 account="${DEPLOYER_ACCOUNT:-stockai-deployer}"
+# The most this network fee can be: gas times this price. Tips on Arc Testnet move a lot (5 to 400 gwei on 2026-12-25);
+# above the limit the transaction waits instead of paying more.
+max_fee=200gwei
+fees=(--with-gas-price "$max_fee" --priority-gas-price 100gwei)
 stop() { echo "STOP: $1" >&2; exit 1; }
 [ "$(cast chain-id --rpc-url "$rpc")" = 5042002 ] || stop "this is not Arc Testnet."
 forge build --quiet
@@ -21,7 +25,7 @@ echo "Network:  Arc Testnet (5042002)"
 echo "Deployer: $address"
 echo "Balance:  $(cast from-wei "$(cast balance "$address" --rpc-url "$rpc")") USDC (for the network fee)"
 if [ "${1:-}" != --broadcast ]; then
-  forge script script/DeployFactory.s.sol --rpc-url "$rpc" --sender "$address"
+  forge script script/DeployFactory.s.sol --rpc-url "$rpc" --sender "$address" "${fees[@]}"
   echo "Simulation only. Nothing was sent."
   exit 0
 fi
@@ -29,5 +33,5 @@ fi
 printf 'This sends ONE real transaction to Arc Testnet. Type  deploy  to continue: '
 read -r word
 [ "$word" = deploy ] || stop "nothing was sent."
-forge script script/DeployFactory.s.sol --rpc-url "$rpc" --account "$account" --sender "$address" ${DEPLOYER_PASSWORD_FILE:+--password-file "$DEPLOYER_PASSWORD_FILE"} --broadcast --slow
+forge script script/DeployFactory.s.sol --rpc-url "$rpc" --account "$account" --sender "$address" ${DEPLOYER_PASSWORD_FILE:+--password-file "$DEPLOYER_PASSWORD_FILE"} "${fees[@]}" --broadcast --slow
 node scripts/record-deployment.mjs

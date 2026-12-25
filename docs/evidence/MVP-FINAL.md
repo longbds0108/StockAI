@@ -119,12 +119,12 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 In this order. Every step, with the demo script: [go-live guide in Vietnamese](../go-live-arc-testnet.md). Background: [deployment guide](../deployment.md#5-arc-testnet-payments).
 
 1. Done on 2026-12-25: the **commit** and the **push of the branch** were approved.
-2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Open: that a dispute without a decision stays locked (ADR-006, N1), before the deployment; the final **domain** for passkeys (Q7), before the first wallet.
-3. Prepare: wallets, test USDC, Circle Console, the migration on a Neon branch, the simulated deployment.
-4. Approve the **Neon migration** and the merge to `main`, which deploys production.
-5. Approve the **contract deployment**: one transaction, at most about 0.6 test USDC for the fee.
-6. Approve the settings of Railway and Vercel, which turn payments on.
-7. Approve **each transaction** of the first run in the app. Then `pnpm proof <vault>` writes the evidence.
+2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Also accepted, for testnet only: a dispute without a decision stays locked. Testnet domain for now: `stockai-bay.vercel.app`.
+3. Prepare: wallets, test USDC, Circle Console, the simulated deployment.
+4. Approve the **contract deployment**: one transaction, the fee is limited to 1.02 test USDC.
+5. Approve **each transaction** of the first run, in an isolated setup: app and database on the owner's computer, contract and Circle on Arc Testnet. Then `pnpm proof <vault>` writes the evidence.
+6. Approve the **Neon migration** (first on a branch) and the merge to `main`, which deploys production with payments off.
+7. Approve the settings of Railway and Vercel, which turn testnet payments on for the public site.
 
 ## 9. Remaining risks
 
