@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { activeRun, isStale, latestDoneRun, queueOrReuseRun } from "@stockai/forecast/db";
+import { activeRun, isStale, latestDoneRun, lockForecastQueue, queueOrReuseRun } from "@stockai/forecast/db";
 import { Prisma } from "@stockai/db";
 import { buildSeries, localToday, METHOD_LABEL, type SalesRow, type SourceName } from "@stockai/forecast";
 import { AppError } from "@stockai/shared";
@@ -95,11 +95,11 @@ async function storeToday(tx: Prisma.TransactionClient, storeId: string): Promis
 
 /** Starts a manual run. Reuses a run that is still QUEUED for today; a RUNNING one may hold older inputs. */
 export async function requestForecastRun(access: StoreAccess, requestId?: string) {
-  if (hitRateLimit(`forecast-run:${access.storeId}`, RUNS_PER_HOUR, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many forecast runs");
+  if (await hitRateLimit(`forecast-run:${access.storeId}`, RUNS_PER_HOUR, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many forecast runs");
   const db = getDb();
   return db.$transaction(async (tx) => {
     // one request at a time per store: two clicks can never create two runs
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${access.storeId}))`;
+    await lockForecastQueue(tx, access.storeId);
     const asOf = await storeToday(tx, access.storeId);
     const r = await queueOrReuseRun(tx, { storeId: access.storeId, asOf, trigger: "MANUAL", requestedBy: access.userId, dedupeKey: `forecast:manual:${randomUUID()}` });
     if (!r.reused) await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "forecast.run_requested", resource: "forecast_run", resourceId: r.run.id, requestId });
@@ -112,7 +112,7 @@ export async function requestForecastRun(access: StoreAccess, requestId?: string
  * commits. Coalesced: several saves while one run is still QUEUED produce one run.
  */
 export async function queueSettingsRefresh(tx: Prisma.TransactionClient, storeId: string, actorId: string, requestId?: string) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${storeId}))`;
+  await lockForecastQueue(tx, storeId);
   const asOf = await storeToday(tx, storeId);
   const r = await queueOrReuseRun(tx, { storeId, asOf, trigger: "SETTINGS_CHANGE", requestedBy: actorId, dedupeKey: `forecast:settings:${randomUUID()}` });
   if (!r.reused) await recordAudit(tx, { storeId, actorId, action: "forecast.run_requested", resource: "forecast_run", resourceId: r.run.id, requestId });

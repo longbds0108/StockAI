@@ -20,6 +20,8 @@ export const TZ = "Asia/Ho_Chi_Minh";
 /** DATABASE_URL from the root .env, read without printing it. */
 export function rootDatabaseUrl(): string {
   const env = path.join(ROOT, ".env");
+  // CI has no .env: the same variable comes from the job
+  if (!existsSync(env) && process.env.DATABASE_URL) return process.env.DATABASE_URL;
   if (!existsSync(env)) throw new Error("no .env at the repository root");
   for (const line of readFileSync(env, "utf8").split("\n")) {
     const m = /^\s*DATABASE_URL\s*=\s*(.+?)\s*$/.exec(line);
@@ -43,7 +45,7 @@ export function resetTestDatabase(name: string): string {
   admin.pathname = "/postgres";
   execFileSync("psql", [admin.toString(), "-v", "ON_ERROR_STOP=1", "-qc", `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`], { stdio: "ignore" });
   execFileSync("psql", [admin.toString(), "-v", "ON_ERROR_STOP=1", "-qc", `CREATE DATABASE "${name}"`], { stdio: "ignore" });
-  execFileSync("pnpm", ["--filter", "@stockai/db", "migrate:deploy"], { cwd: ROOT, env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+  execFileSync("pnpm", ["--filter", "@stockai/db", "migrate:deploy"], { cwd: ROOT, env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url }, stdio: "ignore" });
   return url;
 }
 
@@ -144,7 +146,8 @@ export class WorkerProcess {
   stderr = "";
   private sampler: NodeJS.Timeout | null = null;
 
-  constructor(name: string, env: Record<string, string>) {
+  /** `bundle`: run the production build (dist/index.mjs) instead of the TypeScript sources */
+  constructor(name: string, env: Record<string, string>, private readonly bundle = false) {
     this.name = name;
     this.env = env;
   }
@@ -152,7 +155,7 @@ export class WorkerProcess {
 
   start() {
     const env = { ...process.env, WORKER_POLL_MS: "100", FORECAST_SCHEDULER: "off", ...this.env } as Record<string, string>;
-    this.proc = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { cwd: WORKER_DIR, env, stdio: ["ignore", "pipe", "pipe"] });
+    this.proc = spawn(process.execPath, this.bundle ? ["dist/index.mjs"] : ["--import", "tsx", "src/index.ts"], { cwd: WORKER_DIR, env, stdio: ["ignore", "pipe", "pipe"] });
     let buf = "";
     this.proc.stdout!.on("data", (chunk: Buffer) => {
       buf += chunk.toString();
@@ -169,7 +172,20 @@ export class WorkerProcess {
         }
       }
     });
+    // warnings and errors are JSON lines on stderr
+    let errBuf = "";
     this.proc.stderr!.on("data", (chunk: Buffer) => {
+      errBuf += chunk.toString();
+      let i: number;
+      while ((i = errBuf.indexOf("\n")) >= 0) {
+        const line = errBuf.slice(0, i).trim();
+        errBuf = errBuf.slice(i + 1);
+        try {
+          if (line.startsWith("{")) this.lines.push({ ...JSON.parse(line), worker: this.name });
+        } catch {
+          /* not a JSON line */
+        }
+      }
       this.stderr = (this.stderr + chunk.toString()).slice(-4000);
     });
     const pid = this.proc.pid!;

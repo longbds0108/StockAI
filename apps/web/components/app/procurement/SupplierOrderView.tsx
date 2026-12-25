@@ -1,39 +1,65 @@
-import type { Metadata } from "next";
-import { AppError } from "@stockai/shared";
-import { SupplierAnswerForm } from "@/components/app/procurement/SupplierAnswerForm";
-import { formatVnd, errorText } from "@/lib/i18n/vi";
-import { viewSupplierLink } from "@/lib/server/services/supplier-links";
+"use client";
 
-/**
- * Public confirmation page for a supplier. No account, no app navigation, not indexed, and it sends no referrer.
- * The token is the only credential: it is never logged and only its hash is stored.
- */
-export const metadata: Metadata = {
-  title: "Xác nhận đơn hàng · StockAI",
-  robots: { index: false, follow: false, nocache: true },
-  referrer: "no-referrer",
-};
-export const dynamic = "force-dynamic";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { formatVnd, errorText } from "@/lib/i18n/vi";
+import type { viewSupplierLink } from "@/lib/server/services/supplier-links";
+import { SupplierAnswerForm } from "./SupplierAnswerForm";
+
+type View = Awaited<ReturnType<typeof viewSupplierLink>>;
+type State = { token: string; view?: View; code?: string };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN");
+const subscribe = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
 
-export default async function SupplierConfirmPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  let view: Awaited<ReturnType<typeof viewSupplierLink>>;
-  try {
-    view = await viewSupplierLink(token);
-  } catch (err) {
-    const code = err instanceof AppError ? err.code : "INTERNAL";
+/** The order a supplier link points at. The token comes from the URL fragment and is only ever sent in a header. */
+export function SupplierOrderView() {
+  // null while the server-rendered shell is shown
+  const token = useSyncExternalStore(subscribe, () => window.location.hash.slice(1), () => null);
+  const [state, setState] = useState<State | null>(null);
+
+  useEffect(() => {
+    if (token === null) return;
+    let current = true;
+    void (async () => {
+      let next: State;
+      try {
+        const res = await fetch("/api/v1/supplier-links", { headers: { authorization: `Bearer ${token}` }, credentials: "omit", cache: "no-store" });
+        const json = await res.json().catch(() => null);
+        next = res.ok && json?.data ? { token, view: json.data as View } : { token, code: (json?.error?.code as string | undefined) ?? "INTERNAL" };
+      } catch {
+        next = { token, code: "NETWORK" };
+      }
+      if (current) setState(next);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [token]);
+
+  if (token === null || state?.token !== token) {
+    return (
+      <main className="mx-auto max-w-xl px-5 py-16">
+        <p role="status" className="text-[14px] text-muted">
+          Đang mở đơn hàng…
+        </p>
+      </main>
+    );
+  }
+  if (!state.view) {
     return (
       <main className="mx-auto max-w-xl px-5 py-16">
         <h1 className="text-[22px] font-[680]">Không mở được đơn</h1>
         <p role="alert" className="alert-error mt-4">
-          {errorText(code)}
+          {errorText(state.code ?? "INTERNAL")}
         </p>
       </main>
     );
   }
 
+  const { view } = state;
   const o = view.order;
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-5 py-10">

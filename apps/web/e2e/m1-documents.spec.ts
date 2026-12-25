@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { makeBlankPdf, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
 
@@ -124,4 +125,16 @@ test("empty store: onboarding offers three ways to start", async ({ page }) => {
   await start.getByRole("link", { name: /Chụp hóa đơn nhập hàng/ }).click();
   await expect(page).toHaveURL(/\/app\/documents$/);
   await expect(page.getByText("Chưa có chứng từ")).toBeVisible();
+});
+
+/** Vercel refuses request bodies over 4.5 MB: such a file asks for a direct upload first (ADR-004). */
+test("a photo above 4 MB uses the large-file path; with local storage it falls back to the normal upload", async ({ page }) => {
+  await newStoreWithCatalog(page);
+  await page.goto("/app/documents");
+  const noise = await sharp(randomBytes(1500 * 1200 * 3), { raw: { width: 1500, height: 1200, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer();
+  expect(noise.length).toBeGreaterThan(4.5 * 1024 * 1024);
+  const asked = page.waitForResponse((r) => /\/stores\/[^/]+\/uploads$/.test(r.url()) && r.request().method() === "POST");
+  await page.locator("#doc-file").setInputFiles({ name: "anh-lon-synthetic.png", mimeType: "image/png", buffer: noise });
+  expect((await (await asked).json()).data.mode).toBe("multipart");
+  await expect(page).toHaveURL(/\/app\/documents\/[0-9a-f-]{36}$/);
 });

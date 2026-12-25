@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, FileUp, Loader2 } from "lucide-react";
+import { apiUpload } from "@/lib/client/api";
 import { errorText, FILE_REJECT_LABEL } from "@/lib/i18n/vi";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp";
@@ -28,29 +29,19 @@ export function UploadDocument({ storeId }: { storeId: string }) {
     setError(null);
     if (file.size > MAX_BYTES) return setError({ message: FILE_REJECT_LABEL.TOO_LARGE! });
     setPending(true);
-    const form = new FormData();
-    form.set("file", file);
-    form.set("source", source);
-    try {
-      const res = await fetch(`/api/v1/stores/${storeId}/documents`, { method: "POST", body: form, credentials: "same-origin" });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.data?.id) {
-        router.push(`/app/documents/${json.data.id}`);
-        return;
-      }
-      const err = json?.error ?? { code: "INTERNAL" };
-      const reason = err.details?.reason as string | undefined;
+    const r = await apiUpload<{ id: string }>(storeId, file, { purpose: "INVOICE", key: crypto.randomUUID(), fields: { source } });
+    if (r.ok) router.push(`/app/documents/${r.data.id}`);
+    else {
+      const details = Array.isArray(r.error.details) ? undefined : r.error.details;
+      const reason = details?.reason;
       setError({
-        message: reason && FILE_REJECT_LABEL[reason] ? FILE_REJECT_LABEL[reason]! : errorText(err.code),
-        existingId: err.code === "DOCUMENT_DUPLICATE" ? (err.details?.documentId as string | undefined) : undefined,
+        message: reason && FILE_REJECT_LABEL[reason] ? FILE_REJECT_LABEL[reason]! : errorText(r.error.code),
+        existingId: r.error.code === "DOCUMENT_DUPLICATE" ? details?.documentId : undefined,
       });
-    } catch {
-      setError({ message: errorText("NETWORK") });
-    } finally {
-      setPending(false);
-      if (fileInput.current) fileInput.current.value = "";
-      if (cameraInput.current) cameraInput.current.value = "";
     }
+    setPending(false);
+    if (fileInput.current) fileInput.current.value = "";
+    if (cameraInput.current) cameraInput.current.value = "";
   }
 
   // a file chosen before hydration fires no React onChange

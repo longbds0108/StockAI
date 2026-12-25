@@ -4,7 +4,7 @@ import { getActor } from "@/lib/server/auth/actor";
 import { signIn } from "@/lib/server/auth/auth";
 import { DEV_LOGIN_COOKIE } from "@/lib/server/auth/dev-mailbox";
 import { PasskeySignInButton } from "@/components/auth/PasskeySignInButton";
-import { devEmailTransport, googleEnabled } from "@/lib/server/env";
+import { devEmailTransport, emailEnabled, googleEnabled } from "@/lib/server/env";
 
 export const metadata = { title: "Đăng nhập · StockAI" };
 
@@ -16,6 +16,7 @@ const ERRORS: Record<string, string> = {
 
 async function emailSignIn(formData: FormData) {
   "use server";
+  if (!emailEnabled()) redirect("/login?error=EmailSignin");
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (devEmailTransport()) {
     (await cookies()).set(DEV_LOGIN_COOKIE, email, { httpOnly: true, sameSite: "lax", path: "/login", maxAge: 600 });
@@ -36,6 +37,7 @@ async function googleSignIn() {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (await getActor()) redirect("/app");
   const { error } = await searchParams;
+  const emailOn = emailEnabled();
   const message = error ? (ERRORS[error] ?? "Đăng nhập không thành công. Vui lòng thử lại.") : null;
 
   return (
@@ -54,11 +56,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <label htmlFor="email" className="label">
             Email
           </label>
-          <input id="email" name="email" type="email" required autoComplete="email" className="input" placeholder="ban@cuahang.vn" />
+          <input id="email" name="email" type="email" required disabled={!emailOn} aria-describedby={emailOn ? undefined : "email-off"} autoComplete="email" className="input" placeholder="ban@cuahang.vn" />
         </div>
-        <button type="submit" className="btn btn-primary w-full">
+        <button type="submit" disabled={!emailOn} className="btn btn-primary w-full">
           Gửi liên kết đăng nhập
         </button>
+        {!emailOn && (
+          <p id="email-off" className="hint text-center">
+            Đăng nhập bằng email chưa được cấu hình trên máy chủ này.
+          </p>
+        )}
       </form>
 
       <div className="my-5 flex items-center gap-3 text-[12.5px] text-subtle">

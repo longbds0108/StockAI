@@ -1,5 +1,5 @@
 import { AppError, DOCUMENT_SOURCES } from "@stockai/shared";
-import { DOCUMENT_LIMITS } from "@stockai/documents";
+import { DOCUMENT_LIMITS } from "@stockai/documents/web";
 import { apiRoute } from "@/lib/server/http/route";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { listDocuments, uploadDocument } from "@/lib/server/services/documents";

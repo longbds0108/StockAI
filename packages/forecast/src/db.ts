@@ -242,7 +242,7 @@ export async function finishRun(
         if (moved.count !== 1) throw new RunNotRunningError(runId);
         // a new run for the current inputs (coalesced with any run already queued)
         const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { timezone: true } });
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${storeId}))`;
+        await lockForecastQueue(tx, storeId);
         await queueOrReuseRun(tx, {
           storeId,
           asOf: localToday(store.timezone),
@@ -250,7 +250,8 @@ export async function finishRun(
           requestedBy: null,
           dedupeKey: `forecast:revision:${storeId}:${current.data_revision}`,
         });
-        await tx.auditEvent.create({
+        // createMany: no RETURNING, so the worker role can add to the audit log without being able to read it
+        await tx.auditEvent.createMany({
           data: { storeId, actorType: "SYSTEM", action: "forecast.run_superseded", resource: "forecast_run", resourceId: runId, afterHash: sha(`${inputRevision}->${current.data_revision}`) },
         });
         return "superseded";
@@ -286,7 +287,7 @@ export async function finishRun(
         explanation: r.explanation as unknown as Prisma.InputJsonValue,
       }));
       for (let i = 0; i < rows.length; i += 1000) await tx.forecastResult.createMany({ data: rows.slice(i, i + 1000) });
-      await tx.auditEvent.create({
+      await tx.auditEvent.createMany({
         data: { storeId, actorType: "SYSTEM", action: "forecast.run_completed", resource: "forecast_run", resourceId: runId, afterHash: sha(JSON.stringify(summary)) },
       });
       return "published";
@@ -302,7 +303,7 @@ export async function markRunFailed(db: Db, runId: string, storeId: string, code
       data: { status: "FAILED", errorCode: code, completedAt: new Date() },
     });
     if (moved.count === 1) {
-      await tx.auditEvent.create({ data: { storeId, actorType: "SYSTEM", action: "forecast.run_failed", resource: "forecast_run", resourceId: runId, afterHash: sha(code) } });
+      await tx.auditEvent.createMany({ data: { storeId, actorType: "SYSTEM", action: "forecast.run_failed", resource: "forecast_run", resourceId: runId, afterHash: sha(code) } });
     }
   });
 }
@@ -333,9 +334,19 @@ export async function enqueueRun(
 }
 
 /**
+ * Serialises "is a run already queued?" per store. This is its OWN lock, not the store lock of the web app:
+ * callers often hold the store row already (a revision trigger or finishRun), and a receipt holds the store lock
+ * while it waits for that row. Waiting for the store lock here deadlocked (40P01, found in M3.1). Lock order is
+ * store lock → store row → forecast queue; nothing is locked after this one, so it cannot be part of a cycle.
+ */
+export async function lockForecastQueue(tx: Prisma.TransactionClient, storeId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('forecast-queue'), hashtext(${storeId}))`;
+}
+
+/**
  * Coalescing: a QUEUED run for the same store and day has not read its inputs yet, so it will see any change
  * made before it starts. Reuse it instead of queueing another. A RUNNING run may already have read old data,
- * so it is not reused. Callers hold the store's advisory lock (lock order: store row, then advisory lock).
+ * so it is not reused. Callers hold lockForecastQueue().
  */
 export async function queueOrReuseRun(
   tx: Prisma.TransactionClient,

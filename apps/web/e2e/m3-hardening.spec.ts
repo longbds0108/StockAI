@@ -22,8 +22,8 @@ async function newStore(page: Page) {
   return { storeId, origin: new URL(page.url()).origin };
 }
 
-async function call(req: APIRequestContext, origin: string, method: "GET" | "POST" | "PATCH", url: string, data?: unknown, ifMatch?: number) {
-  const headers: Record<string, string> = { origin };
+async function call(req: APIRequestContext, origin: string, method: "GET" | "POST" | "PATCH", url: string, data?: unknown, ifMatch?: number, bearer?: string) {
+  const headers: Record<string, string> = { origin, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) };
   if (method !== "GET") headers["idempotency-key"] = randomUUID();
   if (ifMatch) headers["if-match"] = String(ifMatch);
   const r =
@@ -72,8 +72,8 @@ async function approvedAndConfirmed(page: Page, qty: number, sku: string) {
   await expect(page.getByText("Đã duyệt · chờ nhà cung cấp").first()).toBeVisible();
   const link = await call(req, origin, "POST", `/api/v1/stores/${storeId}/orders/${orderId}/supplier-link`, {});
   expect(link.status).toBe(201);
-  const token = (link.data.url as string).split("/").pop()!;
-  const answered = await call(req, origin, "POST", `/api/v1/supplier-links/${token}`, { decision: "CONFIRMED" });
+  const token = (link.data.url as string).split("#").pop()!;
+  const answered = await call(req, origin, "POST", "/api/v1/supplier-links", { decision: "CONFIRMED" }, undefined, token);
   expect(answered.status).toBe(200);
   return { storeId, origin, orderId, productId: product.data.id as string };
 }

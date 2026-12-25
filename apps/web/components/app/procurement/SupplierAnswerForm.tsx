@@ -16,7 +16,7 @@ export function SupplierAnswerForm({ token }: { token: string }) {
     const body = { decision, note: note.trim() || null };
     setBusy(decision);
     setError(null);
-    const r = await apiWrite<{ decision: string; replayed: boolean }>("POST", `/api/v1/supplier-links/${token}`, body, { key: idem.keyFor(`${decision}:${JSON.stringify(body)}`) });
+    const r = await apiWrite<{ decision: string; replayed: boolean }>("POST", "/api/v1/supplier-links", body, { key: idem.keyFor(`${decision}:${JSON.stringify(body)}`), bearer: token });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setDone(r.data);

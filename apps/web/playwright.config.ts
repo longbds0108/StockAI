@@ -4,6 +4,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 config({ path: path.resolve(__dirname, "../../.env"), quiet: true });
 const E2E_DB = process.env.E2E_DATABASE_URL ?? "";
+// Optional: run the app and the worker with their least-privilege roles (packages/db/prisma/roles.sql), and the worker
+// from its production bundle. E2E_DATABASE_URL stays the owner: global setup migrates with it.
+const WEB_DB = process.env.E2E_WEB_DATABASE_URL ?? E2E_DB;
+const WORKER_DB = process.env.E2E_WORKER_DATABASE_URL ?? E2E_DB;
+const WORKER_CMD = process.env.E2E_WORKER_BUNDLE === "1" ? "pnpm --filter @stockai/worker start:prod" : "pnpm --filter @stockai/worker start";
 const PORT = 3100;
 const WORKER_HEALTH = 3101;
 // E2E documents live in their own private folder, never the dev one
@@ -33,11 +38,15 @@ export default defineConfig({
     {
       // Dev server: the local-only magic-link helper is visible only outside production.
       command: `pnpm exec next dev -p ${PORT}`,
-      url: `http://localhost:${PORT}/api/health/ready`,
+      // "live", not "ready": Playwright starts the servers before global setup applies the migrations
+      url: `http://localhost:${PORT}/api/health/live`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {
-        DATABASE_URL: E2E_DB,
+        DATABASE_URL: WEB_DB,
+        DIRECT_URL: "",
+        EMAIL_PROVIDER: "",
+        STORAGE_DRIVER: "local",
         APP_ENV: "local",
         APP_URL: `http://localhost:${PORT}`,
         AUTH_URL: `http://localhost:${PORT}`,
@@ -47,11 +56,11 @@ export default defineConfig({
     },
     {
       // the real OCR worker drains the outbox, as in production
-      command: "pnpm --filter @stockai/worker start",
+      command: WORKER_CMD,
       url: `http://127.0.0.1:${WORKER_HEALTH}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { DATABASE_URL: E2E_DB, STORAGE_LOCAL_DIR: E2E_STORAGE, WORKER_HEALTH_PORT: String(WORKER_HEALTH), WORKER_POLL_MS: "500" },
+      env: { APP_ENV: "local", DATABASE_URL: WORKER_DB, STORAGE_DRIVER: "local", STORAGE_LOCAL_DIR: E2E_STORAGE, WORKER_HEALTH_PORT: String(WORKER_HEALTH), WORKER_POLL_MS: "500" },
     },
   ],
 });

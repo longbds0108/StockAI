@@ -18,7 +18,7 @@ export interface ExtractionProvider {
 
 export type ExtractionOutput = { provider: string; lines: TextLine[]; pageCount: number; meanConfidence: number };
 
-export type ExtractionErrorCode = "PDF_NO_TEXT" | "NO_TEXT" | "TIMEOUT" | "ENGINE_FAILED" | "UNSUPPORTED";
+export type ExtractionErrorCode = "PDF_NO_TEXT" | "NO_TEXT" | "TIMEOUT" | "ENGINE_FAILED" | "UNSUPPORTED" | "STORAGE_UNAVAILABLE" | "FILE_MISSING";
 
 export class ExtractionError extends Error {
   constructor(
@@ -121,7 +121,13 @@ export class TesseractProvider implements ExtractionProvider {
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new ExtractionError("TIMEOUT", true, "OCR timed out")), timeoutMs);
       }),
-    ]).finally(() => clearTimeout(timer));
+    ])
+      .catch(async (e) => {
+        // a timed-out page keeps the engine busy and its memory allocated: end it, the next page starts a new one
+        if (e instanceof ExtractionError && e.code === "TIMEOUT") void this.close().catch(() => undefined);
+        throw e;
+      })
+      .finally(() => clearTimeout(timer));
 
     const lines: TextLine[] = [];
     for (const block of result.data.blocks ?? []) {

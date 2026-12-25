@@ -5,8 +5,9 @@ import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
 import { withStoreLock } from "./procurement-common";
 import { loadOrder } from "./orders";
-import { getStorage } from "./documents";
-import { inspectFile, newObjectKey } from "@stockai/documents";
+import { getStorage, storeVerified } from "./uploads";
+import { commitUpload, inspectFile } from "@stockai/documents/web";
+import { isUniqueViolation } from "@stockai/db";
 import { hitRateLimit } from "../rate-limit";
 import type { OrderStatus } from "../procurement/state";
 import { FILE_PROOF_KINDS, PROOF_KINDS, evidenceManifest, proofHashOf, type ProofKind } from "../procurement/evidence";
@@ -23,19 +24,18 @@ export const DISPUTE_REASONS = ["NOT_DELIVERED", "SHORT_DELIVERY", "WRONG_ITEM",
 export type DisputeReason = (typeof DISPUTE_REASONS)[number];
 
 /** Delivery evidence is stored privately with its own source; it is never sent to OCR or listed as an invoice. */
-export async function uploadEvidence(access: StoreAccess, input: { bytes: Uint8Array; fileName: string }, requestId?: string) {
+export async function uploadEvidence(access: StoreAccess, input: { bytes: Uint8Array; fileName: string; uploadId?: string }, requestId?: string) {
   if (!hasPermission(access, "order.receive")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
-  if (hitRateLimit(`evidence-upload:${access.storeId}:${access.userId}`, 60, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many uploads");
+  if (await hitRateLimit(`evidence-upload:${access.storeId}:${access.userId}`, 60, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many uploads");
   const info = await inspectFile(input.bytes);
   if (!info.ok) throw new AppError("UNSUPPORTED_FILE", "The file cannot be used", { reason: info.reason });
   const db = getDb();
   const sha256 = createHash("sha256").update(input.bytes).digest("hex");
   const existing = await db.document.findUnique({ where: { storeId_sha256: { storeId: access.storeId, sha256 } }, select: { id: true } });
   if (existing) throw new AppError("DOCUMENT_DUPLICATE", "This file was already uploaded", { documentId: existing.id });
-  const objectKey = newObjectKey(access.storeId);
-  await getStorage().put(objectKey, input.bytes);
   const fileName = input.fileName.replace(/[\u0000-\u001f\u007f/\\]/g, "_").trim().slice(0, 200) || "bang-chung";
-  const doc = await db.$transaction(async (tx) => {
+  const doc = await storeVerified(access, { bytes: input.bytes, contentType: info.contentType, purpose: "EVIDENCE", uploadId: input.uploadId }, ({ objectKey, uploadId }) => db.$transaction(async (tx) => {
+    if (!(await commitUpload(tx, uploadId))) throw new AppError("UPLOAD_EXPIRED", "This upload has expired or was already used");
     const row = await tx.document.create({
       data: {
         storeId: access.storeId,
@@ -55,6 +55,11 @@ export async function uploadEvidence(access: StoreAccess, input: { bytes: Uint8A
     });
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "evidence.upload", resource: "document", resourceId: row.id, after: { sizeBytes: row.sizeBytes, contentType: row.contentType }, requestId });
     return row;
+  })).catch(async (err) => {
+    // the same bytes were uploaded at the same moment: point at the copy that was kept
+    if (!isUniqueViolation(err)) throw err;
+    const winner = await db.document.findUnique({ where: { storeId_sha256: { storeId: access.storeId, sha256 } }, select: { id: true } });
+    throw new AppError("DOCUMENT_DUPLICATE", "This file was already uploaded", { documentId: winner?.id });
   });
   return { id: doc.id, contentType: doc.contentType, sizeBytes: doc.sizeBytes, fileName: doc.fileName };
 }
@@ -65,6 +70,7 @@ export async function readEvidence(access: StoreAccess, documentId: string) {
   const doc = await getDb().document.findFirst({ where: { id: documentId, storeId: access.storeId, source: "EVIDENCE" } });
   if (!doc) throw new AppError("NOT_FOUND", "Document not found");
   const bytes = await getStorage().get(doc.objectKey);
+  if (createHash("sha256").update(bytes).digest("hex") !== doc.sha256) throw new AppError("INTERNAL", "Stored file failed its integrity check");
   return { bytes, contentType: doc.contentType, fileName: doc.fileName };
 }
 

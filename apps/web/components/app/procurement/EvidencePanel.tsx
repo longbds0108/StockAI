@@ -54,7 +54,7 @@ export function EvidencePanel({
     if (!chosen) return;
     setBusy("upload");
     setError(null);
-    const r = await apiUpload<{ id: string; contentType: string; fileName: string }>(`/api/v1/stores/${storeId}/evidence`, chosen, { key: crypto.randomUUID() });
+    const r = await apiUpload<{ id: string; contentType: string; fileName: string }>(storeId, chosen, { purpose: "EVIDENCE", key: crypto.randomUUID() });
     setBusy(null);
     e.target.value = "";
     if (!r.ok) return setError(r.error);

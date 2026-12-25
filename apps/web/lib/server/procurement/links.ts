@@ -10,8 +10,9 @@ export function hashLinkToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+/** The token is in the fragment (after "#"), which browsers never send to a server: it cannot appear in access logs. */
 export function supplierLinkUrl(token: string): string {
-  return `${new URL(getEnv().APP_URL).origin}/supplier/${token}`;
+  return `${new URL(getEnv().APP_URL).origin}/supplier#${token}`;
 }
 
 /** Links last 7 days unless the owner asks for less (hours, 1–168). */

@@ -13,6 +13,10 @@ export const ERROR_STATUS = {
   INVOICE_ALREADY_IN_STOCK: 409,
   /** the store is busy (lock wait or pool wait expired); safe to retry after a short pause */
   BUSY: 503,
+  /** the database or the file storage cannot be reached right now; nothing was changed; safe to retry */
+  SERVICE_UNAVAILABLE: 503,
+  /** a direct upload was not finished in time, or was already used */
+  UPLOAD_EXPIRED: 410,
   IDEMPOTENCY_CONFLICT: 409,
   IDEMPOTENCY_IN_PROGRESS: 409,
   SKU_TAKEN: 409,

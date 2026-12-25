@@ -42,7 +42,7 @@ async function approvedOrder(ctx: Awaited<ReturnType<typeof setup>>, qty = 10, p
 
 async function confirmedBySupplier(ctx: Awaited<ReturnType<typeof setup>>, o: { id: string }, decision = "CONFIRMED") {
   const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
-  const token = link.url.split("/").pop()!;
+  const token = link.url.split("#").pop()!;
   await respondSupplierLink(token, { decision });
   return link;
 }
@@ -157,7 +157,7 @@ describe("supplier links (secure confirmation page)", () => {
     const ctx = await setup();
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, { hours: 1 });
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     await getDb().supplierLink.updateMany({ where: { orderId: o.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(viewSupplierLink(token)).rejects.toMatchObject({ code: "LINK_EXPIRED" });
     await expect(respondSupplierLink(token, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_EXPIRED" });
@@ -169,7 +169,7 @@ describe("supplier links (secure confirmation page)", () => {
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
     await revokeSupplierLinks(ctx.ownerAccess, o.id);
-    await expect(viewSupplierLink(link.url.split("/").pop()!)).rejects.toMatchObject({ code: "LINK_REVOKED" });
+    await expect(viewSupplierLink(link.url.split("#").pop()!)).rejects.toMatchObject({ code: "LINK_REVOKED" });
   });
 
   it("a new link revokes the older one", async () => {
@@ -177,14 +177,14 @@ describe("supplier links (secure confirmation page)", () => {
     const o = await approvedOrder(ctx);
     const first = await createSupplierLink(ctx.ownerAccess, o.id, {});
     await createSupplierLink(ctx.ownerAccess, o.id, {});
-    await expect(viewSupplierLink(first.url.split("/").pop()!)).rejects.toMatchObject({ code: "LINK_REVOKED" });
+    await expect(viewSupplierLink(first.url.split("#").pop()!)).rejects.toMatchObject({ code: "LINK_REVOKED" });
   });
 
   it("the link is stale once the order has moved on (cancelled); no confirmation is written", async () => {
     const ctx = await setup();
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     await cancelOrder(ctx.ownerAccess, o.id, "đổi ý", (await getOrder(ctx.ownerAccess, o.id)).version);
     await expect(respondSupplierLink(token, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_STALE" });
     expect(await getDb().supplierConfirmation.count({ where: { orderId: o.id } })).toBe(0);
@@ -194,7 +194,7 @@ describe("supplier links (secure confirmation page)", () => {
     const ctx = await setup();
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     const first = await respondSupplierLink(token, { decision: "CONFIRMED" });
     expect(first.replayed).not.toBe(true);
     const second = await respondSupplierLink(token, { decision: "REJECTED" });
@@ -210,7 +210,7 @@ describe("supplier links (secure confirmation page)", () => {
     const ctx = await setup();
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     await Promise.allSettled([respondSupplierLink(token, { decision: "CONFIRMED" }), respondSupplierLink(token, { decision: "REJECTED" })]);
     const rows = await getDb().supplierConfirmation.findMany({ where: { orderId: o.id } });
     expect(rows).toHaveLength(1);
@@ -241,7 +241,7 @@ describe("supplier links (secure confirmation page)", () => {
     const ctx = await setup();
     const o = await approvedOrder(ctx);
     const link = await createSupplierLink(ctx.ownerAccess, o.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     const rows = await getDb().auditEvent.findMany({ where: { storeId: ctx.store.id, action: "supplier_link.create" } });
     expect(rows.length).toBeGreaterThan(0);
     expect(JSON.stringify(rows)).not.toContain(token);

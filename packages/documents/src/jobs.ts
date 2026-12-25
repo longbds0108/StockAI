@@ -3,22 +3,34 @@ import { matchProducts, parseInvoiceText, pickSuggested, suggestUnitsPerUnit, ty
 import { Prisma, type Db } from "@stockai/db";
 import { ExtractionError, type ExtractionProvider } from "./extract";
 import type { AcceptedType } from "./sniff";
-import type { DocumentStorage } from "./storage";
+import { OCR_JOB } from "./queue";
+import { StorageError, type StorageProvider } from "./storage-types";
 
 /**
  * Outbox worker for OCR (spec §2/§4). Jobs are claimed with FOR UPDATE SKIP LOCKED, so several
  * workers never run the same job; a job stuck RUNNING longer than STALE_MS is claimable again.
  * The job only writes a draft and the document status: it never writes stock.
  */
-export const OCR_JOB = "OCR_EXTRACT";
-const STALE_MS = 10 * 60 * 1000;
+const DEFAULT_STALE_MS = 10 * 60 * 1000;
+/** A RUNNING claim older than this is taken over. OCR_JOB_STALE_MS (min 1000) exists for the crash tests. */
+export function ocrStaleMs(): number {
+  const v = Number(process.env.OCR_JOB_STALE_MS);
+  return Number.isFinite(v) && v >= 1000 ? v : DEFAULT_STALE_MS;
+}
 const BACKOFF_MS = [15_000, 60_000, 300_000];
+/** Storage outage: wait and try again without using up an attempt, for at most a day. */
+const STORAGE_DEFER_MS = 30_000;
+const STORAGE_DEFER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 type Tx = Prisma.TransactionClient;
 export type JobDeps = {
   db: Db;
-  storage: DocumentStorage;
+  storage: StorageProvider;
   providers: ExtractionProvider[];
+  /** ids of jobs this process is running now; used to hand them back on shutdown (releaseJobs) */
+  active?: Set<string>;
+  /** checked between jobs: true stops claiming new ones */
+  stopping?: () => boolean;
   log?: (msg: string, meta?: Record<string, unknown>) => void;
 };
 
@@ -31,16 +43,10 @@ export type ReviewLine = InvoiceDraft["lines"][number] & {
 };
 export type ReviewDraft = Omit<InvoiceDraft, "lines"> & { lines: ReviewLine[]; provider: string; ocrConfidence: number };
 
-/** Queue OCR for a document in the caller's transaction. `attempt` makes a manual retry a new job. */
-export async function enqueueOcr(tx: Tx, input: { storeId: string; documentId: string; attempt: number }) {
-  await tx.outboxJob.create({
-    data: { storeId: input.storeId, type: OCR_JOB, aggregateId: input.documentId, dedupeKey: `ocr:${input.documentId}:${input.attempt}`, payload: {} },
-  });
-}
-
-type ClaimedJob = { id: string; store_id: string | null; type: string; aggregate_id: string; attempts: number; max_attempts: number };
+type ClaimedJob = { id: string; store_id: string | null; type: string; aggregate_id: string; attempts: number; max_attempts: number; created_at: Date };
 
 export async function claimJob(db: Db, types: string[] = [OCR_JOB]): Promise<ClaimedJob | null> {
+  const STALE_MS = ocrStaleMs();
   const rows = await db.$queryRaw<ClaimedJob[]>`
     UPDATE outbox_jobs SET status = 'RUNNING', attempts = attempts + 1, locked_at = now(), updated_at = now()
      WHERE id = (
@@ -52,14 +58,54 @@ export async function claimJob(db: Db, types: string[] = [OCR_JOB]): Promise<Cla
         ORDER BY due_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1)
-    RETURNING id, store_id, type, aggregate_id, attempts, max_attempts`;
+    RETURNING id, store_id, type, aggregate_id, attempts, max_attempts, created_at`;
   return rows[0] ?? null;
+}
+
+/**
+ * Graceful shutdown: hands claimed jobs back so another worker starts them at once instead of after the stale
+ * window. The attempt is given back too, because the job did not fail. Works for OCR and forecast jobs.
+ */
+export async function releaseJobs(db: Db, ids: Iterable<string>): Promise<number> {
+  const list = [...ids];
+  if (list.length === 0) return 0;
+  return db.$executeRaw`
+    UPDATE outbox_jobs SET status = 'PENDING', locked_at = NULL, attempts = GREATEST(attempts - 1, 0), due_at = now(), updated_at = now()
+     WHERE id = ANY(${list}::uuid[]) AND status = 'RUNNING'`;
+}
+
+/**
+ * A job whose attempts are used up can never be claimed again (for example, a file that makes the process run out
+ * of memory every time). Without this its document would stay "being read" forever.
+ */
+export async function failExhaustedOcr(db: Db): Promise<number> {
+  const STALE_MS = ocrStaleMs();
+  const rows = await db.$queryRaw<{ id: string; aggregate_id: string }[]>`
+    SELECT id, aggregate_id FROM outbox_jobs
+     WHERE type = ${OCR_JOB} AND attempts >= max_attempts
+       AND (status = 'PENDING' OR (status = 'RUNNING' AND locked_at < now() - (${STALE_MS} * interval '1 millisecond')))`;
+  for (const r of rows) {
+    await db.$transaction([
+      db.outboxJob.update({ where: { id: r.id }, data: { status: "FAILED", lockedAt: null, lastError: "ATTEMPTS_EXHAUSTED" } }),
+      db.document.updateMany({ where: { id: r.aggregate_id, status: { in: ["QUEUED", "PROCESSING"] } }, data: { status: "FAILED", lastError: "ATTEMPTS_EXHAUSTED", version: { increment: 1 } } }),
+    ]);
+  }
+  return rows.length;
 }
 
 /** Claims and runs one job. Returns what happened, for loops and tests. */
 export async function runOneJob(deps: JobDeps): Promise<"idle" | "done" | "retry" | "failed" | "skipped"> {
   const job = await claimJob(deps.db);
   if (!job) return "idle";
+  deps.active?.add(job.id);
+  try {
+    return await runClaimed(deps, job);
+  } finally {
+    deps.active?.delete(job.id);
+  }
+}
+
+async function runClaimed(deps: JobDeps, job: ClaimedJob): Promise<"done" | "retry" | "failed" | "skipped"> {
   const { db } = deps;
   const doc = await db.document.findUnique({ where: { id: job.aggregate_id } });
   if (!doc || !(doc.status === "QUEUED" || doc.status === "PROCESSING")) {
@@ -125,7 +171,16 @@ export async function runOneJob(deps: JobDeps): Promise<"idle" | "done" | "retry
     deps.log?.("ocr.done", { documentId: doc.id, lines: review.lines.length, confidence: draft.confidence });
     return "done";
   } catch (err) {
-    const e = err instanceof ExtractionError ? err : new ExtractionError("ENGINE_FAILED", true, String((err as Error)?.message ?? err));
+    if (err instanceof StorageError && err.retryable && Date.now() - job.created_at.getTime() < STORAGE_DEFER_MAX_AGE_MS) {
+      // the file store is unreachable: nothing is wrong with the document, so no attempt is used up
+      await db.$transaction([
+        db.outboxJob.update({ where: { id: job.id }, data: { status: "PENDING", lockedAt: null, lastError: "STORAGE_UNAVAILABLE", attempts: { decrement: 1 }, dueAt: new Date(Date.now() + STORAGE_DEFER_MS) } }),
+        db.document.updateMany({ where: { id: doc.id, status: "PROCESSING" }, data: { status: "QUEUED", lastError: "STORAGE_UNAVAILABLE", version: { increment: 1 } } }),
+      ]);
+      deps.log?.("ocr.deferred", { documentId: doc.id, code: "STORAGE_UNAVAILABLE", detail: err.message });
+      return "retry";
+    }
+    const e = err instanceof StorageError ? new ExtractionError(err.code === "NOT_FOUND" ? "FILE_MISSING" : "STORAGE_UNAVAILABLE", false, err.message) : err instanceof ExtractionError ? err : new ExtractionError("ENGINE_FAILED", true, String((err as Error)?.message ?? err));
     const final = !e.retryable || job.attempts >= job.max_attempts;
     const code = e.code;
     await db.$transaction([
@@ -145,7 +200,7 @@ export async function runOneJob(deps: JobDeps): Promise<"idle" | "done" | "retry
 /** Runs jobs until none is due (or `max` reached). */
 export async function drainJobs(deps: JobDeps, max = 50) {
   const results: string[] = [];
-  for (let i = 0; i < max; i++) {
+  for (let i = 0; i < max && !deps.stopping?.(); i++) {
     const r = await runOneJob(deps);
     if (r === "idle") break;
     results.push(r);

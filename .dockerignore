@@ -1,0 +1,17 @@
+# only what the worker image needs; never secrets, documents or local builds
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!tsconfig.base.json
+!apps/web/package.json
+!apps/worker/**
+!packages/**
+**/.env*
+**/.data
+**/node_modules
+**/dist
+**/generated
+**/*.test.ts
+**/test-results

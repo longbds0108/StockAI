@@ -18,14 +18,14 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@stockai/db";
-import { isStale, queueOrReuseRun } from "@stockai/forecast/db";
+import { isStale, lockForecastQueue, queueOrReuseRun } from "@stockai/forecast/db";
 import { localToday } from "@stockai/forecast";
 import { machineInfo, openDb, postgresVersion, queueRun, registerCleanup, resetTestDatabase, seedStore, sleep, TZ, waitFor, WorkerProcess, ROOT } from "./lib";
 
-/** The same path the web app takes for a manual request: advisory lock, then queue or reuse. */
+/** The same path the web app takes for a manual request: forecast queue lock, then queue or reuse. */
 async function requestOnce(db: Db, storeId: string) {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${storeId}))`;
+    await lockForecastQueue(tx, storeId);
     return queueOrReuseRun(tx, { storeId, asOf: localToday(TZ), trigger: "MANUAL", requestedBy: null, dedupeKey: `s4:${randomUUID()}` });
   });
 }

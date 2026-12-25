@@ -70,9 +70,15 @@ test("procurement (M3, SYNTHETIC): supplier without an account confirms through 
   // the owner creates a one-time link and copies it; the supplier never signs in
   await page.getByRole("button", { name: "Tạo liên kết xác nhận" }).click();
   const link = await page.locator("#link-url").inputValue();
-  expect(link).toMatch(/\/supplier\/[A-Za-z0-9_-]{30,}$/);
+  expect(link).toMatch(/\/supplier#[A-Za-z0-9_-]{30,}$/);
+  // the token is a credential: no request may carry it in its URL, where servers and proxies would log it
+  const token = new URL(link).hash.slice(1);
+  const leaked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().split("#")[0]!.includes(token) || (r.headers().referer ?? "").includes(token)) leaked.push(r.method());
+  });
 
-  await page.goto(new URL(link).pathname);
+  await page.goto(link);
   await expect(page.getByRole("heading", { name: /Đơn / })).toBeVisible();
   await expect(page.getByText("NCC thử nghiệm (SYNTHETIC)").first()).toBeVisible();
   await page.getByRole("button", { name: "Xác nhận đơn" }).click();
@@ -82,6 +88,7 @@ test("procurement (M3, SYNTHETIC): supplier without an account confirms through 
   await page.reload();
   await expect(page.getByText(/Bạn đã xác nhận đơn này lúc/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận đơn" })).toHaveCount(0);
+  expect(leaked).toEqual([]);
 
   // back in the app: the order is confirmed by the supplier (through the link, not by phone)
   await page.goto(`/app/orders/${orderId}`);

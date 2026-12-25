@@ -4,9 +4,10 @@ import Passkey from "next-auth/providers/passkey";
 import type { EmailConfig } from "next-auth/providers/email";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { getDb } from "../db";
-import { devEmailTransport, getEnv, googleEnabled } from "../env";
-import { hitRateLimit } from "../rate-limit";
+import { devEmailTransport, emailEnabled, getEnv, googleEnabled } from "../env";
+import { hitIpRateLimit, hitRateLimit } from "../rate-limit";
 import { putDevLink } from "./dev-mailbox";
+import { sendSignInEmail } from "./email";
 
 function emailProvider(): EmailConfig {
   return {
@@ -16,14 +17,17 @@ function emailProvider(): EmailConfig {
     from: "StockAI <no-reply@stockai.local>",
     maxAge: 10 * 60,
     normalizeIdentifier: (identifier) => identifier.trim().toLowerCase(),
-    async sendVerificationRequest({ identifier, url, expires }) {
-      if (hitRateLimit(`magic:${identifier}`, 5, 10 * 60 * 1000)) {
+    async sendVerificationRequest({ identifier, url, expires, request }) {
+      // per address first: one address cannot be used to flood many mailboxes
+      if (await hitIpRateLimit(request.headers, "magic", 20, 10 * 60 * 1000)) {
         throw new Error("Too many sign-in emails. Try again later.");
       }
-      if (!devEmailTransport()) {
-        // No email service is configured for non-local environments yet: fail closed.
-        throw new Error("Email sign-in is not configured for this environment.");
+      if (await hitRateLimit(`magic:${identifier}`, 5, 10 * 60 * 1000)) {
+        throw new Error("Too many sign-in emails. Try again later.");
       }
+      // the login page already shows email sign-in as off; a direct call fails the same way
+      if (!emailEnabled()) throw new Error("Email sign-in is not configured for this environment.");
+      if (!devEmailTransport()) return sendSignInEmail(identifier, url);
       putDevLink({ email: identifier, url, expires });
       console.info(`[auth] Magic link for ${identifier} (local only): ${url}`);
     },
@@ -32,11 +36,12 @@ function emailProvider(): EmailConfig {
 
 const config = (): NextAuthConfig => {
   const env = getEnv();
-  process.env.AUTH_URL ??= env.APP_URL;
+  // one source for callback and sign-in URLs. The request's Host header is never used to build them.
+  process.env.AUTH_URL = env.APP_URL;
   return {
     adapter: PrismaAdapter(getDb() as never),
     secret: env.AUTH_SECRET,
-    trustHost: env.APP_ENV === "local",
+    trustHost: true, // safe: AUTH_URL above fixes the origin. Without it, a hosted build refuses every sign-in.
     session: { strategy: "database", maxAge: 30 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     pages: { signIn: "/login", verifyRequest: "/login/verify", error: "/login" },
     // Passkeys: sign-in for anyone, registration only for signed-in users (enforced in the auth route).

@@ -18,23 +18,24 @@ Current status and actual test results: [`docs/evidence/`](docs/evidence/).
 | Validation | Zod 4 |
 | Invoice reading (M1) | Tesseract.js 7 + Vietnamese model (offline, free), unpdf for PDF text, sharp for image checks |
 | Background jobs | `apps/worker`: Postgres outbox (`outbox_jobs`, `FOR UPDATE SKIP LOCKED`) |
+| Hosting | Vercel (web, API), Neon (database), Cloudflare R2 (documents), Railway (worker). Guide: [`docs/deployment.md`](docs/deployment.md) |
 | Tests | Vitest (unit + integration on a real Postgres), Playwright (E2E) |
 
 ```
 apps/web            Next.js app: landing page, /app workspace, /api/v1
-apps/worker         OCR worker: reads uploaded invoices into drafts (never touches stock)
+apps/worker         worker: reads uploaded invoices into drafts and computes forecasts (never touches stock)
 packages/shared     money units (VND, USDC-6, native-18), error codes, API schemas
 packages/domain     roles and permission matrix, CSV parsing, invoice text parsing, product matching
-packages/documents  file checks, private document storage, OCR providers, job runner
+packages/documents  file checks, private document storage (local disk or R2), OCR providers, job runner
 packages/db         Prisma schema, migrations, synthetic seed
 ```
 
 ## Requirements
 
 Node 22+, pnpm 10.34.10 (`packageManager` field), PostgreSQL 16. No OCR API key is needed: invoices are read
-on your machine by Tesseract. Documents are stored on the local disk (`.data/documents`, ignored by Git);
-an S3/MinIO adapter can replace it behind the same `DocumentStorage` interface.
-If you have Docker: `docker compose up -d` starts Postgres, Redis and MinIO on localhost.
+on your machine by Tesseract. In development, documents are stored on the local disk (`.data/documents`, ignored by
+Git). Staging and production use Cloudflare R2 (`STORAGE_DRIVER=r2`).
+If you have Docker: `docker compose up -d postgres` starts the database. Redis and MinIO in that file are not used.
 
 ## Setup
 
@@ -68,7 +69,8 @@ the worker must use the same one), `WORKER_POLL_MS`, `WORKER_HEALTH_PORT`, `IMPO
 
 There is no email service in local development. After you enter an email on `/login`, the
 "check your email" page shows the sign-in link for that browser only. The link is also printed
-in the server log. Outside `APP_ENV=local`, email sign-in fails closed until an email service is configured.
+in the server log. Outside `APP_ENV=local`, email sign-in is off, and the login page says so, until
+`EMAIL_PROVIDER=resend` is configured.
 
 Seeded synthetic accounts (all data marked synthetic): `demo.owner@stockai.local`,
 `demo.manager@stockai.local`, `demo.staff@stockai.local`, `arc.owner@stockai.local`.
@@ -98,7 +100,12 @@ Server `.env` (never commit, never paste in chat):
 | Command | What it does |
 |---|---|
 | `pnpm dev` / `pnpm build` / `pnpm start` | Run (web + worker) or build the web app |
-| `pnpm worker` | Run only the OCR worker (`pnpm --filter @stockai/worker once` drains the queue and exits) |
+| `pnpm worker` | Run only the worker (`pnpm --filter @stockai/worker once` drains the queue and exits) |
+| `pnpm --filter @stockai/worker build`, then `start:prod` | The production worker: one bundled file, plain Node |
+| `pnpm --filter @stockai/worker resilience` | Worker failure drills on `stockai_resilience_test`: kill -9, SIGTERM, database and storage outage. Needs the worker build |
+| `pnpm --filter @stockai/worker bench:ocr`, `bench:db` | OCR cost on this machine; database latency for the URL in `BENCH_DATABASE_URL` |
+| `pnpm --filter @stockai/worker storage:migrate` | Copy local documents to R2 with checksum checks (dry run unless `--apply`) |
+| `packages/db/scripts/backup.sh`, `restore.sh`, `drill.sh` | Database backup, restore into an empty database, and a drill on test databases |
 | `pnpm db:migrate` | Apply migrations (`prisma migrate deploy`) |
 | `pnpm db:migrate:dev` | Create a new migration in development |
 | `pnpm db:seed` | Upsert synthetic demo data (idempotent) |

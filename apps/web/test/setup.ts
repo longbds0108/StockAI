@@ -1,6 +1,9 @@
 import { loadTestEnv } from "./env";
 
 process.env.DATABASE_URL = loadTestEnv();
+process.env.DIRECT_URL = process.env.DATABASE_URL;
+process.env.STORAGE_DRIVER = "local"; // never a real bucket, whatever .env says
+process.env.EMAIL_PROVIDER = "";
 process.env.APP_ENV = "local";
 process.env.APP_URL = "http://localhost:3000";
 process.env.ENABLE_ARC_TESTNET = "false";

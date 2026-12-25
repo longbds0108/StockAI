@@ -12,7 +12,7 @@ export default async function setup() {
   await db.$disconnect();
   execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
     cwd: path.resolve(import.meta.dirname, "../../../packages/db"),
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url },
     stdio: "pipe",
   });
 }

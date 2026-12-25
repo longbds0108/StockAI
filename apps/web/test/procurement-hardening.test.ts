@@ -53,7 +53,7 @@ async function approvedOrder(ctx: Ctx, qty = 10, price = 10000, confirmed = true
 
 async function supplierAnswers(ctx: Ctx, orderId: string, decision = "CONFIRMED") {
   const link = await createSupplierLink(ctx.ownerAccess, orderId, {});
-  const token = link.url.split("/").pop()!;
+  const token = link.url.split("#").pop()!;
   return { link, token, answer: await respondSupplierLink(token, { decision }) };
 }
 
@@ -346,7 +346,7 @@ describe("supplier confirmation link security", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     const before = JSON.stringify(await getDb().supplierLink.findUniqueOrThrow({ where: { id: link.id } }));
     for (let i = 0; i < 3; i++) await viewSupplierLink(token);
     const after = JSON.stringify(await getDb().supplierLink.findUniqueOrThrow({ where: { id: link.id } }));
@@ -359,7 +359,7 @@ describe("supplier confirmation link security", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
-    const view = await viewSupplierLink(link.url.split("/").pop()!);
+    const view = await viewSupplierLink(link.url.split("#").pop()!);
     expect(Object.keys(view).sort()).toEqual(["answer", "order", "state"]);
     expect(Object.keys(view.order).sort()).toEqual(
       ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "revision", "shippingFeeVnd", "status", "storeName", "subtotalVnd", "supplierName", "totalVnd"].sort(),
@@ -382,7 +382,7 @@ describe("supplier confirmation link security", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     const results = await Promise.allSettled([respondSupplierLink(token, { decision: "CONFIRMED" }), respondSupplierLink(token, { decision: "REJECTED" })]);
     const fulfilled = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof respondSupplierLink>>> => r.status === "fulfilled");
     expect(fulfilled.length).toBeGreaterThanOrEqual(1);
@@ -396,18 +396,18 @@ describe("supplier confirmation link security", () => {
     const a = await approvedOrder(ctx, 10, 10000, false);
     const expiring = await createSupplierLink(ctx.ownerAccess, a.order.id, {});
     await getDb().supplierLink.update({ where: { id: expiring.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    await expect(respondSupplierLink(expiring.url.split("/").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_EXPIRED" });
+    await expect(respondSupplierLink(expiring.url.split("#").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_EXPIRED" });
 
     const b = await approvedOrder(ctx, 10, 10000, false);
     const revoked = await createSupplierLink(ctx.ownerAccess, b.order.id, {});
     await revokeSupplierLinks(ctx.ownerAccess, b.order.id);
-    await expect(respondSupplierLink(revoked.url.split("/").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_REVOKED" });
+    await expect(respondSupplierLink(revoked.url.split("#").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_REVOKED" });
 
     const c = await approvedOrder(ctx, 10, 10000, false);
     const stale = await createSupplierLink(ctx.ownerAccess, c.order.id, {});
     await getOrder(ctx.ownerAccess, c.order.id);
     await cancelOrder(ctx.ownerAccess, c.order.id, "Khách hủy trước khi NCC trả lời", (await getOrder(ctx.ownerAccess, c.order.id)).version);
-    await expect(respondSupplierLink(stale.url.split("/").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_STALE" });
+    await expect(respondSupplierLink(stale.url.split("#").pop()!, { decision: "CONFIRMED" })).rejects.toMatchObject({ code: "LINK_STALE" });
     expect(await getDb().supplierConfirmation.count({ where: { orderId: { in: [a.order.id, b.order.id, c.order.id] } } })).toBe(0);
   });
 
@@ -415,7 +415,7 @@ describe("supplier confirmation link security", () => {
     const ctx = await setup();
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
-    const token = link.url.split("/").pop()!;
+    const token = link.url.split("#").pop()!;
     await respondSupplierLink(token, { decision: "CONFIRMED" });
     const db = getDb();
     const rows = await db.$queryRaw<{ n: bigint }[]>`

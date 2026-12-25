@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 
-export type ApiError = { code: string; message: string; details?: { path: string; message: string }[] };
+export type ApiError = { code: string; message: string; details?: { path: string; message: string }[] | { reason?: string; documentId?: string } };
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
 
 /**
@@ -29,7 +29,7 @@ export async function apiWrite<T>(
   method: "POST" | "PATCH" | "PUT" | "DELETE",
   url: string,
   body: unknown,
-  opts: { key: string; ifMatch?: number },
+  opts: { key: string; ifMatch?: number; /** supplier link token: sent as a header, never in the URL */ bearer?: string },
 ): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, {
@@ -38,6 +38,7 @@ export async function apiWrite<T>(
         "content-type": "application/json",
         "idempotency-key": opts.key,
         ...(opts.ifMatch ? { "if-match": String(opts.ifMatch) } : {}),
+        ...(opts.bearer ? { authorization: `Bearer ${opts.bearer}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
@@ -50,11 +51,39 @@ export async function apiWrite<T>(
   }
 }
 
-/** multipart upload of one file (evidence, invoices). The browser sets the boundary; the key is one per file. */
-export async function apiUpload<T>(url: string, file: File, opts: { key: string }): Promise<ApiResult<T>> {
+/** Above this size the file goes straight to storage: Vercel refuses request bodies over 4.5 MB. */
+const DIRECT_UPLOAD_BYTES = 4 * 1024 * 1024;
+type DirectUpload = { mode: "multipart" } | { mode: "direct"; uploadId: string; url: string; headers: Record<string, string> };
+
+/**
+ * Uploads one file (invoice or delivery evidence) and returns the saved document. Small files go through the app;
+ * large ones go to private storage with a short-lived signed URL, and the server then checks and accepts them.
+ */
+export async function apiUpload<T>(
+  storeId: string,
+  file: File,
+  opts: { purpose: "INVOICE" | "EVIDENCE"; key: string; fields?: Record<string, string> },
+): Promise<ApiResult<T>> {
+  const base = `/api/v1/stores/${storeId}`;
+  if (file.size > DIRECT_UPLOAD_BYTES) {
+    const begun = await apiWrite<DirectUpload>("POST", `${base}/uploads`, { purpose: opts.purpose, size: file.size, contentType: file.type, fileName: file.name }, { key: crypto.randomUUID() });
+    if (!begun.ok) return begun;
+    if (begun.data.mode === "direct") {
+      try {
+        // no cookies, no referrer: this request leaves the app
+        const put = await fetch(begun.data.url, { method: "PUT", headers: begun.data.headers, body: file, credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!put.ok) return { ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Storage refused the upload" } };
+      } catch {
+        return { ok: false, error: { code: "NETWORK", message: "Network error" } };
+      }
+      return apiWrite<T>("POST", `${base}/uploads/${begun.data.uploadId}/complete`, opts.fields ?? {}, { key: opts.key });
+    }
+  }
+  const url = `${base}/${opts.purpose === "EVIDENCE" ? "evidence" : "documents"}`;
   try {
     const form = new FormData();
     form.set("file", file);
+    for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
     const res = await fetch(url, { method: "POST", headers: { "idempotency-key": opts.key }, body: form, credentials: "same-origin" });
     const json = await res.json().catch(() => null);
     if (res.ok && json && "data" in json) return { ok: true, data: json.data as T };
@@ -66,4 +95,4 @@ export async function apiUpload<T>(url: string, file: File, opts: { key: string 
 
 /** Field paths that failed validation, e.g. {"sku": true}. */
 export const fieldErrors = (e?: ApiError) =>
-  Object.fromEntries((e?.details ?? []).map((d) => [d.path.split(".")[0] ?? d.path, true])) as Record<string, boolean>;
+  Object.fromEntries((Array.isArray(e?.details) ? e.details : []).map((d) => [d.path.split(".")[0] ?? d.path, true])) as Record<string, boolean>;

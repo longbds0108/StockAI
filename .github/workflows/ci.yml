@@ -68,6 +68,11 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Backup, restore and rollback drill
+        run: DRILL_SOURCE_URL="$TEST_DATABASE_URL" packages/db/scripts/drill.sh
+      - run: pnpm --filter @stockai/worker build
+      - name: Worker failure drills (kill -9, SIGTERM, database and storage outage)
+        run: pnpm --filter @stockai/worker resilience
       - run: pnpm build
       - run: pnpm --filter @stockai/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
@@ -77,3 +82,39 @@ jobs:
           name: playwright-traces
           path: apps/web/test-results
           retention-days: 7
+
+  worker-image:
+    name: Worker image
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stockai
+          POSTGRES_PASSWORD: stockai
+          POSTGRES_DB: stockai_image_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U stockai" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway credentials
+      DATABASE_URL: postgresql://stockai:stockai@localhost:5432/stockai_image_test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/worker/Dockerfile -t stockai-worker .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - name: Runs as a normal user, answers its health check, stops cleanly
+        run: |
+          docker run -d --name worker --network host -e DATABASE_URL -e STORAGE_DRIVER=local -e STORAGE_LOCAL_DIR=/tmp/docs -e WORKER_HEALTH_PORT=3190 stockai-worker
+          for i in $(seq 1 30); do curl -fsS localhost:3190/ready && break; sleep 1; done
+          curl -fsS localhost:3190/ready
+          test "$(docker exec worker id -u)" != 0
+          docker stop -t 30 worker
+          docker logs worker
+          test "$(docker inspect -f '{{.State.ExitCode}}' worker)" = 0

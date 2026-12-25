@@ -14,7 +14,7 @@ export default async function setup() {
   if (!/e2e/i.test(name)) throw new Error(`Refusing to use non-E2E database "${name}"`);
   execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
     cwd: path.resolve(__dirname, "../../../packages/db"),
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, DATABASE_URL: url, DIRECT_URL: url },
     stdio: "pipe",
   });
 }

@@ -174,12 +174,12 @@ describe("tokens, money and text", () => {
       shippingFeeVnd: 0n,
       totalVnd: 50000n,
       expectedDeliveryDate: "2026-12-30",
-      url: "https://example.test/supplier/abc",
+      url: "https://example.test/supplier#abc",
       expiresAt: new Date("2026-12-31T00:00:00Z"),
     });
     expect(text).toContain("Tạp hóa An");
     expect(text).toContain("Coca-Cola: 5 lon");
-    expect(text).toContain("https://example.test/supplier/abc");
+    expect(text).toContain("https://example.test/supplier#abc");
     expect(text).not.toMatch(/[\u0000-\u0008]/);
   });
 });

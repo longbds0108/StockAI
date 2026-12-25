@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { getStorage } from "@/lib/server/services/uploads";
 import { ExtractionError, PdfTextProvider, TesseractProvider, drainJobs, type ExtractionProvider, type ReviewDraft } from "@stockai/documents";
 import { makeBlankPdf, makeInvoicePng, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
 import type { Actor } from "@/lib/server/auth/actor";
@@ -41,7 +42,7 @@ const jsonReq = (method: string, path: string, body: unknown, ifMatch?: number) 
     body: JSON.stringify(body),
   });
 const getReq = (path: string) => new Request(`${ORIGIN}${path}`, { headers: { origin: ORIGIN } });
-const runWorker = (providers = realProviders) => drainJobs({ db: getDb(), storage: docs.getStorage(), providers });
+const runWorker = (providers = realProviders) => drainJobs({ db: getDb(), storage: getStorage(), providers });
 
 async function storeWithCatalog() {
   const { store, owner } = await makeStore("Docs store");

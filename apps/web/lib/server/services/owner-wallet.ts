@@ -53,7 +53,7 @@ async function requireArcStore(access: StoreAccess) {
 /** Step 1: a short-lived challenge the owner signs with the wallet's passkey. */
 export async function startOwnerWalletLink(access: StoreAccess) {
   await requireArcStore(access);
-  if (hitRateLimit(`owner-wallet:${access.userId}`, 20, 10 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many wallet requests");
+  if (await hitRateLimit(`owner-wallet:${access.userId}`, 20, 10 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many wallet requests");
   return issueLinkChallenge(access.userId, access.storeId);
 }
 

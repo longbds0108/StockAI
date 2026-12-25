@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { createStorage, enqueueOcr, inspectFile, newObjectKey, OCR_JOB, type DocumentStorage, type ReviewDraft, type ReviewLine } from "@stockai/documents";
+import { commitUpload, enqueueOcr, inspectFile, OCR_JOB, type ReviewDraft, type ReviewLine } from "@stockai/documents/web";
 import { foldVi } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
 import { AppError, type DocumentDraftInput } from "@stockai/shared";
 import { getDb } from "../db";
-import { getEnv } from "../env";
 import { isUuid, type StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
 import { recordAudit } from "./audit";
+import { getStorage, storeVerified } from "./uploads";
 import { applyMovement } from "./inventory";
 import { OPEN_ORDER_STATUSES, type OrderStatus } from "../procurement/state";
 import type { Tx } from "./procurement-common";
@@ -18,15 +18,6 @@ import { UNLINKED_REASON_MIN_LENGTH, sharesProduct, supplierCompatible } from ".
  * a reviewer edits and confirms. Only confirmation writes stock (RECEIPT movements, source DOCUMENT),
  * once, in one transaction. OCR text is untrusted data throughout.
  */
-
-const g = globalThis as unknown as { __stockaiStorage?: DocumentStorage };
-export function getStorage(): DocumentStorage {
-  if (!g.__stockaiStorage) g.__stockaiStorage = createStorage({ STORAGE_LOCAL_DIR: getEnv().STORAGE_LOCAL_DIR });
-  return g.__stockaiStorage;
-}
-export function resetStorageForTests() {
-  g.__stockaiStorage = undefined;
-}
 
 const RETENTION_DAYS = 365 * 2;
 const FILE_REASON_STATUS: Record<string, "FILE_TOO_LARGE" | "UNSUPPORTED_FILE" | "VALIDATION_FAILED"> = {
@@ -91,10 +82,11 @@ const toDto = (d: DocRow): DocumentDto => ({
 
 export async function uploadDocument(
   access: StoreAccess,
-  input: { bytes: Uint8Array; fileName: string; source: "UPLOAD" | "CAMERA" },
+  /** uploadId: the bytes came from a direct upload that already has its record */
+  input: { bytes: Uint8Array; fileName: string; source: "UPLOAD" | "CAMERA"; uploadId?: string },
   requestId?: string,
 ): Promise<DocumentDto> {
-  if (hitRateLimit(`doc-upload:${access.storeId}:${access.userId}`, 30, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many uploads");
+  if (await hitRateLimit(`doc-upload:${access.storeId}:${access.userId}`, 30, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many uploads");
   const info = await inspectFile(input.bytes);
   if (!info.ok) throw new AppError(FILE_REASON_STATUS[info.reason] ?? "VALIDATION_FAILED", "The file cannot be used", { reason: info.reason });
 
@@ -103,11 +95,10 @@ export async function uploadDocument(
   const existing = await db.document.findUnique({ where: { storeId_sha256: { storeId: access.storeId, sha256 } }, select: { id: true } });
   if (existing) throw new AppError("DOCUMENT_DUPLICATE", "This file was already uploaded", { documentId: existing.id });
 
-  const objectKey = newObjectKey(access.storeId);
-  await getStorage().put(objectKey, input.bytes);
   const fileName = input.fileName.replace(/[\u0000-\u001f\u007f/\\]/g, "_").trim().slice(0, 200) || "chung-tu";
   try {
-    const row = await db.$transaction(async (tx) => {
+    const row = await storeVerified(access, { bytes: input.bytes, contentType: info.contentType, purpose: "INVOICE", uploadId: input.uploadId }, ({ objectKey, uploadId }) => db.$transaction(async (tx) => {
+      if (!(await commitUpload(tx, uploadId))) throw new AppError("UPLOAD_EXPIRED", "This upload has expired or was already used");
       const doc = await tx.document.create({
         data: {
           storeId: access.storeId,
@@ -136,10 +127,10 @@ export async function uploadDocument(
         requestId,
       });
       return doc;
-    });
+    }));
     return toDto(row);
   } catch (err) {
-    // a concurrent upload of the same bytes won the unique (store, sha256); the stored copy is unused
+    // a concurrent upload of the same bytes won the unique (store, sha256); the stored copy was removed
     if (isUniqueViolation(err)) {
       const winner = await db.document.findUnique({ where: { storeId_sha256: { storeId: access.storeId, sha256 } }, select: { id: true } });
       throw new AppError("DOCUMENT_DUPLICATE", "This file was already uploaded", { documentId: winner?.id });
@@ -378,7 +369,7 @@ export async function confirmDocument(
 
 /** Queue another OCR attempt for a failed document (new outbox job, attempt n+1). */
 export async function retryDocument(access: StoreAccess, documentId: string, requestId?: string) {
-  if (hitRateLimit(`doc-retry:${access.storeId}:${access.userId}`, 20, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many retries");
+  if (await hitRateLimit(`doc-retry:${access.storeId}:${access.userId}`, 20, 60 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many retries");
   const doc = await findDoc(access, documentId);
   if (doc.status !== "FAILED" || doc.draft) throw new AppError("DOCUMENT_STATE", "Only a failed document can be retried");
   return getDb().$transaction(async (tx) => {

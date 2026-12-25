@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { AppError, type ApiFailure } from "@stockai/shared";
+import { isDatabaseUnavailable } from "@stockai/db";
+import { StorageError } from "@stockai/documents/storage";
+import { AppError, logEvent, safeErrorMessage, type ApiFailure } from "@stockai/shared";
 import { ZodError } from "zod";
 import { getActor, type Actor } from "../auth/actor";
 import { getEnv } from "../env";
@@ -62,8 +64,13 @@ function failure(err: unknown, requestId: string): { status: number; body: ApiFa
   if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "P2028") {
     return { status: 503, body: { error: { code: "BUSY", message: "The store is busy with other updates. Try again in a moment.", requestId } } };
   }
-  // Unexpected: log server-side without request bodies; never return internals.
-  console.error(`[api] ${requestId} unhandled error:`, err instanceof Error ? err.message : "unknown");
+  // the database or the file storage is unreachable: say so, with a status clients and monitors can act on
+  if (isDatabaseUnavailable(err) || (err instanceof StorageError && err.retryable)) {
+    logEvent("error", "api.dependency_unavailable", { requestId, dependency: err instanceof StorageError ? "storage" : "database", detail: safeErrorMessage(err) });
+    return { status: 503, body: { error: { code: "SERVICE_UNAVAILABLE", message: "The service is temporarily unavailable. Try again shortly.", requestId } } };
+  }
+  // Unexpected: log server-side without request bodies; never return internals. Tokens and URLs are redacted.
+  logEvent("error", "api.unhandled", { requestId, detail: safeErrorMessage(err) });
   return { status: 500, body: { error: { code: "INTERNAL", message: "Something went wrong", requestId } } };
 }
 
@@ -104,7 +111,8 @@ export function apiRoute<P extends Record<string, string> = Record<string, never
   opts: {
     /**
      * Set false only for writes that must not be replayed from storage (e.g. a fresh, short-lived
-     * challenge) and that change no data: the response is then never persisted in idempotency_records.
+     * challenge, a supplier link, a signed upload URL): the response is then never persisted in
+     * idempotency_records. A repeat runs again, so the handler must be safe to repeat.
      * CSRF and session checks still apply.
      */
     storeResponse?: boolean;
@@ -206,6 +214,18 @@ export function publicRoute<P extends Record<string, string> = Record<string, ne
   };
 }
 
+const STREAM_CHUNK = 256 * 1024;
+function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let at = 0;
+  return new ReadableStream({
+    pull(c) {
+      if (at >= bytes.byteLength) return c.close();
+      c.enqueue(new Uint8Array(bytes.subarray(at, at + STREAM_CHUNK)));
+      at += STREAM_CHUNK;
+    },
+  });
+}
+
 /** Reads `If-Match: <version>` as a positive integer, or fails with 428-style 400. */
 export function requireIfMatchVersion(req: Request): number {
   const raw = (req.headers.get("if-match") ?? "").replace(/^W\//, "").replace(/"/g, "").trim();
@@ -232,7 +252,9 @@ export function fileRoute<P extends Record<string, string>>(
       const f = await handler({ actor, params: await segment.params, requestId });
       const ascii = f.fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
       const isPdf = f.contentType === "application/pdf";
-      return new Response(new Uint8Array(f.body), {
+      // streamed: Vercel caps buffered responses at 4.5 MB, and a document can be 10 MB. The bytes were already
+      // read and checked against their hash, so a stream can never start and then turn out to be corrupt.
+      return new Response(streamOf(f.body), {
         status: 200,
         headers: {
           "content-type": f.contentType,

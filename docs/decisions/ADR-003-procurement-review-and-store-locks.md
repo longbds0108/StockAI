@@ -2,6 +2,7 @@
 
 - Status: accepted for M3 hardening (2026-12-24, owner request 4dc5). Revisit at M4 if the escrow interface needs a different claim model.
 - Amends: `StockAI_MVP_Technical_Specification.md` §6.2 (order states; `NEEDS_REVIEW` is taken from the spec, not invented here; ADR-001 already amended §6.2) and AGENTS.md "Writes go through withIdempotency()" (for the public supplier answer only).
+- Amended by: [ADR-004](ADR-004-cloud-infrastructure.md) (link token in the URL fragment, rate limits in PostgreSQL, separate forecast-queue lock).
 - Scope: purchase orders, receipts, supplier links, daily sales. No on-chain work.
 
 ## Context
@@ -49,7 +50,7 @@ from the OCR invoice, once from the goods receipt); (5) cancel was allowed after
    and the status is `APPROVED`; if not, it rolls back, including the claim. A second request returns the first
    answer with `replayed: true`. Stale, expired and revoked links return distinct codes
    (`LINK_STALE`, `LINK_EXPIRED`, `LINK_REVOKED`). `GET` never changes state; `viewCount` was removed.
-   Rate limit: 60 requests per hour per token hash (in-memory; see limitations).
+   Rate limit: 60 requests per hour per token hash (in memory in M3; in PostgreSQL and also per address since ADR-004).
 7. **Daily sales** run inside `withStoreLock`; a second entry for the same product and day returns
    `DAILY_SALE_EXISTS`.
 

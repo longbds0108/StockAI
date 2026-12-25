@@ -157,6 +157,7 @@ model Store {
   purchaseOrders     PurchaseOrder[]
   supplierWallets    SupplierWallet[]
   escrowTerms        OrderEscrowTerm[]
+  storageUploads StorageUpload[]
   purchaseOrderLines PurchaseOrderLine[]
   orderEvents        OrderEvent[]
   approvals          Approval[]
@@ -1221,4 +1222,54 @@ model DeliveryProof {
 
   @@index([storeId, orderId])
   @@map("delivery_proofs")
+}
+
+/**
+ * ---------------- Cloud infrastructure (M3.1, ADR-004) ----------------
+ */
+
+/// Fixed-window counters shared by every web instance. The key is a SHA-256 digest (no email, IP or token).
+model RateLimit {
+  keyHash String   @id @map("key_hash") @db.Char(64)
+  count   Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz(6)
+
+  @@index([resetAt])
+  @@map("rate_limits")
+}
+
+/// Written before an object goes to storage; COMMITTED in the same transaction as the document row.
+model StorageUpload {
+  id           String    @id @default(uuid()) @db.Uuid
+  storeId      String    @map("store_id") @db.Uuid
+  createdBy    String    @map("created_by") @db.Uuid
+  purpose      String
+  status       String    @default("PENDING")
+  objectKey    String    @unique @map("object_key")
+  stagingKey   String?   @unique @map("staging_key")
+  fileName     String?   @map("file_name")
+  declaredSize Int?      @map("declared_size")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([status, expiresAt])
+  @@map("storage_uploads")
+}
+
+/// Last sign of life of each background worker process.
+model WorkerHeartbeat {
+  workerId   String    @id @map("worker_id")
+  jobs       String
+  version    String?
+  startedAt  DateTime  @map("started_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @map("last_seen_at") @db.Timestamptz(6)
+  jobsDone   Int       @default(0) @map("jobs_done")
+  jobsFailed Int       @default(0) @map("jobs_failed")
+  stoppedAt  DateTime? @map("stopped_at") @db.Timestamptz(6)
+
+  @@index([lastSeenAt])
+  @@map("worker_heartbeats")
 }

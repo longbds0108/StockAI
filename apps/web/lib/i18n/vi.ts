@@ -38,6 +38,8 @@ export const ERROR_TEXT: Record<string, string> = {
   LINK_EXPIRED: "Liên kết đã hết hạn. Hãy nhờ cửa hàng gửi liên kết mới.",
   LINK_REVOKED: "Liên kết đã bị thu hồi hoặc đã được trả lời.",
   LINK_STALE: "Đơn đã thay đổi sau khi gửi liên kết. Hãy nhờ cửa hàng gửi lại.",
+  SERVICE_UNAVAILABLE: "Hệ thống tạm thời gián đoạn. Hãy thử lại sau ít phút.",
+  UPLOAD_EXPIRED: "Lượt tải lên đã hết hạn. Hãy chọn lại file.",
   BUSY: "Cửa hàng đang có nhiều cập nhật cùng lúc. Thử lại sau vài giây.",
   INVOICE_MATCHES_ORDER: "Hóa đơn này khớp với đơn nhập đang mở. Gắn hóa đơn vào đơn đó hoặc ghi lý do.",
   INVOICE_SUPPLIER_MISMATCH: "Nhà cung cấp trên hóa đơn không khớp với đơn đã chọn.",
@@ -154,6 +156,9 @@ export const DOCUMENT_ERROR_LABEL: Record<string, string> = {
   TIMEOUT: "Đọc chứng từ quá lâu. Thử lại sau.",
   ENGINE_FAILED: "Bộ đọc chữ gặp lỗi. Thử lại sau.",
   UNSUPPORTED: "Không đọc được loại file này. Hãy nhập tay.",
+  STORAGE_UNAVAILABLE: "Kho lưu file đang gián đoạn. Hệ thống sẽ tự đọc lại.",
+  FILE_MISSING: "Không tìm thấy file gốc. Hãy tải lại chứng từ.",
+  ATTEMPTS_EXHAUSTED: "Đã thử nhiều lần nhưng không đọc được. Hãy nhập tay.",
 };
 
 export const FILE_REJECT_LABEL: Record<string, string> = {

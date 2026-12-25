@@ -42,14 +42,27 @@ export async function claimForecastJob(db: Db): Promise<Claimed | null> {
 export type ForecastJobDeps = {
   db: Db;
   log?: (msg: string, meta?: Record<string, unknown>) => void;
+  /** ids of jobs this process is running now; handed back on shutdown */
+  active?: Set<string>;
+  /** checked between jobs: true stops claiming new ones */
+  stopping?: () => boolean;
   /** test hook: runs after the inputs were read and computed, before the result is published */
   afterCompute?: () => Promise<void>;
 };
 
 export async function runOneForecastJob(deps: ForecastJobDeps): Promise<"idle" | "done" | "retry" | "failed" | "skipped"> {
-  const { db } = deps;
-  const job = await claimForecastJob(db);
+  const job = await claimForecastJob(deps.db);
   if (!job) return "idle";
+  deps.active?.add(job.id);
+  try {
+    return await runClaimed(deps, job);
+  } finally {
+    deps.active?.delete(job.id);
+  }
+}
+
+async function runClaimed(deps: ForecastJobDeps, job: Claimed): Promise<"done" | "retry" | "failed" | "skipped"> {
+  const { db } = deps;
   const run = await db.forecastRun.findUnique({ where: { id: job.aggregate_id } });
   const finishJob = (status: "DONE" | "FAILED", lastError: string | null = null) =>
     db.outboxJob.update({ where: { id: job.id }, data: { status, lockedAt: null, lastError } });
@@ -108,7 +121,7 @@ export async function runOneForecastJob(deps: ForecastJobDeps): Promise<"idle" |
 
 export async function drainForecastJobs(deps: ForecastJobDeps, max = 20) {
   const results: string[] = [];
-  for (let i = 0; i < max; i++) {
+  for (let i = 0; i < max && !deps.stopping?.(); i++) {
     const r = await runOneForecastJob(deps);
     if (r === "idle") break;
     results.push(r);
