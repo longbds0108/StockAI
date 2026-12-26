@@ -113,7 +113,7 @@ Migration chỉ thêm bảng và cột, bản đang chạy vẫn dùng được.
 
 Chỉ sau khi demo ở đợt 3 đạt.
 
-**5.1. Email đăng nhập.** Nếu muốn đăng nhập bằng mã email trên bản công khai thì cần một tài khoản Resend và một tên miền gửi thư đã xác minh. Chưa có thì bản công khai vẫn đăng nhập bằng Google, và ví vẫn mở được bằng mã do Circle gửi.
+**5.1. Email đăng nhập.** Dùng một tài khoản Gmail để gửi mã. Tạo thêm một mật khẩu ứng dụng riêng, tên `StockAI login`, tại https://myaccount.google.com/apppasswords, rồi điền thẳng vào Vercel ở bước 5.3. Gmail giới hạn số thư mỗi ngày, đủ cho bản demo.
 
 **5.2. Railway.** Tạo dịch vụ trống trước, để nó không khởi động khi còn thiếu cấu hình, rồi tạo vai trò database (chuỗi kết nối vào clipboard):
 ```bash
@@ -134,7 +134,7 @@ bash packages/db/scripts/setup-payments.sh
 | `ARC_FACTORY_ADDRESS` | có | có | `contracts/deployments/arc-testnet.json` | Không |
 | `ARC_RESOLVER_ADDRESS` | không | có | Ví ở 1.4 | Không |
 | `CIRCLE_APP_ID` | không | có | `.env` | Không |
-| `EMAIL_PROVIDER` = `resend`, `EMAIL_FROM`, `RESEND_API_KEY` | không | nếu làm 5.1 | Resend | **Key: có** |
+| `EMAIL_PROVIDER` = `gmail`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` | không | có | Bước 5.1 | **Mật khẩu: có** |
 | `ENABLE_ARC_TESTNET` = `true` | đã có trong cấu hình | có | | Không |
 
 **5.4. Áp dụng:**

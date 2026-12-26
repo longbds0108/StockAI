@@ -10,10 +10,10 @@ import { createStorage, STORAGE_ENV_NAMES, storageConfigProblems, type StorageEn
 export const FORBIDDEN_SECRETS = [
   "CIRCLE_API_KEY",
   "CIRCLE_ENTITY_SECRET",
-  "CIRCLE_CLIENT_KEY",
   "AUTH_SECRET",
   "GOOGLE_CLIENT_SECRET",
   "RESEND_API_KEY",
+  "GMAIL_APP_PASSWORD",
   "LLM_API_KEY",
   "DIRECT_URL", // the migration role's connection: it can change the schema
 ] as const;

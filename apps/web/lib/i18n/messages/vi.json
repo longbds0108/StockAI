@@ -105,7 +105,7 @@
   "auth.developmentModeLocal": "Chế độ phát triển (local)",
   "auth.emailSignInIsNotConfigured": "Đăng nhập bằng email chưa được cấu hình trên máy chủ này.",
   "auth.googleSignInIsNotConfigured": "Đăng nhập Google chưa được cấu hình trên máy chủ này.",
-  "auth.noEmailServiceIsSetUp": "Chưa có dịch vụ email. Liên kết cho {email}:",
+  "auth.noEmailServiceIsSetUp": "Không có thư nào được gửi, vì máy này chưa cài dịch vụ email. Nhập mã này để đăng nhập với {email}:",
   "auth.noPasswordNeededChooseOneOf": "Không cần mật khẩu. Chọn một trong ba cách bên dưới.",
   "auth.or": "hoặc",
   "auth.sendAgain": "Gửi lại mã",

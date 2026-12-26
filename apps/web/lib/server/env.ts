@@ -23,7 +23,10 @@ const schema = z
     GOOGLE_CLIENT_ID: z.string().optional().default(""),
     GOOGLE_CLIENT_SECRET: z.string().optional().default(""),
     // Sign-in email. Without a provider, email sign-in is off outside APP_ENV=local and the login page says so.
-    EMAIL_PROVIDER: z.enum(["", "resend"]).default(""),
+    EMAIL_PROVIDER: z.enum(["", "gmail", "resend"]).default(""),
+    // gmail: the account that sends, and an app password of it (Google shows it in four groups; the spaces do not count)
+    GMAIL_USER: z.string().trim().optional().default(""),
+    GMAIL_APP_PASSWORD: z.string().optional().default("").transform((v) => v.replace(/\s/g, "")),
     EMAIL_FROM: z.string().optional().default(""),
     RESEND_API_KEY: z.string().optional().default(""),
     ENABLE_ARC_TESTNET: bool,
@@ -59,6 +62,10 @@ const schema = z
   .superRefine((v, ctx) => {
     const bad = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
     for (const p of storageConfigProblems(v)) bad("STORAGE_DRIVER", p);
+    if (v.EMAIL_PROVIDER === "gmail") {
+      if (!/^[^\s<>@,;"]+@[^\s<>@,;"]+$/.test(v.GMAIL_USER)) bad("GMAIL_USER", "Must be the address of the Gmail account that sends the codes");
+      if (!/^[a-z]{16}$/i.test(v.GMAIL_APP_PASSWORD)) bad("GMAIL_APP_PASSWORD", "Must be an app password of 16 letters, not the password of the account");
+    }
     if (v.EMAIL_PROVIDER === "resend") {
       if (!v.RESEND_API_KEY) bad("RESEND_API_KEY", "Required for EMAIL_PROVIDER=resend");
       if (!/^[^<>\r\n]*<[^\s<>@]+@[^\s<>@]+>$|^[^\s<>@]+@[^\s<>@]+$/.test(v.EMAIL_FROM)) bad("EMAIL_FROM", "Must be an address, or Name <address>");
@@ -132,5 +139,5 @@ export function resetEnvCacheForTests() {
 }
 /** Email sign-in works: the code is shown on the page in local development, a real provider sends it anywhere else. */
 export const emailEnabled = () => devEmailTransport() || getEnv().EMAIL_PROVIDER !== "";
-/** Codes are shown and printed to the server console only in local development. */
-export const devEmailTransport = () => getEnv().APP_ENV === "local";
+/** Codes are shown and printed to the server console only in local development, and only while no provider is set. */
+export const devEmailTransport = () => getEnv().APP_ENV === "local" && getEnv().EMAIL_PROVIDER === "";

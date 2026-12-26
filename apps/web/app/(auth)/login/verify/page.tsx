@@ -44,8 +44,8 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
       <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-blush text-primary">
         <MailCheck size={22} />
       </span>
-      <h1 className="heading mt-4 text-[1.5rem]">{t("auth.checkYourEmail")}</h1>
-      <p className="mt-2 break-words text-[15px] text-muted">{t("auth.weSentYouACode", { email })}</p>
+      <h1 className="heading mt-4 text-[1.5rem]">{t(dev ? "auth.code" : "auth.checkYourEmail")}</h1>
+      {!dev && <p className="mt-2 break-words text-[15px] text-muted">{t("auth.weSentYouACode", { email })}</p>}
       {error ? (
         <p role="alert" className="alert-error mt-5 text-left">{t(ERRORS[error] ?? "auth.signInFailedPleaseTryAgain")}</p>
       ) : (

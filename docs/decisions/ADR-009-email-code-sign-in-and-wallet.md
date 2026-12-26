@@ -8,7 +8,7 @@
 
 | | Sign-in to StockAI | Owner's wallet |
 |---|---|---|
-| Who sends the code | StockAI (Resend; locally the page shows it) | Circle, through the SMTP server set in Circle Console |
+| Who sends the code | StockAI (through a Gmail account or Resend; locally, without either, the page shows it) | Circle, through the SMTP server set in Circle Console |
 | Where it is typed | StockAI's page | Circle's own window. StockAI never sees it |
 | What it opens | The account | The wallet, until the page is closed or reloaded |
 | Alternative | Google | None |
@@ -21,6 +21,7 @@ Being signed in is not enough to move money: whoever finds an open browser still
 - Five wrong tries void the code, also for the right answer; at most 50 tries a day for one address, and 30 in 10 minutes from one client. Tries are counted in the database before the code is looked at.
 - Auth.js still compares the code and makes the session. Its own address for that, `/api/auth/callback/email`, answers 404 from outside, because a guess there would not be counted.
 - The email holds a code and no link, so a mail scanner cannot use it up.
+- Sending through Gmail was added at the owner's wish: it needs no domain. The server is fixed (`smtp.gmail.com`, encrypted), and the app password can send as that account and read its mail, so it is a secret of the web app only.
 - Passkey sign-in is removed. The table `Authenticator` stays, unused, because migrations only add.
 
 ## 3. The owner's wallet

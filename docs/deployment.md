@@ -67,7 +67,8 @@ After a release, check production without changing it: `bash packages/db/scripts
 | `STORAGE_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` |
 | `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | bucket and the **web** token |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional. Redirect URI: `<APP_URL>/api/auth/callback/google` |
-| `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | optional: `resend`, a sender on a domain verified there, and its key |
+| `EMAIL_PROVIDER`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` | sign-in codes through Gmail: `gmail`, the address, and an app password of that account. **Secret.** Google limits how many messages an account may send a day: enough for a demo, not for many stores |
+| `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | or through Resend: `resend`, a sender on a domain verified there, and its key |
 | `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the assistant on; empty model = `deepseek-flash`. It explains, and shows draft orders that the app calculated; it cannot order, sign or pay. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
 | `ENABLE_ARC_TESTNET` | `true` only after section 5 is done. New stores are then Arc Testnet stores with a vault |
 | `CIRCLE_APP_ID` | Circle Console, Wallets, User Controlled, Configurator: the App ID. Public |

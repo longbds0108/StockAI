@@ -86,7 +86,7 @@ the worker must use the same one), `WORKER_POLL_MS`, `WORKER_HEALTH_PORT`, `IMPO
 
 There is no email service in local development. After you enter an email on `/login`, the
 next page shows the code for that browser only. The code is also printed in the server log. Outside `APP_ENV=local`, email sign-in is off, and the login page says so, until
-`EMAIL_PROVIDER=resend` is configured.
+`EMAIL_PROVIDER` is `gmail` or `resend`. With a provider set the code is emailed, locally too, and never shown on the page.
 
 ### Demo data
 

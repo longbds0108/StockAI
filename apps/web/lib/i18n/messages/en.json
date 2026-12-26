@@ -105,7 +105,7 @@
   "auth.developmentModeLocal": "Development mode (local)",
   "auth.emailSignInIsNotConfigured": "Email sign-in is not configured on this server.",
   "auth.googleSignInIsNotConfigured": "Google sign-in is not configured on this server.",
-  "auth.noEmailServiceIsSetUp": "No email service is set up. Link for {email}:",
+  "auth.noEmailServiceIsSetUp": "No email was sent, because no email service is set up here. Type this code to sign in as {email}:",
   "auth.noPasswordNeededChooseOneOf": "No password needed. Choose one of the three ways below.",
   "auth.or": "or",
   "auth.sendAgain": "Send a new code",
