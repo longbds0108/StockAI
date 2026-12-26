@@ -97,6 +97,17 @@ pnpm --filter @stockai/payment-worker start
 ```
 Chủ dự án mở `http://localhost:3000` và làm theo mục 3. Xong thì lấy bằng chứng, tắt payment worker trên máy.
 
+**Đã xong ngày 2026-12-26:** tạo két, nạp tiền, một đơn trả đủ, một đơn vượt hạn mức bị từ chối, một đơn tranh chấp chia đôi ([bằng chứng](evidence/MVP-FINAL.md#42-on-arc-testnet-2026-12-26)). **Còn lại** trước khi bật thanh toán công khai, trên cùng két đó (đang có 14,50 USDC):
+
+| Lệnh | ⛔ Ai ký | Phải thấy | Két | Khóa |
+|---|---|---|---|---|
+| Uỷ quyền một đơn 0,25 | Chủ, rồi ví thực thi tự khóa | "Tiền đã khoá" | 14,25 | 0,25 |
+| Từ chối trên chuỗi | NCC | "Đã trả lại vào két" | 14,50 | 0 |
+| Đóng băng | Chủ | Uỷ quyền một đơn khác: app từ chối, két đang đóng băng | 14,50 | 0 |
+| Rút tiền: 1 | Chủ | Rút được dù đang đóng băng | 13,50 | 0 |
+| Mở đóng băng | Chủ | Két hoạt động lại | 13,50 | 0 |
+| Đối chiếu với chuỗi | Không ai, chỉ đọc | "Không có khác biệt" | 13,50 | 0 |
+
 ### Đợt 4. ⛔ Production: database rồi code, thanh toán vẫn tắt
 
 Neon Console, Branches, New branch từ `production`, tên `mvp-check`. Nút Connect, tài khoản chủ, tắt "Connection pooling", copy chuỗi, rồi thử trước:
@@ -109,11 +120,15 @@ bash ~/Downloads/StorkAi/packages/db/scripts/migrate-neon.sh --production
 ```
 Migration chỉ thêm bảng và cột, bản đang chạy vẫn dùng được. Sau đó ⛔ merge vào `main` bằng **một commit gộp (squash)**. Vercel tự deploy. Thanh toán vẫn tắt vì `ENABLE_ARC_TESTNET` chưa bật.
 
+**Email đăng nhập, ngay sau khi merge.** Tạo thêm một mật khẩu ứng dụng Gmail riêng, tên `StockAI login`, tại https://myaccount.google.com/apppasswords. Điền vào Vercel, Production: `EMAIL_PROVIDER` = `gmail`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, rồi Redeploy. **Không thêm trước khi merge:** bản cũ không hiểu giá trị `gmail` và sẽ không khởi động nếu được deploy lại. Trong lúc chưa có email, đăng nhập bằng Google vẫn dùng được. Gmail giới hạn số thư mỗi ngày, đủ cho bản demo.
+
+Kiểm tra: `/api/health/ready` trả về `ready`, đăng nhập được bằng cả Google và mã email, và `bash packages/db/scripts/check-production.sh` đạt.
+
 ### Đợt 5. ⛔ Bật thanh toán testnet trên bản công khai
 
-Chỉ sau khi demo ở đợt 3 đạt.
+Chỉ sau khi mọi trường hợp ở đợt 3 đạt và đợt 4 chạy ổn.
 
-**5.1. Email đăng nhập.** Dùng một tài khoản Gmail để gửi mã. Tạo thêm một mật khẩu ứng dụng riêng, tên `StockAI login`, tại https://myaccount.google.com/apppasswords, rồi điền thẳng vào Vercel ở bước 5.3. Gmail giới hạn số thư mỗi ngày, đủ cho bản demo.
+**5.1. Circle.** Không cần khai báo gì thêm cho tên miền công khai: máy chủ thư đã khai ở 1.1 dùng chung cho mọi tên miền, ví gắn với email chứ không gắn với tên miền.
 
 **5.2. Railway.** Tạo dịch vụ trống trước, để nó không khởi động khi còn thiếu cấu hình, rồi tạo vai trò database (chuỗi kết nối vào clipboard):
 ```bash
@@ -134,8 +149,7 @@ bash packages/db/scripts/setup-payments.sh
 | `ARC_FACTORY_ADDRESS` | có | có | `contracts/deployments/arc-testnet.json` | Không |
 | `ARC_RESOLVER_ADDRESS` | không | có | Ví ở 1.4 | Không |
 | `CIRCLE_APP_ID` | không | có | `.env` | Không |
-| `EMAIL_PROVIDER` = `gmail`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` | không | có | Bước 5.1 | **Mật khẩu: có** |
-| `ENABLE_ARC_TESTNET` = `true` | đã có trong cấu hình | có | | Không |
+| `ENABLE_ARC_TESTNET` = `true` | đã có trong cấu hình | có, **thêm cuối cùng**, sau 5.4 | | Không |
 
 **5.4. Áp dụng:**
 ```bash
@@ -143,9 +157,11 @@ npm install --no-save railway@3.26.0
 railway config plan      # không được có dòng xóa nào
 railway config apply
 ```
-Trên Vercel bấm Redeploy. R2 không cần đổi.
+Log Railway phải có `payments.start` và `payments.executor_ready`. Đạt rồi mới thêm `ENABLE_ARC_TESTNET` = `true` trên Vercel và bấm Redeploy. R2 không cần đổi.
 
-**5.5. Kiểm tra:** log Railway có `payments.start`; `/api/health/ready` trả về `ready`; `bash packages/db/scripts/check-production.sh` đạt.
+**5.5. Kiểm tra:** `/api/health/ready` trả về `ready`. Tắt payment worker trên máy. Database công khai chưa có két nào, nên tạo một cửa hàng mới `(SYNTHETIC)` trên trang công khai và chạy một đơn nhỏ; ⛔ từng giao dịch vẫn cần duyệt.
+
+**Muốn tắt lại:** đổi `ENABLE_ARC_TESTNET` thành `false` trên Vercel, Redeploy, dừng `payment-worker`. Rút tiền khỏi két trước.
 
 ## 3. Golden Arc Testnet Demo
 
