@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { erc20Abi, type Address, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildCalls, CEILINGS, sameCalls, USDC, type VaultAction } from "@stockai/chain";
+import { buildCalls, CEILINGS, sameCalls, USDC, vaultAbi, type VaultAction } from "@stockai/chain";
 import { reconcileVault, syncVault } from "@stockai/chain/db";
 import { drainFundJob, ExecutorRefused, fundStep, type Executor } from "@stockai/chain/fund";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
@@ -402,9 +402,24 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     const id = e.terms!.chainOrderId;
     await act(supplierWallet, { kind: "CONFIRM_ORDER", id });
     await expectCode(prepareOperation(access, { kind: "OPEN_DISPUTE", orderId: o.id }), "DISPUTE_NOT_OPEN");
+    await refreshSupplierEscrow(o.token);
+    const { proofHash } = await declareShipment(o.token, { trackingNumber: "VN-2" });
+    await act(supplierWallet, { kind: "MARK_SHIPPED", id, proofHash });
+    await refreshSupplierEscrow(o.token);
     await receiveGoods(access, o.id, { deliveryRef: "DN-2", lines: [{ orderLineId: o.line, qtyGood: 6, qtyDamaged: 4 }] });
+    // a payment prepared before the dispute
+    const pay = (await prepareOperation(access, { kind: "ACCEPT_RECEIPT", orderId: o.id })).operation;
     const d = await openDispute(access, o.id, { reason: "DAMAGED", description: "Four cans were crushed" });
+    // from here on nobody can pay in full: not with a new request, not with the one from before
+    await expectCode(prepareOperation(access, { kind: "ACCEPT_RECEIPT", orderId: o.id }), "DISPUTE_OPEN");
+    await expectCode(ask(pay.id, "sign"), "DISPUTE_OPEN");
+    await getDb().chainOperation.update({ where: { id: pay.id }, data: { state: "SIGNING" } });
+    await expectCode(ask(pay.id, "send"), "DISPUTE_OPEN");
+    await ask(pay.id, "cancel");
     expect((await sign({ kind: "OPEN_DISPUTE", orderId: o.id })).state).toBe("CONFIRMED");
+    // and on the chain the contract refuses it by itself, whatever the app says
+    const { address } = await getDb().ownerWallet.findUniqueOrThrow({ where: { storeId } });
+    await expect(chain.client.simulateContract({ address: await vault(), abi: vaultAbi, functionName: "acceptReceipt", args: [id as Hex], account: address as Address })).rejects.toThrow("InvalidState");
     await expectCode(resolveDispute(access, d.id, { resolutionNote: "We agreed by phone" }), "ESCROW_OPEN");
     const token = (await resolverLink(access, d.id)).url.split("#")[1]!;
     expect(await viewCase(token)).toMatchObject({ number: expect.any(String), reason: "DAMAGED", escrow: { state: "Disputed" }, resolver: resolver.account.address.toLowerCase() });

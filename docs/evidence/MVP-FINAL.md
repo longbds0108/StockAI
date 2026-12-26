@@ -3,12 +3,12 @@
 - Date: 2026-12-25, brought up to date on 2026-12-26 for the sign-in and wallet by email code, section 4.1 (Asia/Ho_Chi_Minh)
 - Code: branch `feat/p0-completion`, on top of `a15fb77`. The owner approved the commit and the push of this branch on 2026-12-25. **Not merged into `main`; the web app and the workers are not deployed.** Production still runs `a15fb77`.
 - Network for payments: Arc Testnet (chain 5042002), test USDC only
-- **One contract is deployed on Arc Testnet, by one transaction** (section 6). No vault exists and no payment has been made there yet. Every payment in the tests happened on a chain on this computer, with SYNTHETIC data
+- **The main flow has run once on Arc Testnet with real transactions**, on 2026-12-26, with test USDC and SYNTHETIC goods (section 4.2). The app ran on the owner's computer, not on the public site
 - Requirement by requirement: [P0 traceability](P0-traceability.md). Limits: [known limitations](../known-limitations.md)
 
 ## 1. Result in short
 
-The code of the MVP is complete and works from the invoice to the payment of the supplier, in one run of 28 steps in a browser, on a local chain with the real contracts. The factory is deployed on Arc Testnet and the executor's wallet exists at Circle. It is **not finished as a product on Arc Testnet**: no real order has been paid there yet (section 8).
+The code of the MVP is complete and works from the invoice to the payment of the supplier, in one run of 28 steps in a browser, on a local chain with the real contracts. On Arc Testnet a real order was authorized, locked, shipped, received and paid, and a second one was divided by the resolver after a dispute. It is **not finished as a product**: some bad cases were not tried on Arc Testnet, production runs the older version, and there was no audit and no pilot (section 8).
 
 | Definition of done | State |
 |---|---|
@@ -16,8 +16,8 @@ The code of the MVP is complete and works from the invoice to the payment of the
 | USDC is the only currency for new business; old amounts untouched | Yes |
 | Golden flow on a local chain | Yes |
 | Contract with Arc's own USDC | Read-only simulation passed; factory deployed on 2026-12-25 |
-| Golden flow on Arc Testnet with real transactions | **No** |
-| Real Circle executor: wallet exists, no payment yet. Real owner wallet by email code | **No** |
+| Golden flow on Arc Testnet with real transactions | **From the vault to the payment: yes** (section 4.2). Invoice and forecast before it were run on the local chain only |
+| Real Circle executor, real owner wallet by email code | Yes, both signed real transactions |
 | Independent audit | **No** |
 | Pilot with stores | **No** |
 
@@ -101,7 +101,52 @@ Passkeys were removed from the sign-in and from the wallet at the owner's wish. 
 - In the first run the test that counts the sign-in buttons failed twice, because it also counted a button of the development server. The count was corrected and the test passed on both screens.
 - The other browser tests use the new sign-in too. They run on GitHub Actions, not here.
 - Found by the new browser test and fixed: closing Circle's window within a third of a second left the page waiting for ever.
-- **Not tried:** a real code from Circle, a real mail server, a real confirmation.
+- Not tried at that time: a real code from Circle, a real mail server, a real confirmation. All three were used in section 4.2.
+
+### 4.2 On Arc Testnet, 2026-12-26
+
+Real transactions on the public test network, with test USDC, sent from the app on the owner's computer (commit `0aa2e51`) after the owner's approval. The goods and the supplier are SYNTHETIC. The figures below were read from the network, not from the app: [arc-proof.json](arc-proof.json), written by `pnpm proof`, holds 16 events of 2 orders at block 79382364. All 17 transactions (the 15 of that file, the deployment and the approval before the deposit) were then compared with the public explorer: each one is there, succeeded, and is in the same block.
+
+| Step | Signed by | Transaction |
+|---|---|---|
+| Vault created from the factory | Owner's Circle wallet | [`0xa038d5…48e3`](https://explorer.testnet.arc.io/tx/0xa038d5fa4803d0ac4ce60f234c5431c62904f75c2f1f0cb58586d09de51f48e3) |
+| Limits 2, 4, 8 and 4 USDC | Owner | [`0x65edf6…eeef`](https://explorer.testnet.arc.io/tx/0x65edf635c1443b8915f1b5569481b251d49ea2fda5e89cadb9a00c1ed461eeef) |
+| Deposit of 15 USDC, after an approval of exactly that amount | Owner | [`0xfe459d…1d18`](https://explorer.testnet.arc.io/tx/0xfe459d261928f9308f377235501514888d19e98e4f696f2f75d558b6e5661d18), [`0xae927a…d996`](https://explorer.testnet.arc.io/tx/0xae927ad0e223efac18ec68ac2ea6ce1601b13ea0b24aca99a3ca9b53515dd996) |
+| Supplier's wallet allowed, after the supplier signed a message | Owner | [`0xc46a25…b40a`](https://explorer.testnet.arc.io/tx/0xc46a259cfd1509c43a8b263b07a93c1ed452faf30d4d3538e027f8c84100b40a) |
+| Order A, 0.25 USDC: authorized | Owner | [`0xaf4d73…fda8`](https://explorer.testnet.arc.io/tx/0xaf4d7326d94c26328a8e6e553aa35e744ea561160a607634d475639875aefda8) |
+| Order A: locked, once, without a person | Executor (Circle) | [`0x14df23…2e48`](https://explorer.testnet.arc.io/tx/0x14df2381f810acaa506ca32aac53aff335851fb2a457d04349a7817243df2e48) |
+| Order A: confirmed, shipped | Supplier's own wallet | [`0x2465f6…6f18`](https://explorer.testnet.arc.io/tx/0x2465f6e1503967e1e6d54b41f32a63acf01b711436182d7a86fae5f6d29f6f18), [`0x556362…6cbd`](https://explorer.testnet.arc.io/tx/0x5563627516472ad5eba8611b27286895e4db0d8e6aa014c6463615837c966cbd) |
+| Order A: goods received, 0.25 USDC paid to the supplier | Owner | [`0xb74e7b…66b9`](https://explorer.testnet.arc.io/tx/0xb74e7bcfc35da0acfa39d3b9d9bb3d0f6fd25053e69c268294bbd6fed2c066b9) |
+| Order B, 0.50 USDC: authorized, locked | Owner, executor | [`0x621ae7…6299`](https://explorer.testnet.arc.io/tx/0x621ae7a7e5f55387b37210e9c79dd7c2103f3bb83a711f9742cc1c5a7c926299), [`0x9583c7…deba`](https://explorer.testnet.arc.io/tx/0x9583c7731ceead9fe073bc86724b3f9e305652fdd2a0fc13b647393198d6deba) |
+| Order B: confirmed, shipped | Supplier | [`0xe78059…3c93`](https://explorer.testnet.arc.io/tx/0xe78059192f32ff36ef6516ab345e3b57996e508c294ca4a259e9bc231e323c93), [`0xa90aec…4f8d`](https://explorer.testnet.arc.io/tx/0xa90aecb5d11f7dc7986192d2dbbad6c74aef128f0ffc9042c514a1fb39b04f8d) |
+| Order B: dispute, then 0.25 to the supplier and 0.25 back into the vault | Owner, resolver | [`0x658910…d742`](https://explorer.testnet.arc.io/tx/0x658910766bf88a50e3be8bfdd75718fd0a1bc60e8906b695448ac62e7213d742), [`0x9da89f…b799`](https://explorer.testnet.arc.io/tx/0x9da89f7b5d38d88c971aedfb7851086499be50144abb84017812add8046cb799) |
+
+- An order of 2.25 USDC, above the limit of 2, was refused by the app both times. Nothing was signed or sent.
+- The vault holds 14.50 USDC and nothing is locked. It adds up: 15 − 0.25 − 0.25.
+- **Different from the plan:** the deposit was 15 USDC, not 10, and order A was 0.25 USDC, not 1. For order B the receipt was recorded as 2 of 2 by mistake while the dispute says 1 of 2, so the stock of this demo store is one bottle too high.
+- **Not tried on Arc Testnet:** refusal by the supplier, frozen vault, withdrawal, comparison with the chain, refund after a missed deadline, a mutual cancellation, a payment to a supplier who is not allowed. These passed on the local chain or in the contract tests only.
+
+**Found by this run and fixed afterwards:**
+
+- When Circle had no mail server set up, the app said "try again later". It now says that the email settings in Circle Console are not finished.
+- The link for the resolver was offered before the dispute was on the chain, where it leads nowhere. The Disputes page now asks for that step first, and the order says so too.
+- "Accept the goods and pay" stayed possible while a dispute was written down in the app but not yet on the chain. The server now refuses it (`DISPUTE_OPEN`): when the payment is prepared, before Circle is asked, and before its window opens. The owner puts the dispute on the chain or marks it as handled first. Once the dispute is on the chain, the contract itself refuses the payment (`InvalidState`), whatever the app does; that was so before and the contract did not change.
+- The page of a product always said "no stock figure" and "no suggestions". It now shows both.
+- The form for a new order did not show the total. On a phone the quantity and several totals were out of sight.
+- Texts that still spoke of dong, of three ways to sign in and of earlier milestones.
+- `pnpm proof` stopped when the public network limited the number of requests.
+
+**Checks after these fixes**, on the same computer, before the commit that holds them:
+
+| Check | Passed | Failed | Skipped |
+|---|---|---|---|
+| Lint, type check, production build of the web app | all | 0 | 0 |
+| Web services and API | 417 | 0 | 2 |
+| Other packages (shared 33, db 6, domain 82, chain 10, forecast 65, payment worker 18, documents 21, worker 10) | 245 | 0 | 0 |
+| Browser: stock, forecast, purchasing, finished P0 parts (desktop and mobile), global store | 24 | 0 | 0 |
+| Browser with a local chain: golden flow (desktop), negative flows (mobile) | 2 | 0 | 0 |
+
+After the last fix, the server's refusal during a dispute, only what it touches was run again: lint, type check, payments on a local chain (15 passed), texts and wallet (45 passed), and the contract's tests of its states (10 passed). The other contract tests were not repeated, the contracts did not change. The browser tests run on GitHub Actions.
 
 ## 5. Architecture
 
@@ -128,8 +173,8 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 | Migrations `20261226090000`, `20261226120000`, `20261226150000` | Applied and rolled back in rehearsals. Not on Neon. They only add; no amount is rewritten |
 | Railway `payment-worker` | Prepared in `.railway/railway.ts`. Not created |
 | `MerchantVaultFactory` | [`0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1`](https://explorer.testnet.arc.io/address/0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1), commit `4628be1`. Read back from the chain: the code is that of the build, ceilings 2, 4, 8 and 4 USDC. [Record](../../contracts/deployments/arc-testnet.json) |
-| `MerchantVault` | **None yet.** Each store makes its own from the factory |
-| Testnet transactions | Deployment: [`0xb8299589…beb835`](https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835), block 79216054, fee 0.469821 test USDC. Sent by the owner. **No other** |
+| `MerchantVault` | One, for the demo store: [`0x997B26BF6b4aD47b0ad6ead8117009139b8b1b2E`](https://explorer.testnet.arc.io/address/0x997B26BF6b4aD47b0ad6ead8117009139b8b1b2E). Each store makes its own from the factory |
+| Testnet transactions | Deployment: [`0xb8299589…beb835`](https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835), block 79216054, fee 0.469821 test USDC. Sent by the owner. The others: section 4.2 |
 
 ## 7. Files
 
@@ -143,9 +188,9 @@ In this order. Every step, with the demo script: [go-live guide in Vietnamese](.
 
 1. Done on 2026-12-25: the **commit** and the **push of the branch** were approved.
 2. Done on 2026-12-25: the ceilings (2 USDC an order, 4 a day, 8 in 30 days, 4 locked), the time limits (1 hour to 90 days) and an independent resolver were confirmed. Also accepted, for testnet only: a dispute without a decision stays locked. Testnet domain for now: `stockai-bay.vercel.app`.
-3. Prepare: wallets, test USDC, Circle Console, the simulated deployment.
+3. Done by 2026-12-26: wallets, test USDC, Circle Console, the simulated deployment.
 4. Done on 2026-12-25: the **contract deployment**, sent by the owner.
-5. Approve **each transaction** of the first run, in an isolated setup: app and database on the owner's computer, contract and Circle on Arc Testnet. Then `pnpm proof <vault>` writes the evidence.
+5. Main flow and dispute done on 2026-12-26, each step approved by the owner. **Still to try on Arc Testnet**, put off by the owner: refusal by the supplier, a frozen vault, a withdrawal, the comparison with the chain.
 6. Approve the **Neon migration** (first on a branch) and the merge to `main`, which deploys production with payments off.
 7. Approve the settings of Railway and Vercel, which turn testnet payments on for the public site.
 

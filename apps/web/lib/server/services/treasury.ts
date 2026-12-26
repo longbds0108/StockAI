@@ -239,6 +239,14 @@ async function authorize(access: StoreAccess, input: { orderId: string; confirmH
   });
 }
 
+/**
+ * An open dispute stops the full payment, also before it is on the chain. From then on the contract itself refuses
+ * (`Disputed` has no way to `acceptReceipt`); until then only this check knows about it.
+ */
+async function assertNoOpenDispute(storeId: string, orderId: string) {
+  if ((await getDb().dispute.count({ where: { storeId, orderId, status: "OPEN" } })) > 0) throw new AppError("DISPUTE_OPEN", "This order has an open dispute");
+}
+
 type OrderInput = Extract<z.output<typeof prepareSchema>, { orderId: string }>;
 async function orderAction(access: StoreAccess, input: Exclude<OrderInput, { kind: "AUTHORIZE_ORDER" }>, vault: Address): Promise<Omit<Built, "vaultAddress">> {
   const db = getDb();
@@ -254,6 +262,7 @@ async function orderAction(access: StoreAccess, input: Exclude<OrderInput, { kin
       // the money goes to the supplier for good: the goods must have been counted in first
       const receipts = await db.receipt.count({ where: { storeId: access.storeId, orderId: input.orderId } });
       if (receipts === 0) throw new AppError("INVALID_TRANSITION", "Record what was received before paying the supplier");
+      await assertNoOpenDispute(access.storeId, input.orderId);
       return { ...ref, action: { kind: "ACCEPT_RECEIPT", id, ...money } };
     }
     case "OPEN_DISPUTE": {
@@ -315,6 +324,8 @@ export async function advanceOperation(access: StoreAccess, id: string, input: {
       await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: `chain.${String(input.step)}`, resource: "chain_operation", resourceId: op.id, after: { kind: op.kind, state: data.state }, requestId });
     });
   };
+  // a dispute may have been opened after the payment was prepared: asked again before Circle is, and before its window opens
+  if (op.kind === "ACCEPT_RECEIPT" && op.orderId && (input.step === "sign" || input.step === "send")) await assertNoOpenDispute(access.storeId, op.orderId);
   switch (input.step) {
     case "sign": {
       if (!userToken) throw new AppError("WALLET_SESSION_EXPIRED", "Open the wallet with a code first");

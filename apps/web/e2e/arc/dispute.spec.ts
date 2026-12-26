@@ -53,6 +53,12 @@ test("negative flows (LOCAL CHAIN, SYNTHETIC): refusal refunds, a short delivery
     await page.getByLabel("Lý do", { exact: true }).selectOption("SHORT_DELIVERY");
     await page.locator("#d-desc").fill("Chỉ nhận được 6 trên 10 (SYNTHETIC)");
     await page.getByRole("button", { name: "Mở tranh chấp", exact: true }).click();
+    await expect(page.getByTestId("escrow-next")).toContainText("tranh chấp chưa có trên chuỗi");
+    // the resolver cannot decide what is not on the chain, so there is no link for them yet
+    await page.goto("/app/disputes");
+    await expect(page.getByRole("button", { name: "Lấy liên kết cho người phân xử" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Mở đơn hàng" }).click();
+    await expect(page.getByRole("button", { name: "Nhận hàng và trả tiền" })).toBeDisabled();
     await sign(page, "Đưa tranh chấp lên chuỗi");
     await expect(orderState(page)).toHaveText("Đang tranh chấp");
     await shot(page, "11-order-disputed-mobile");

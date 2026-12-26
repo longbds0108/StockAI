@@ -1,0 +1,286 @@
+{
+  "kind": "Arc Testnet, read from the public network",
+  "chainId": 5042002,
+  "realMoney": false,
+  "units": "USDC amounts in millionths",
+  "readAt": "2026-12-26T15:53:08.774Z",
+  "codeCommit": "0aa2e51ae99afd216e908e27eeb3644329227b5c",
+  "factory": {
+    "address": "0x0bd45a90a94d8d5b68cccc637e07d739571cb2c1",
+    "transaction": "0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835",
+    "commit": "4628be1be5047c230505559a26b9836c628527db",
+    "explorer": "https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835"
+  },
+  "readAtBlock": 79382364,
+  "vault": {
+    "address": "0x997B26BF6b4aD47b0ad6ead8117009139b8b1b2E",
+    "owner": "0x07529493e535B86436b48b06ebDbC64112C74EF0",
+    "executor": "0x67b72FfF1C89F616fD76064A8Ff27f74C361Bd59",
+    "resolver": "0xFF5851a64cfA70b44b226ad80d0B29C51e28E05D",
+    "usdcBalance": "14500000",
+    "state": {
+      "free": "14500000",
+      "locked": "0",
+      "spentToday": "750000",
+      "spentPeriod": "750000",
+      "day": 20813,
+      "period": 693,
+      "balance": "14500000",
+      "maxOrder": "2000000",
+      "maxDaily": "4000000",
+      "maxPeriod": "8000000",
+      "maxLocked": "4000000",
+      "policyVersion": "1",
+      "frozen": false,
+      "executor": "0x67b72fff1c89f616fd76064a8ff27f74c361bd59"
+    },
+    "explorer": "https://explorer.testnet.arc.io/address/0x997B26BF6b4aD47b0ad6ead8117009139b8b1b2E"
+  },
+  "orders": [
+    {
+      "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "state": "Settled",
+      "supplier": "0xf9642b695d4ddf58599c953a791f94c2e96b6a57",
+      "amount": "250000",
+      "released": "250000",
+      "refunded": "0",
+      "disputedAt": 0,
+      "authExpiry": 1798342098,
+      "confirmDeadline": 1798342098,
+      "shipDeadline": 1798588800,
+      "inspectionDeadline": 1798822740,
+      "termsHash": "0x093f51268a0c1b2808b0ff7aca5170cff5f2ac56ed4d44c3b4d82d96e95a8971"
+    },
+    {
+      "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "state": "PartiallySettled",
+      "supplier": "0xf9642b695d4ddf58599c953a791f94c2e96b6a57",
+      "amount": "500000",
+      "released": "250000",
+      "refunded": "250000",
+      "disputedAt": 1798300291,
+      "authExpiry": 1798342890,
+      "confirmDeadline": 1798342890,
+      "shipDeadline": 1798588800,
+      "inspectionDeadline": 1798995540,
+      "termsHash": "0x0ded743815c88660c6e34a75261b28108556e6dd5233672df80586e838e73c6f"
+    }
+  ],
+  "events": [
+    {
+      "event": "VaultCreated",
+      "order": null,
+      "args": {
+        "owner": "0x07529493e535B86436b48b06ebDbC64112C74EF0",
+        "vault": "0x997B26BF6b4aD47b0ad6ead8117009139b8b1b2E",
+        "executor": "0x67b72FfF1C89F616fD76064A8Ff27f74C361Bd59",
+        "resolver": "0xFF5851a64cfA70b44b226ad80d0B29C51e28E05D"
+      },
+      "transaction": "0xa038d5fa4803d0ac4ce60f234c5431c62904f75c2f1f0cb58586d09de51f48e3",
+      "block": 79377148,
+      "time": "2026-12-26T15:09:30.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xa038d5fa4803d0ac4ce60f234c5431c62904f75c2f1f0cb58586d09de51f48e3"
+    },
+    {
+      "event": "PolicyUpdated",
+      "order": null,
+      "args": {
+        "version": "1",
+        "maxOrder": "2000000",
+        "maxDaily": "4000000",
+        "maxPeriod": "8000000",
+        "maxLocked": "4000000"
+      },
+      "transaction": "0x65edf635c1443b8915f1b5569481b251d49ea2fda5e89cadb9a00c1ed461eeef",
+      "block": 79377488,
+      "time": "2026-12-26T15:12:20.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x65edf635c1443b8915f1b5569481b251d49ea2fda5e89cadb9a00c1ed461eeef"
+    },
+    {
+      "event": "Deposited",
+      "order": null,
+      "args": {
+        "owner": "0x07529493e535B86436b48b06ebDbC64112C74EF0",
+        "amount": "15000000"
+      },
+      "transaction": "0xae927ad0e223efac18ec68ac2ea6ce1601b13ea0b24aca99a3ca9b53515dd996",
+      "block": 79377599,
+      "time": "2026-12-26T15:13:15.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xae927ad0e223efac18ec68ac2ea6ce1601b13ea0b24aca99a3ca9b53515dd996"
+    },
+    {
+      "event": "SupplierUpdated",
+      "order": null,
+      "args": {
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "allowed": true,
+        "version": "1"
+      },
+      "transaction": "0xc46a259cfd1509c43a8b263b07a93c1ed452faf30d4d3538e027f8c84100b40a",
+      "block": 79378563,
+      "time": "2026-12-26T15:21:17.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xc46a259cfd1509c43a8b263b07a93c1ed452faf30d4d3538e027f8c84100b40a"
+    },
+    {
+      "event": "OrderAuthorized",
+      "order": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "args": {
+        "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "amount": "250000",
+        "termsHash": "0x093f51268a0c1b2808b0ff7aca5170cff5f2ac56ed4d44c3b4d82d96e95a8971",
+        "authExpiry": "1798342098",
+        "confirmDeadline": "1798342098",
+        "shipDeadline": "1798588800",
+        "inspectionDeadline": "1798822740"
+      },
+      "transaction": "0xaf4d7326d94c26328a8e6e553aa35e744ea561160a607634d475639875aefda8",
+      "block": 79379451,
+      "time": "2026-12-26T15:28:41.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xaf4d7326d94c26328a8e6e553aa35e744ea561160a607634d475639875aefda8"
+    },
+    {
+      "event": "OrderFunded",
+      "order": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "args": {
+        "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "amount": "250000"
+      },
+      "transaction": "0x14df2381f810acaa506ca32aac53aff335851fb2a457d04349a7817243df2e48",
+      "block": 79379462,
+      "time": "2026-12-26T15:28:47.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x14df2381f810acaa506ca32aac53aff335851fb2a457d04349a7817243df2e48"
+    },
+    {
+      "event": "OrderConfirmed",
+      "order": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "args": {
+        "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f"
+      },
+      "transaction": "0x2465f6e1503967e1e6d54b41f32a63acf01b711436182d7a86fae5f6d29f6f18",
+      "block": 79379895,
+      "time": "2026-12-26T15:32:23.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x2465f6e1503967e1e6d54b41f32a63acf01b711436182d7a86fae5f6d29f6f18"
+    },
+    {
+      "event": "OrderShipped",
+      "order": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "args": {
+        "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+        "proofHash": "0x80a0289fe37857546d56d9a651d562393e407de25efdfa8e4645ca34a1e36093"
+      },
+      "transaction": "0x5563627516472ad5eba8611b27286895e4db0d8e6aa014c6463615837c966cbd",
+      "block": 79379956,
+      "time": "2026-12-26T15:32:54.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x5563627516472ad5eba8611b27286895e4db0d8e6aa014c6463615837c966cbd"
+    },
+    {
+      "event": "OrderSettled",
+      "order": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+      "args": {
+        "id": "0x4a69d808809d32461888054747fd68ac71b35b7a4c8f7bc4333e135e4a8caf4f",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "amount": "250000"
+      },
+      "transaction": "0xb74e7bcfc35da0acfa39d3b9d9bb3d0f6fd25053e69c268294bbd6fed2c066b9",
+      "block": 79380144,
+      "time": "2026-12-26T15:34:28.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xb74e7bcfc35da0acfa39d3b9d9bb3d0f6fd25053e69c268294bbd6fed2c066b9"
+    },
+    {
+      "event": "OrderAuthorized",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "amount": "500000",
+        "termsHash": "0x0ded743815c88660c6e34a75261b28108556e6dd5233672df80586e838e73c6f",
+        "authExpiry": "1798342890",
+        "confirmDeadline": "1798342890",
+        "shipDeadline": "1798588800",
+        "inspectionDeadline": "1798995540"
+      },
+      "transaction": "0x621ae7a7e5f55387b37210e9c79dd7c2103f3bb83a711f9742cc1c5a7c926299",
+      "block": 79381041,
+      "time": "2026-12-26T15:41:56.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x621ae7a7e5f55387b37210e9c79dd7c2103f3bb83a711f9742cc1c5a7c926299"
+    },
+    {
+      "event": "OrderFunded",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "amount": "500000"
+      },
+      "transaction": "0x9583c7731ceead9fe073bc86724b3f9e305652fdd2a0fc13b647393198d6deba",
+      "block": 79381056,
+      "time": "2026-12-26T15:42:04.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x9583c7731ceead9fe073bc86724b3f9e305652fdd2a0fc13b647393198d6deba"
+    },
+    {
+      "event": "OrderConfirmed",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76"
+      },
+      "transaction": "0xe78059192f32ff36ef6516ab345e3b57996e508c294ca4a259e9bc231e323c93",
+      "block": 79381087,
+      "time": "2026-12-26T15:42:19.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xe78059192f32ff36ef6516ab345e3b57996e508c294ca4a259e9bc231e323c93"
+    },
+    {
+      "event": "OrderShipped",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "proofHash": "0x81f19262710fd489d631553138ad04d59fc367917325da64e6547bcd974223bb"
+      },
+      "transaction": "0xa90aecb5d11f7dc7986192d2dbbad6c74aef128f0ffc9042c514a1fb39b04f8d",
+      "block": 79381543,
+      "time": "2026-12-26T15:46:07.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0xa90aecb5d11f7dc7986192d2dbbad6c74aef128f0ffc9042c514a1fb39b04f8d"
+    },
+    {
+      "event": "DisputeOpened",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "by": "0x07529493e535B86436b48b06ebDbC64112C74EF0",
+        "evidenceHash": "0x7db22e1f00eef788157567c78d1fbc677c72a559c008072f1e6575c33e18ce65"
+      },
+      "transaction": "0x658910766bf88a50e3be8bfdd75718fd0a1bc60e8906b695448ac62e7213d742",
+      "block": 79382190,
+      "time": "2026-12-26T15:51:31.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x658910766bf88a50e3be8bfdd75718fd0a1bc60e8906b695448ac62e7213d742"
+    },
+    {
+      "event": "DisputeResolved",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "supplierAmount": "250000",
+        "decisionHash": "0xfcbc381de11079d8e89ca25802c64632ff992ce7d361969f651ae7d5d596110c"
+      },
+      "transaction": "0x9da89f7b5d38d88c971aedfb7851086499be50144abb84017812add8046cb799",
+      "block": 79382314,
+      "time": "2026-12-26T15:52:33.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x9da89f7b5d38d88c971aedfb7851086499be50144abb84017812add8046cb799"
+    },
+    {
+      "event": "OrderPartiallySettled",
+      "order": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+      "args": {
+        "id": "0xf965178a41c5a3af9cf0de9f52b1ad32fcf43137ec8ed7281069568b30fb0f76",
+        "supplier": "0xF9642B695D4DDf58599c953a791F94c2e96b6a57",
+        "released": "250000",
+        "refunded": "250000"
+      },
+      "transaction": "0x9da89f7b5d38d88c971aedfb7851086499be50144abb84017812add8046cb799",
+      "block": 79382314,
+      "time": "2026-12-26T15:52:33.000Z",
+      "explorer": "https://explorer.testnet.arc.io/tx/0x9da89f7b5d38d88c971aedfb7851086499be50144abb84017812add8046cb799"
+    }
+  ]
+}

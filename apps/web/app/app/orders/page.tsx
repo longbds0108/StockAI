@@ -32,7 +32,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table is-stacked">
               <thead>
                 <tr>
                   <th>{t("orders.orderNo")}</th>
@@ -52,11 +52,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       </Link>
                       {o.disputed ? <span className="badge badge-danger ml-2">{t("common.disputes")}</span> : null}
                     </td>
-                    <td>{o.supplierName}</td>
-                    <td>
+                    <td data-label={t("common.supplier")}>{o.supplierName}</td>
+                    <td data-label={t("common.status")}>
                       <OrderStatusBadge status={o.status} />
                     </td>
-                    <td>
+                    <td data-label={t("orders.payTitle")}>
                       {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED", "CANCELED"].includes(o.status) ? (
                         <>
                           <PaymentStatusBadge status={o.payment.status} />
@@ -64,8 +64,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         </>
                       ) : "—"}
                     </td>
-                    <td>{fmt.day(o.expectedDeliveryDate)}</td>
-                    <td className="text-right tabular-nums">{fmt.money(o.totalMinor, o.currency)}</td>
+                    <td data-label={t("common.expectedDeliveryDate")}>{fmt.day(o.expectedDeliveryDate)}</td>
+                    <td data-label={t("orders.total")} className="text-right tabular-nums">{fmt.money(o.totalMinor, o.currency)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -4,9 +4,9 @@ Date: 2026-12-25. What the product does not do, or does only in part. Maintenanc
 
 ## Not proven yet
 
-- **Nothing runs on Arc Testnet.** The contract is not deployed, no executor exists, no testnet transaction has been made. Payments were tested with the real contracts on a chain on one computer, with Circle's services simulated.
-- **Arc's own USDC** was used only in a read-only simulation of the vault on the real network. Test chains use a stand-in, because USDC on Arc is also the network's coin and moves through code of its nodes.
-- **Real email wallets**: creating one with Circle, receiving its code through a real mail server and confirming with it were not tried.
+- **Only part of the payment flow has run on Arc Testnet.** One order was paid and one was divided after a dispute, on 2026-12-26 ([evidence](evidence/MVP-FINAL.md#42-on-arc-testnet-2026-12-26)). Refusal, freeze, withdrawal, refunds and cancellation were tested only on a chain on one computer, with Circle's services simulated.
+- **Arc's own USDC** has been used in the steps named above. Test chains use a stand-in, because USDC on Arc is also the network's coin and moves through code of its nodes.
+- **Real email wallets** were tried by one person, with one mail server (Gmail).
 - **No independent audit.** The contract has had unit, fuzz and invariant tests, static analysis and a written threat model, all by its authors.
 - **No pilot.** No store has used it; no saving of time or stock is claimed.
 
@@ -19,6 +19,7 @@ Date: 2026-12-25. What the product does not do, or does only in part. Maintenanc
 | The limit "30 days" is a fixed window counted from 1970, not a calendar month and not rolling | Around the change of window, two windows' worth can be spent close together |
 | The resolver can divide the money of a disputed order as they see fit | They cannot take it. The owner has to choose somebody whom both sides trust. If they do not act within 7 days, buyer and supplier can still settle together, and the vault never decides by itself |
 | A supplier cannot open a dispute from the page while the buyer still has time to check the goods | They can propose to cancel. Once that time is over, the page offers to bring the order before the resolver |
+| A dispute that is only written down in the app is not known to the contract | The server refuses to pay in full until the dispute is on the chain or marked as handled. From the moment it is on the chain, the contract refuses by itself |
 | The resolver's page needs a dispute that the buyer wrote down in the app | If the buyer does nothing at all, the resolver sees the case on the chain only, and has to decide with a tool of their own |
 | USDC can block an address | A blocked supplier cannot be paid: the release fails and the money stays locked until the resolver sends it back. A blocked vault or owner would be stuck |
 | An address, an amount and a code for each order are public for ever | Names, products and prices are not written to the chain |

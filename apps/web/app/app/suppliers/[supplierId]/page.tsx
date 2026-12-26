@@ -13,12 +13,14 @@ import { getDb } from "@/lib/server/db";
 import { getAppContext } from "@/lib/server/active-store";
 import { orNotFound } from "@/lib/server/procurement/not-found";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
-import { TRUST_FORMULA } from "@/lib/server/procurement/trust";
+import { TRUST_MIN_SAMPLE, TRUST_WEIGHTS } from "@/lib/server/procurement/trust";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getSupplier } from "@/lib/server/services/suppliers";
 import { listProducts } from "@/lib/server/services/products";
 
 export const generateMetadata = pageTitle("orders.supplierDetailsPageTitle");
+
+const share = (weight: number) => Math.round(weight * 100);
 
 export default async function SupplierDetailPage({ params }: { params: Promise<{ supplierId: string }> }) {
   const { t, fmt, locale } = await getI18n();
@@ -56,7 +58,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           <p className="mt-3 text-[12px] leading-relaxed text-subtle">
             {t("orders.verifiedTransactionsAtLeastConfirmedOrders", { transactionCount: trust.transactionCount, minSample: trust.minSample })}
           </p>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">{t("orders.formula", { TRUST_FORMULA })}</p>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">{t("orders.formula", { onTime: share(TRUST_WEIGHTS.onTime), full: share(TRUST_WEIGHTS.fullQty), done: share(TRUST_WEIGHTS.completion), kept: share(TRUST_WEIGHTS.noCancellation), min: TRUST_MIN_SAMPLE })}</p>
         </section>
 
         <section className="app-card min-w-0 p-5 lg:col-span-2">
@@ -65,7 +67,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
             <p className="text-[13px] text-muted">{t("orders.noPurchasePricesYetEnterPrices")}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="data-table">
+              <table className="data-table is-stacked">
                 <thead>
                   <tr>
                     <th>{t("common.products")}</th>
@@ -80,11 +82,11 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                       <td>
                         {c.productName} <span className="text-subtle">· {c.sku}</span>
                       </td>
-                      <td className="text-right tabular-nums">
+                      <td data-label={t("common.unitPrice")} className="text-right tabular-nums">
                         {fmt.money(c.unitPriceMinor, c.currency)} / {fmt.unit(c.baseUnit)}
                       </td>
-                      <td className="text-right">{c.moqUnits}</td>
-                      <td className="text-right">{c.leadDays}</td>
+                      <td data-label={t("common.minimum")} className="text-right">{c.moqUnits}</td>
+                      <td data-label={t("common.deliveryDays")} className="text-right">{c.leadDays}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -122,7 +124,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table is-stacked">
               <thead>
                 <tr>
                   <th>{t("common.status")}</th>
@@ -141,8 +143,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                       </span>
                       {q.expired && q.status !== "SUPERSEDED" ? <span className="badge badge-danger ml-2">{t("common.expired")}</span> : null}
                     </td>
-                    <td>{fmt.day(q.expiresAt)}</td>
-                    <td className="text-right">
+                    <td data-label={t("common.validUntil")}>{fmt.day(q.expiresAt)}</td>
+                    <td data-label={t("orders.lines")} className="text-right">
                       <details open={q.status === "DRAFT"}>
                         <summary className="cursor-pointer">{q.lineCount}</summary>
                         <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">
@@ -150,8 +152,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                         </ul>
                       </details>
                     </td>
-                    <td className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
-                    <td className="text-right">
+                    <td data-label={t("common.deliveryFee")} className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
+                    <td data-label={t("common.action")} className="text-right">
                       {q.status === "DRAFT" && canConfirm ? <QuoteConfirmButton storeId={store.id} quoteId={q.id} version={q.version} /> : null}
                     </td>
                   </tr>

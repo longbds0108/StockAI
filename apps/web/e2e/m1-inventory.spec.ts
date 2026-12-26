@@ -65,6 +65,13 @@ test("count, receive, recount and correct stock", async ({ page }) => {
   await drawer.getByRole("button", { name: "Lưu kiểm kê" }).click();
   await expect(drawer).toBeHidden();
 
+  // the product's own page shows the same figure
+  const list = page.url();
+  await page.goto("/app/products");
+  await page.getByRole("link", { name: /Nước suối 500ml/ }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("region", { name: "Tồn kho", exact: true })).toContainText("102");
+  await page.goto(list);
+
   // history keeps every line
   await page.getByRole("link", { name: "Nước suối 500ml" }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/app\/inventory\/[0-9a-f-]{36}/);

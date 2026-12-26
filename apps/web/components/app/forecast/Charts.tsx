@@ -96,7 +96,7 @@ export async function DemandChart({
   );
 }
 
-/** Projected stock if sales continue at the forecast rate and no order arrives (open orders are not known until M3). */
+/** Projected stock if sales continue at the forecast rate and no order arrives (goods on order are not drawn). */
 export async function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: { onHand: number; dailyMean: number; reorderPoint: number | null; unit: string }) {
   const { t, fmt } = await getI18n();
   const days = 30;

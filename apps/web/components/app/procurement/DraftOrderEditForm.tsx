@@ -56,7 +56,7 @@ export function DraftOrderEditForm({
     <Form onSubmit={onSubmit} noValidate className="space-y-4">
       <ErrorBox error={error} />
       <div className="overflow-x-auto">
-        <table className="data-table">
+        <table className="data-table is-stacked">
           <thead>
             <tr>
               <th>{t("common.products")}</th>
@@ -69,7 +69,7 @@ export function DraftOrderEditForm({
                 <td>
                   {l.productName} <span className="text-subtle">· {l.sku}</span>
                 </td>
-                <td className="text-right">
+                <td data-label={t("common.orderQuantity")} className="text-right">
                   <input
                     aria-label={t("common.quantityOf", { productName: l.productName })}
                     inputMode="numeric"

@@ -77,7 +77,7 @@ function Order({ view, token }: { view: View; token: string }) {
       </header>
 
       <section className="app-card overflow-x-auto p-4">
-        <table className="data-table">
+        <table className="data-table is-stacked">
           <thead>
             <tr>
               <th>{t("common.products")}</th>
@@ -90,11 +90,11 @@ function Order({ view, token }: { view: View; token: string }) {
             {o.lines.map((l, i) => (
               <tr key={i}>
                 <td>{l.productName}</td>
-                <td className="text-right tabular-nums">
+                <td data-label={t("common.quantity")} className="text-right tabular-nums">
                   {l.qtyOrdered} {fmt.unit(l.baseUnit)}
                 </td>
-                <td className="text-right tabular-nums">{fmt.money(l.unitPriceMinor, o.currency)}</td>
-                <td className="text-right tabular-nums">{fmt.money(l.lineTotalMinor, o.currency)}</td>
+                <td data-label={t("common.unitPrice")} className="text-right tabular-nums">{fmt.money(l.unitPriceMinor, o.currency)}</td>
+                <td data-label={t("common.amount")} className="text-right tabular-nums">{fmt.money(l.lineTotalMinor, o.currency)}</td>
               </tr>
             ))}
           </tbody>

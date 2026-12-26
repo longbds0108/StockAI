@@ -13,8 +13,9 @@ counted in → the owner releases the payment, or an independent resolver divide
 | Part | Status |
 |---|---|
 | Stock, invoices, forecast, suppliers, orders, finance (M0 to M3.2) | Live at the version before the USDC change |
-| USDC only, budget, quote reading, order proposals, vault, escrow, payment worker (M4, M5, M6) | Built and tested on local chains. **Not deployed.** See [the final report](docs/evidence/MVP-FINAL.md) |
-| Contract on Arc Testnet, real transactions, pilot with stores, independent audit | Not done |
+| USDC only, budget, quote reading, order proposals, vault, escrow, payment worker (M4, M5, M6) | Built and tested on local chains. **Not on the public site yet.** See [the final report](docs/evidence/MVP-FINAL.md) |
+| Contract and first real transactions on Arc Testnet | One order paid, one divided after a dispute, from the owner's computer. Some bad cases still to try |
+| Pilot with stores, independent audit | Not done |
 
 Specification: `StockAI_MVP_Technical_Specification.md` (internal, not in this repository), as changed by the
 [decisions](docs/decisions/). Every requirement and its status: [P0 traceability](docs/evidence/P0-traceability.md).

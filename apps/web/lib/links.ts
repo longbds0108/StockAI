@@ -1,7 +1,4 @@
-/**
- * Landing page link targets in one place.
- * `/login` belongs to the auth milestone (M0) and is not built yet.
- */
+/** Landing page link targets in one place. */
 export const LINKS = {
   getStarted: "/login",
   login: "/login",

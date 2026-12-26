@@ -55,7 +55,7 @@ Không có giao dịch từ StockAI, không chạm production. **Các bước 1.
 
 1. Mở https://myaccount.google.com/apppasswords và tạo mật khẩu ứng dụng tên `StockAI`. Google cho 16 chữ cái. Trang này chỉ có khi tài khoản Google đã bật xác minh 2 bước.
 2. Mở https://console.circle.com, chọn **Testnet**, rồi Wallets, User Controlled, Configurator, Authentication Methods, **Email**.
-3. Điền: Host `smtp.gmail.com`, Port `465`, Username là địa chỉ Gmail, Password là 16 chữ cái ở bước 1, From là cùng địa chỉ Gmail. Bấm Save.
+3. Điền: Host `smtp.gmail.com`, Port `587`, Username là địa chỉ Gmail, Password là 16 chữ cái ở bước 1, From là cùng địa chỉ Gmail. Bấm Save.
 
 Mật khẩu ứng dụng chỉ gõ vào trang của Circle. Không đưa vào `.env`, không gửi qua chat.
 
@@ -153,7 +153,7 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 
 | # | Ai | Làm gì | Phải thấy | Két | Khóa |
 |---|---|---|---|---|---|
-| 1 | Chủ | Trang Két: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
+| 1 | Chủ | Trang Ngân quỹ: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
 | 2 | Chủ | Tạo két | Địa chỉ két, có liên kết explorer | 0 | 0 |
 | 3 | Chủ | Nạp tiền: **10**. Xác nhận **hai lần**: cho phép đúng 10, rồi nạp 10 | "Bước 1/2", "Bước 2/2" | 10 | 0 |
 | 4 | Chủ | Thử Đổi hạn mức đơn thành **2,01**: phải bị từ chối. Rồi đặt đơn **2**, ngày **4**, 30 ngày **8**, khóa **4** | Báo vượt trần cố định; sau đó hạn mức mới hiện trên trang | 10 | 0 |
@@ -183,4 +183,4 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 
 ## 4. Khi có gì bất thường
 
-Dừng, không ký lại. Trang Két, bấm Đóng băng: đơn mới không được trả, tiền vẫn rút được. Tắt dịch vụ `payment-worker` nếu nghi lộ khóa. Sau đó xem bảng "When something is wrong" trong [deployment.md](deployment.md#5-arc-testnet-payments).
+Dừng, không ký lại. Trang Ngân quỹ, bấm Đóng băng: đơn mới không được trả, tiền vẫn rút được. Tắt dịch vụ `payment-worker` nếu nghi lộ khóa. Sau đó xem bảng "When something is wrong" trong [deployment.md](deployment.md#5-arc-testnet-payments).

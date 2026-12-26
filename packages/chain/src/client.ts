@@ -7,8 +7,8 @@ export type ChainClient = PublicClient<Transport, typeof arcTestnet>;
 export class WrongChainError extends Error {}
 
 /** Read-only client. `assertChain` must pass before anything it returns is believed. */
-export const chainClient = (rpcUrl: string, opts: { timeoutMs?: number; pollingMs?: number } = {}): ChainClient =>
-  createPublicClient({ chain: arcTestnet, transport: http(rpcUrl, { timeout: opts.timeoutMs ?? 12_000, retryCount: 2 }), pollingInterval: opts.pollingMs, cacheTime: 0, batch: { multicall: false } }) as ChainClient;
+export const chainClient = (rpcUrl: string, opts: { timeoutMs?: number; pollingMs?: number; retries?: number } = {}): ChainClient =>
+  createPublicClient({ chain: arcTestnet, transport: http(rpcUrl, { timeout: opts.timeoutMs ?? 12_000, retryCount: opts.retries ?? 2 }), pollingInterval: opts.pollingMs, cacheTime: 0, batch: { multicall: false } }) as ChainClient;
 
 export async function assertChain(client: ChainClient) {
   const id = await client.getChainId();

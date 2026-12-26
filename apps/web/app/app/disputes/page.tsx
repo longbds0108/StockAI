@@ -34,6 +34,21 @@ export default async function DisputesPage() {
     return action === "resolver_decision" ? t("dispute.decision", { amount: fmt.money(amount, "USDC"), reason: reason.join(" | ") }) : note;
   };
 
+  /** The resolver can decide only what is on the chain, so the link for them comes after that step. */
+  const chainStep = (d: (typeof disputes)[number]) => {
+    const state = escrow.get(d.order.id)?.state;
+    if (state === "Disputed") return <ResolverLink storeId={store.id} disputeId={d.id} />;
+    if (state === "Confirmed" || state === "Shipped") {
+      return (
+        <div className="space-y-3">
+          <p className="text-[13.5px] leading-relaxed">{t("dispute.putOnChain")}</p>
+          <Link href={`/app/orders/${d.order.id}`} className="btn btn-primary btn-sm w-fit">{t("dispute.openOrder")}</Link>
+        </div>
+      );
+    }
+    return state === "Settled" || state === "PartiallySettled" || state === "Refunded" ? <p className="text-[13.5px] leading-relaxed">{t("dispute.moneyDone")}</p> : null;
+  };
+
   return (
     <>
       <PageHeader
@@ -70,7 +85,7 @@ export default async function DisputesPage() {
               </ol>
               {d.status === "OPEN" && canResolve ? (
                 <div className="mt-4 max-w-md space-y-4 border-t border-line-soft pt-4">
-                  {escrow.has(d.order.id) && chainConfig() && hasPermission(access, "treasury.manage") ? <ResolverLink storeId={store.id} disputeId={d.id} /> : null}
+                  {chainConfig() && hasPermission(access, "treasury.manage") ? chainStep(d) : null}
                   <ResolveDisputeButton storeId={store.id} disputeId={d.id} />
                 </div>
               ) : null}

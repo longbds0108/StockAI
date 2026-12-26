@@ -98,6 +98,20 @@ describe("owner wallet by email code (simulated Circle)", () => {
     expect(await getDb().ownerWallet.count({ where: { storeId: store.id } })).toBe(0);
   });
 
+  it("says that the email part is not set up when Circle has no mail server, instead of asking to try later", async () => {
+    const { store, owner } = await makeArcStore();
+    session.actor = owner;
+    try {
+      for (const refusal of [155150, 155151, 155138, 155155]) {
+        sim.refuseMail(refusal);
+        expect(await errorOf(await code(store.id)), String(refusal)).toBe("WALLET_EMAIL_FAILED");
+      }
+    } finally {
+      sim.refuseMail(null);
+    }
+    expect((await code(store.id)).status).toBe(200);
+  });
+
   it("limits how many codes one person can have sent", async () => {
     const { store, owner } = await makeArcStore();
     session.actor = owner;

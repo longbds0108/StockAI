@@ -26,6 +26,9 @@ export async function EscrowPanel({ order: o, e, signer, storeId, now }: { order
   const incomplete = o.lines.some((l) => l.qtyReceived < l.qtyOrdered);
   const paid = state === "Settled" || state === "PartiallySettled";
   const sentAuthorization = !state && e.live;
+  const canDispute = (state === "Confirmed" && !past(e.terms?.shippingDeadline)) || (state === "Shipped" && !past(e.terms?.inspectionDeadline));
+  /** described in StockAI only: the resolver cannot decide anything yet */
+  const disputeWaits = canDispute && dispute !== undefined;
 
   return (
     <section className="app-card mt-6" aria-label={t("escrow.title")}>
@@ -97,6 +100,7 @@ export async function EscrowPanel({ order: o, e, signer, storeId, now }: { order
     }
     if (sentAuthorization || state === "Authorized") return t("escrow.workerPending");
     if (state === "Funded") return t("escrow.waitConfirm");
+    if (disputeWaits) return t("escrow.disputeNotOnChain");
     if (state === "Confirmed") return t("escrow.waitShip");
     if (state === "Shipped") return o.receipts.length === 0 ? t("escrow.waitAccept") : t(incomplete ? "escrow.acceptShort" : "wallet.note.ACCEPT_RECEIPT");
     if (state === "Disputed") return t("escrow.inDispute", { at: fmt.dateTime(e.state!.settlementFrom) });
@@ -107,10 +111,9 @@ export async function EscrowPanel({ order: o, e, signer, storeId, now }: { order
     if (e.canAuthorize) return isUsdc && e.vault && e.supplierWallet?.allowed ? <AuthorizeOrder {...base!} again={state !== null} /> : null;
     const goods = o.receipts.length > 0;
     const inspectionOver = past(e.terms?.inspectionDeadline);
-    const canDispute = (state === "Confirmed" && !past(e.terms?.shippingDeadline)) || (state === "Shipped" && !inspectionOver);
     return (
       <>
-        {state === "Shipped" && !inspectionOver && <EscrowStep {...base!} kind="ACCEPT_RECEIPT" disabled={!goods} warning={incomplete ? t("escrow.acceptShort") : undefined} />}
+        {state === "Shipped" && !inspectionOver && <EscrowStep {...base!} kind="ACCEPT_RECEIPT" disabled={!goods || dispute !== undefined} warning={incomplete ? t("escrow.acceptShort") : undefined} />}
         {state === "Shipped" && inspectionOver && <EscrowStep {...base!} kind="ESCALATE_OVERDUE" />}
         {((state === "Funded" && past(e.terms?.confirmationDeadline)) || (state === "Confirmed" && past(e.terms?.shippingDeadline))) && <EscrowStep {...base!} kind="REFUND_EXPIRED" />}
         {state === "Authorized" && <EscrowStep {...base!} kind="REVOKE_ORDER" />}
@@ -118,6 +121,7 @@ export async function EscrowPanel({ order: o, e, signer, storeId, now }: { order
         {e.cancelWanted ? <EscrowStep {...base!} kind="ACCEPT_CANCEL" /> : ["Funded", "Confirmed", "Shipped"].includes(state ?? "") && <EscrowStep {...base!} kind="PROPOSE_CANCEL" />}
         {state === "Disputed" && past(e.state!.settlementFrom ?? undefined) && <ProposeSplit {...base!} totalMinor={e.terms!.amountMinor} />}
         {state === "Shipped" && !inspectionOver && !goods && <p className="hint w-full">{t("escrow.acceptNeedsReceipt")}</p>}
+        {state === "Shipped" && !inspectionOver && dispute && <p className="hint w-full">{t("escrow.payDisputed")}</p>}
         {canDispute && !dispute && <p className="hint w-full">{t("escrow.disputeFirst")}</p>}
       </>
     );

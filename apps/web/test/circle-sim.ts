@@ -20,6 +20,7 @@ export function circleSimulation(chain: Pick<LocalChain, "wallet" | "client"> | 
   const challenges = new Map<string, Challenge>();
   const byKey = new Map<string, string>();
   const transactions = new Map<string, { state: string; txHash: Hex | null; refId: string; user: User }>();
+  let mailRefusal: number | null = null;
   const requests: { method: string; path: string; body: Record<string, unknown> }[] = [];
 
   const userOf = (t: unknown) => [...users.values()].find((u) => u.userToken === t) ?? null;
@@ -41,6 +42,7 @@ export function circleSimulation(chain: Pick<LocalChain, "wallet" | "client"> | 
     const [route = ""] = path.split("?");
     if (method === "POST" && route === "/users/email/token") {
       if (!body.deviceId) return no(400, 155137);
+      if (mailRefusal) return no(mailRefusal === 155150 ? 404 : 400, mailRefusal);
       const c = { email: String(body.email), code: String(randomInt(0, 1_000_000)).padStart(6, "0"), deviceId: String(body.deviceId), otpToken: token() };
       const deviceToken = token();
       codes.set(deviceToken, c);
@@ -69,6 +71,10 @@ export function circleSimulation(chain: Pick<LocalChain, "wallet" | "client"> | 
     /** what stands in the last email: to this address, or to anybody */
     lastCode: (email?: string) => [...codes.values()].findLast((c) => !email || c.email === email)?.code ?? null,
     /** the window that takes the code */
+    /** the next codes cannot be sent: Circle answers with this number until it is null again */
+    refuseMail(code: number | null) {
+      mailRefusal = code;
+    },
     verify(deviceToken: string, otpToken: string, code: string) {
       const c = codes.get(deviceToken);
       if (!c || c.otpToken !== otpToken || c.code !== code) return null;

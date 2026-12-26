@@ -147,7 +147,7 @@ async function main() {
   const f = await listForecastItems(access, { pageSize: 100 });
   const risks = Object.fromEntries([...Map.groupBy(f.items, (i) => i.risk)].map(([k, v]) => [k, v.length]));
   console.log("SYNTHETIC demo store:", { id: store.id, mode: store.mode, products: PRODUCTS.length, salesDays: DAYS, risks, spendable: (await getBudget(access)).spendableMinor });
-  console.log("Sign in locally as demo.owner@stockai.local (the sign-in page shows the link).");
+  console.log("Sign in locally as demo.owner@stockai.local (the page shows the code).");
 }
 
 main()

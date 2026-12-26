@@ -62,6 +62,7 @@ export const ERROR_TEXT: Record<string, string> = {
   DISPUTE_NOT_ALLOWED: "common.aDisputeCanBeOpenedOnly",
   DISPUTE_ALREADY_OPEN: "common.thisOrderAlreadyHasAnOpen",
   DISPUTE_NOT_OPEN: "common.thisDisputeWasAlreadyResolved",
+  DISPUTE_OPEN: "escrow.payDisputed",
   ESCROW_NOT_AVAILABLE: "common.onChainEscrowIsNotEnabled",
   SUPPLIER_NAME_TAKEN: "common.aSupplierWithThisNameAlready",
   GONE: "common.thisItemNoLongerExists",

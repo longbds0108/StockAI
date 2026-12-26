@@ -78,9 +78,9 @@ Nothing here has been checked on production yet (rows X-01 to X-05). Paths are s
 
 | ID | Spec | Requirement | Implementation | API, page | Test | Status | Missing |
 |---|---|---|---|---|---|---|---|
-| 07-01 | 9 | Owner's passkey wallet, recovery tried out before the first deposit | `services/owner-wallet.ts`, `treasury.ts` | `/app/treasury` | `test/owner-wallet`, `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | A real Circle wallet: NOT VERIFIED |
-| 07-02 | 8 | Vault, escrow, limits, roles, all in the contract | `contracts/src` | `/app/treasury`, order page | `contracts/test` (unit, fuzz, invariant), `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | Not deployed. With Arc's own USDC only a read-only simulation passed |
-| 07-03 | 9 | Circle Developer-Controlled Wallet as executor, `fundOrder` only | `apps/payment-worker` | none | `payment-worker.test.ts`, `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | Circle's part is simulated. A real executor: NOT VERIFIED |
+| 07-01 | 9 | Owner's wallet, opened with a code by email (ADR-009) | `services/owner-wallet.ts`, `treasury.ts` | `/app/treasury` | `test/owner-wallet`, `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | A real Circle wallet was used on Arc Testnet on 2026-12-26: [report, 4.2](MVP-FINAL.md#42-on-arc-testnet-2026-12-26) |
+| 07-02 | 8 | Vault, escrow, limits, roles, all in the contract | `contracts/src` | `/app/treasury`, order page | `contracts/test` (unit, fuzz, invariant), `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | Factory and one vault on Arc Testnet, with Arc's own USDC: [report, 4.2](MVP-FINAL.md#42-on-arc-testnet-2026-12-26) |
+| 07-03 | 9 | Circle Developer-Controlled Wallet as executor, `fundOrder` only | `apps/payment-worker` | none | `payment-worker.test.ts`, `test/chain`, `e2e/arc` | TESTED, LOCAL CHAIN | The real executor locked two orders on Arc Testnet, each once |
 | 07-04 | 8 | Refusal, refund, cancellation, dispute, resolver, freeze, withdrawal | `contracts/src`, `services/escrow.ts`, `resolver.ts`, `supplier-escrow.ts` | order page, `/supplier`, `/resolver` | `contracts/test`, `test/chain`, `e2e/arc/dispute` | TESTED, LOCAL CHAIN | Two limits of the supplier's and resolver's pages: [known limitations](../known-limitations.md) |
 
 ## P0-08 Monitoring
@@ -98,7 +98,7 @@ Nothing here has been checked on production yet (rows X-01 to X-05). Paths are s
 |---|---|---|---|---|---|---|---|
 | 09-01 | 10 | Dashboard and pages on a phone | `apps/web/app/app` | all | browser tests, desktop and mobile | TESTED | |
 | 09-02 | 12.1 | Demo store: 20 products, 45 days of sales, quotes, orders, part delivery, dispute, budget | `apps/web/scripts/seed-demo.ts` | none | run on a local test database | TESTED | |
-| 09-03 | 12.1 | Golden flow from the invoice to the payment | all of the above | | `e2e/arc/golden` (28 steps in one run) | TESTED, LOCAL CHAIN | On Arc Testnet: needs the owner |
+| 09-03 | 12.1 | Golden flow from the invoice to the payment | all of the above | | `e2e/arc/golden` (28 steps in one run) | TESTED, LOCAL CHAIN | On Arc Testnet: from the vault to the payment, 2026-12-26 |
 | 09-04 | 10, 13.2 | Export and deletion of a store's data | `services/store-export.ts`, `packages/db/scripts/delete-store.sh` | Settings | `test/mvp-procurement`, `neon-guard-test.sh` | TESTED | Deletion is done by the operator on request, not by a button |
 | 09-05 | 13.3 | Pilot report template | [pilot-report-template.md](../pilot-report-template.md) | none | none | Written | A pilot: not started |
 
@@ -109,5 +109,5 @@ Nothing here has been checked on production yet (rows X-01 to X-05). Paths are s
 | X-01 | `a15fb77` is live: CI, Vercel, Railway, health | Checked on 2026-12-25 | |
 | X-02 | Signed-in pages; stock against ledger on production data | NOT VERIFIED | The owner: M3.2 evidence, section 9 |
 | X-03 | This branch on production | NOT VERIFIED | Commit, migration and release after the owner's approval |
-| X-04 | Contract, executor and transactions on Arc Testnet | NOT VERIFIED | [Deployment guide, section 5](../deployment.md#5-arc-testnet-payments) |
+| X-04 | Contract, executor and transactions on Arc Testnet | Checked on 2026-12-26 for payment, limit and dispute. NOT VERIFIED for refusal, freeze, withdrawal, refund, cancellation | [Deployment guide, section 5](../deployment.md#5-arc-testnet-payments) |
 | X-05 | Independent audit, pilot stores | Not started | |

@@ -72,7 +72,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
 
       <section className="app-card mt-6 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="data-table">
+          <table className="data-table is-stacked">
             <thead>
               <tr>
                 <th>{t("common.products")}</th>
@@ -90,14 +90,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
                   <td>
                     {l.productName} <span className="text-subtle">· {l.sku}</span>
                   </td>
-                  <td className="text-right tabular-nums">
+                  <td data-label={t("orders.ordered")} className="text-right tabular-nums">
                     {l.qtyOrdered} {fmt.unit(l.baseUnit)}
                   </td>
-                  <td className="text-right tabular-nums">{l.qtyReceived}</td>
-                  <td className="text-right tabular-nums">{l.qtyShort}</td>
-                  <td className="text-right tabular-nums">{l.qtyOpen}</td>
-                  <td className="text-right tabular-nums">{fmt.money(l.unitPriceMinor, o.currency)}</td>
-                  <td className="text-right tabular-nums">{fmt.money(l.lineTotalMinor, o.currency)}</td>
+                  <td data-label={t("orders.received")} className="text-right tabular-nums">{l.qtyReceived}</td>
+                  <td data-label={t("orders.shortClosed")} className="text-right tabular-nums">{l.qtyShort}</td>
+                  <td data-label={t("common.outstanding")} className="text-right tabular-nums">{l.qtyOpen}</td>
+                  <td data-label={t("common.unitPrice")} className="text-right tabular-nums">{fmt.money(l.unitPriceMinor, o.currency)}</td>
+                  <td data-label={t("common.amount")} className="text-right tabular-nums">{fmt.money(l.lineTotalMinor, o.currency)}</td>
                 </tr>
               ))}
             </tbody>

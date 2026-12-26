@@ -85,7 +85,7 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
         </Labeled>
       </div>
       <div className="overflow-x-auto">
-        <table className="data-table">
+        <table className="data-table is-stacked">
           <thead>
             <tr>
               <th>{t("common.products")}</th>
@@ -102,9 +102,9 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
                 <td>
                   {l.productName} <span className="text-subtle">· {fmt.unit(l.baseUnit)}</span>
                 </td>
-                <td className="text-right tabular-nums">{l.qtyOpen}</td>
+                <td data-label={t("common.outstanding")} className="text-right tabular-nums">{l.qtyOpen}</td>
                 {(["good", "damaged", "wrong", "excess"] as const).map((k) => (
-                  <td key={k} className="text-right">
+                  <td data-label={k === "good" ? t("orders.goodIntoStock") : k === "damaged" ? t("orders.damaged") : k === "wrong" ? t("orders.wrongItem") : t("orders.overTheOrderNotIntoStock")} key={k} className="text-right">
                     <input
                       aria-label={`${k === "good" ? t("orders.good") : k === "damaged" ? t("orders.damaged") : k === "wrong" ? t("orders.wrongItem") : t("orders.overTheOrder")} ${l.productName}`}
                       inputMode="numeric"

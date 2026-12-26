@@ -30,7 +30,7 @@ export default async function IncomingPage() {
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table is-stacked">
               <thead>
                 <tr>
                   <th>{t("common.products")}</th>
@@ -44,13 +44,13 @@ export default async function IncomingPage() {
                     <td>
                       {c.productName} <span className="text-subtle">· {c.sku}</span>
                     </td>
-                    <td className="text-right tabular-nums">
+                    <td data-label={t("orders.stillToCome")} className="text-right tabular-nums">
                       {c.open} {fmt.unit(c.baseUnit)}
                     </td>
-                    <td className="text-[13px]">
+                    <td data-label={t("orders.order2")} className="text-[13px]">
                       {(c.orders as { orderId: string; orderNumber: string; supplierName: string; status: string; open: number; expectedDeliveryDate: string }[]).map((o) => (
-                        <span key={o.orderId} className="mr-3 inline-flex items-center gap-1.5">
-                          <Link href={`/app/orders/${o.orderId}`} className="text-primary hover:underline">
+                        <span key={o.orderId} className="inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 sm:mr-3 sm:justify-start">
+                          <Link href={`/app/orders/${o.orderId}`} className="whitespace-nowrap text-primary hover:underline">
                             {o.orderNumber}
                           </Link>
                           <OrderStatusBadge status={o.status} />{" "}{t("orders.expected", { supplierName: o.supplierName, expectedDeliveryDate: fmt.day(o.expectedDeliveryDate) })}

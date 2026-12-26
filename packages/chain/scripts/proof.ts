@@ -27,7 +27,8 @@ const recorded = (): Deployment => {
 const deployment = recorded();
 const vault = process.argv[2] ?? "";
 if (!isAddress(vault)) stop("give the address of the vault: pnpm proof 0x…");
-const client = chainClient(DEFAULT_RPC);
+// a long history takes many requests, and the public network limits how fast they may come
+const client = chainClient(DEFAULT_RPC, { retries: 7 });
 await assertChain(client);
 const proof = await collectProof(client, getAddress(deployment.address), getAddress(vault), BigInt(deployment.block));
 const manifest = {

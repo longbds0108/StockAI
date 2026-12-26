@@ -15,7 +15,8 @@ const ACCOUNT = "EOA";
 
 const ALREADY_INITIALIZED = 155106;
 const SESSION_CODES = [155103, 155104, 155105, 155718, 155719];
-const EMAIL_CODES = [155135, 155138];
+// address refused, sending failed, or the mail server or the message is not set up in Circle Console
+const EMAIL_CODES = [155135, 155138, 155150, 155151, 155154, 155155];
 const TOO_MANY_CODES = [155142];
 const NO_MONEY_CODES = [155201, 155202, 155204, 155212];
 /** states in which Circle will do nothing more with a transaction */

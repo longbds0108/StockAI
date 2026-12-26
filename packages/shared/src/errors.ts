@@ -74,6 +74,8 @@ export const ERROR_STATUS = {
   DISPUTE_NOT_ALLOWED: 409,
   DISPUTE_ALREADY_OPEN: 409,
   DISPUTE_NOT_OPEN: 409,
+  /** the full payment is refused while a dispute about the order is open */
+  DISPUTE_OPEN: 409,
   ESCROW_NOT_AVAILABLE: 403,
   /** the order costs more than what is left to spend */
   OVER_BUDGET: 409,
