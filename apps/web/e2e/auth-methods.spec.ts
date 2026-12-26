@@ -10,10 +10,12 @@ async function askForCode(page: Page, email: string) {
   await expect(page).toHaveURL(/\/login\/verify/);
   return shownCode(page);
 }
+/** Types a code; the sixth digit sends it. Ends when the page takes digits again, or has moved on. */
 async function tryCode(page: Page, code: string) {
-  await page.locator("#code").fill(code);
-  // the click waits for the answer of the server action
-  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/login/verify")), page.getByRole("button", { name: "Đăng nhập", exact: true }).click()]);
+  const card = page.locator("[data-phase]");
+  await expect(card).toHaveAttribute("data-phase", "typing");
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/login/verify")), page.locator("#code").fill(code)]);
+  await expect.poll(async () => !page.url().includes("/login") || (await page.locator('[data-phase="typing"]').count()) === 1).toBe(true);
 }
 const wrong = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
 
@@ -32,8 +34,7 @@ test("the code signs in, once, and the same email comes back to the same account
   expect(code).toMatch(/^\d{6}$/);
   await tryCode(page, wrong(code));
   await expect(page.getByRole("alert").filter({ hasText: "Mã không đúng" })).toBeVisible();
-  // people paste codes with a space in the middle
-  await tryCode(page, `${code.slice(0, 3)} ${code.slice(3)}`);
+  await tryCode(page, code);
   await expect(page).toHaveURL(/\/onboarding/);
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng OTP");
   await page.getByLabel("Quốc gia").selectOption("VN");
@@ -58,9 +59,16 @@ test("the code signs in, once, and the same email comes back to the same account
 });
 
 test("a new code replaces the earlier one", async ({ page }) => {
+  await page.clock.install();
   const first = await askForCode(page, newEmail());
-  await page.getByRole("button", { name: "Gửi lại mã" }).click();
+  // not at once: a countdown, which a reload does not shorten
+  await expect(page.getByRole("button", { name: /^Gửi lại mã sau 0:5\d$/ })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Gửi lại mã sau 0:\d\d$/ })).toBeDisabled();
+  await page.clock.fastForward(61_000);
+  await page.getByRole("button", { name: "Gửi lại mã", exact: true }).click();
   await expect(page.getByText("Đã gửi mã mới")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Gửi lại mã sau/ })).toBeDisabled();
   const second = await shownCode(page);
   if (first !== second) {
     await tryCode(page, first);

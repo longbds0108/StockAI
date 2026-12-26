@@ -7,7 +7,7 @@ export const shownCode = async (page: Page) => (await page.getByTestId("dev-code
 export async function enterCode(page: Page) {
   await page.getByRole("button", { name: /^(Gửi mã đăng nhập|Send code)$/ }).click();
   await expect(page).toHaveURL(/\/login\/verify/);
+  // the sixth digit sends it
   await page.locator("#code").fill(await shownCode(page));
-  await page.getByRole("button", { name: /^(Đăng nhập|Sign in)$/ }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }

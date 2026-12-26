@@ -4,6 +4,9 @@ process.env.DATABASE_URL = loadTestEnv();
 process.env.DIRECT_URL = process.env.DATABASE_URL;
 process.env.STORAGE_DRIVER = "local"; // never a real bucket, whatever .env says
 process.env.EMAIL_PROVIDER = "";
+// no test may ever sign in to a developer's mailbox
+process.env.GMAIL_USER = "";
+process.env.GMAIL_APP_PASSWORD = "";
 process.env.APP_ENV = "local";
 process.env.APP_URL = "http://localhost:3000";
 process.env.ENABLE_ARC_TESTNET = "false";

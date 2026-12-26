@@ -438,7 +438,7 @@ describe("hosted configuration fails closed", () => {
     ["a local database", { DATABASE_URL: "postgresql://u@localhost:5432/x" }, "DATABASE_URL"],
     ["missing R2 credentials", { STORAGE_SECRET_KEY: "" }, "STORAGE_SECRET_KEY"],
     ["an email provider without a key", { EMAIL_PROVIDER: "resend" }, "RESEND_API_KEY"],
-    ["Gmail without an address", { EMAIL_PROVIDER: "gmail", GMAIL_APP_PASSWORD: "abcdabcdabcdabcd" }, "GMAIL_USER"],
+    ["Gmail without an address", { EMAIL_PROVIDER: "gmail", GMAIL_USER: "", GMAIL_APP_PASSWORD: "abcdabcdabcdabcd" }, "GMAIL_USER"],
     ["Gmail with an ordinary password", { EMAIL_PROVIDER: "gmail", GMAIL_USER: "shop@gmail.com", GMAIL_APP_PASSWORD: "pw-value-123" }, "GMAIL_APP_PASSWORD"],
     ["any other chain", { ARC_CHAIN_ID: "5042001" }, "ARC_CHAIN_ID"],
   ])("refuses %s and names the setting, never a value", (_n, over, field) => {

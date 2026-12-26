@@ -1,79 +1,66 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
-import { MailCheck } from "lucide-react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { OtpCard, type ResendResult, type VerifyResult } from "@/components/auth/OtpCard";
+import { CODE_LIFE_S } from "@/lib/server/auth/auth";
 import { devCodeFor } from "@/lib/server/auth/dev-mailbox";
 import { LOGIN_EMAIL_COOKIE, signInWithCode } from "@/lib/server/auth/email-code";
 import { requestCode } from "@/lib/server/auth/request-code";
+import { getDb } from "@/lib/server/db";
 import { devEmailTransport } from "@/lib/server/env";
 
-export const generateMetadata = pageTitle("auth.checkYourEmailPageTitle");
+export const generateMetadata = pageTitle("otp.pageTitle");
 export const dynamic = "force-dynamic";
 
-const ERRORS: Record<string, string> = { wrong: "auth.codeWrong", too_many: "auth.codeTooMany" };
+/** How long the page waits before it offers another code. The server's own limit (5 codes in 10 minutes) stays apart. */
+const RESEND_AFTER_S = 60;
 
-async function checkCode(formData: FormData) {
+const emailOfThisBrowser = async () => (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
+
+/** Answers instead of redirecting, so that the page can show what happened. The check itself is signInWithCode. */
+async function verify(code: string): Promise<VerifyResult> {
   "use server";
-  const jar = await cookies();
-  const email = jar.get(LOGIN_EMAIL_COOKIE)?.value;
+  const email = await emailOfThisBrowser();
+  if (!email) return "expired"; // the cookie lives exactly as long as the code
+  return signInWithCode(email, String(code));
+}
+
+async function resend(): Promise<ResendResult> {
+  "use server";
+  const email = await emailOfThisBrowser();
   if (!email) redirect("/login");
-  // people paste codes with spaces
-  const result = await signInWithCode(email, String(formData.get("code") ?? "").replace(/\s/g, ""));
-  if (result !== "ok") redirect(`/login/verify?error=${result}`);
-  jar.delete({ name: LOGIN_EMAIL_COOKIE, path: "/login" });
+  return (await requestCode(email)) === "/login/verify" ? { sent: true, resendInS: RESEND_AFTER_S, expiresInS: CODE_LIFE_S } : { sent: false };
+}
+
+async function proceed() {
+  "use server";
+  (await cookies()).delete({ name: LOGIN_EMAIL_COOKIE, path: "/login" });
   redirect("/app");
 }
 
-async function sendAgain() {
-  "use server";
-  const email = (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
-  const to = email ? await requestCode(email) : "/login";
-  redirect(to === "/login/verify" ? "/login/verify?sent=1" : to);
+/** Seconds left, from the server's clock: a reload neither restarts the countdown nor skips it. */
+async function clocksOf(email: string) {
+  const newest = await getDb().verificationToken.findFirst({ where: { identifier: email }, orderBy: { expires: "desc" }, select: { expires: true } });
+  if (!newest) return { resendInS: 0, expiresInS: null };
+  const expiresInS = Math.floor((newest.expires.getTime() - new Date().getTime()) / 1000);
+  return { expiresInS, resendInS: Math.min(RESEND_AFTER_S, Math.max(0, RESEND_AFTER_S - (CODE_LIFE_S - expiresInS))) };
 }
 
-export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
+export default async function VerifyPage() {
   const { t } = await getI18n();
-  const email = (await cookies()).get(LOGIN_EMAIL_COOKIE)?.value;
+  const email = await emailOfThisBrowser();
   if (!email) redirect("/login");
-  const { error, sent } = await searchParams;
   // Local development only: there is no email service, so show the code here.
-  const dev = devEmailTransport() && process.env.NODE_ENV !== "production" ? devCodeFor(email) : null;
+  const local = devEmailTransport() && process.env.NODE_ENV !== "production";
+  const dev = local ? devCodeFor(email) : null;
   return (
-    <div className="app-card p-7 text-center shadow-[0_30px_60px_-30px_rgb(16_24_40/0.25)] sm:p-8">
-      <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-blush text-primary">
-        <MailCheck size={22} />
-      </span>
-      <h1 className="heading mt-4 text-[1.5rem]">{t(dev ? "auth.code" : "auth.checkYourEmail")}</h1>
-      {!dev && <p className="mt-2 break-words text-[15px] text-muted">{t("auth.weSentYouACode", { email })}</p>}
-      {error ? (
-        <p role="alert" className="alert-error mt-5 text-left">{t(ERRORS[error] ?? "auth.signInFailedPleaseTryAgain")}</p>
-      ) : (
-        sent && <p role="status" className="mt-5 text-[13.5px] text-muted">{t("auth.codeSentAgain")}</p>
-      )}
+    <OtpCard email={email} emailed={!local} {...await clocksOf(email)} verify={verify} resend={resend} proceed={proceed}>
       {dev && (
-        <div className="mt-6 rounded-xl border border-dashed border-primary-soft bg-blush/60 p-4 text-left">
-          <p className="text-[12px] font-[600] text-primary-deep">{t("auth.developmentModeLocal")}</p>
-          <p className="mt-1 text-[13px] text-ink/80">{t("auth.noEmailServiceIsSetUp", { email: dev.email })}</p>
-          <p data-testid="dev-code" className="mt-2 font-mono text-[1.4rem] tracking-[0.3em]">{dev.code}</p>
+        <div className="mt-5 rounded-xl border border-dashed border-primary-soft bg-blush/60 p-3 text-left">
+          <p className="text-[12px] text-ink/80">{t("otp.noEmailService")}</p>
+          <p data-testid="dev-code" className="mt-1 font-mono text-[1.15rem] tracking-[0.3em]">{dev.code}</p>
         </div>
       )}
-      <form action={checkCode} className="mt-6 space-y-4 text-left">
-        <div>
-          <label htmlFor="code" className="label">{t("auth.code")}</label>
-          <input
-            id="code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus
-            aria-invalid={error === "wrong" || undefined} className="input text-center font-mono text-[1.25rem] tracking-[0.3em]"
-          />
-        </div>
-        <button type="submit" className="btn btn-primary w-full">{t("auth.signIn")}</button>
-      </form>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[14px] text-muted">
-        <form action={sendAgain}>
-          <button type="submit" className="underline-offset-4 hover:text-ink hover:underline">{t("auth.sendAgain")}</button>
-        </form>
-        <Link href="/login" className="underline-offset-4 hover:text-ink hover:underline">{t("auth.useAnotherEmail")}</Link>
-      </div>
-    </div>
+    </OtpCard>
   );
 }
