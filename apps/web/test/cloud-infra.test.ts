@@ -450,14 +450,18 @@ describe("hosted configuration fails closed", () => {
     expect(msg).not.toMatch(/pw-value|ak-value|sk-value/);
   });
 
-  it("a failed sign-in email reports the status only, never the link", async () => {
+  it("a failed sign-in email reports the status only, never the code", async () => {
     load({ EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_secret", EMAIL_FROM: "login@example.com" });
     const ok = vi.fn(async (...args: [unknown, RequestInit?]) => new Response(JSON.stringify({ n: args.length }), { status: 200 }));
-    await sendSignInEmail("a@test.local", "https://staging.example.com/cb?token=abc", ok as never);
-    expect(JSON.parse(String(ok.mock.calls[0]![1]!.body))).toMatchObject({ to: ["a@test.local"], from: "login@example.com" });
-    const err = await sendSignInEmail("a@test.local", "https://staging.example.com/cb?token=abc", (async () => new Response("no", { status: 422 })) as never).catch((e: Error) => e);
+    await sendSignInEmail("a@test.local", "048213", ok as never);
+    const sent = JSON.parse(String(ok.mock.calls[0]![1]!.body)) as { text: string; subject: string };
+    expect(sent).toMatchObject({ to: ["a@test.local"], from: "login@example.com", subject: expect.stringContaining("048213") });
+    // a code only, no link that a mail scanner could follow
+    expect(sent.text).toContain("048213");
+    expect(sent.text).not.toMatch(/https?:/);
+    const err = await sendSignInEmail("a@test.local", "048213", (async () => new Response("no", { status: 422 })) as never).catch((e: Error) => e);
     expect(String((err as Error).message)).toContain("422");
-    expect(String((err as Error).message)).not.toMatch(/token|re_secret/);
+    expect(String((err as Error).message)).not.toMatch(/048213|re_secret/);
   });
 });
 

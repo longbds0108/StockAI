@@ -1,17 +1,20 @@
 "use client";
 
-import type { Address, Hex } from "viem";
+import type { W3SSdk } from "@circle-fin/w3s-pw-web-sdk";
 import type { OperationDto } from "@/lib/server/services/escrow";
+import type { ConnectResult } from "@/lib/server/services/owner-wallet";
 import { apiWrite, type ApiError } from "./api";
 
 /**
- * The owner's side of every vault action (ADR-006). The passkey is used here in the browser and nowhere else. Before
- * it signs, the browser builds the calls itself from the readable fields on the screen and compares them with what the
- * server prepared; and it reports every step first, so a request the server canceled can never be sent.
+ * The owner's side of every vault action (ADR-009). Circle emails a code, the owner types it into Circle's window, and
+ * this page may then ask for confirmations until it is closed. Before each one the browser builds the call itself from
+ * the readable fields on the screen and compares it with what the server prepared; and it reports every step first, so
+ * a request the server canceled can never be confirmed.
  */
-export type OwnerSigner = { storeId: string; clientKey: string; clientUrl: string; address: string; credentialId: string; local: boolean };
-export type Prepared = { operation: OperationDto; target: { vault: string | null; factory: string } };
-export type SignStep = "passkey" | "send" | "check";
+export type WalletAccess = { storeId: string; userId: string; appId: string };
+export type OwnerSigner = WalletAccess & { address: string; local: boolean };
+export type Prepared = { operation: OperationDto; target: { vault: string | null; factory: string }; /** a second call follows once this one is confirmed */ more: boolean };
+export type SignStep = "code" | "confirm" | "check";
 
 export class WalletError extends Error {
   constructor(readonly key: string, readonly api?: ApiError) {
@@ -19,127 +22,151 @@ export class WalletError extends Error {
   }
 }
 
-const memory = (address: string) => `stockai.passkey.${address.toLowerCase()}`;
-export const rememberPasskey = (address: string, credentialId: string) => {
-  try {
-    localStorage.setItem(memory(address), credentialId);
-  } catch {
-    /* private mode: the person picks the passkey by hand next time */
-  }
+type Session = { owner: string; userToken: string; encryptionKey: string; address: string | null };
+/** In memory only: closing or reloading the page forgets it, and the next action asks for a new code. */
+let session: Session | null = null;
+const ownerOf = (a: WalletAccess) => `${a.appId}:${a.userId}`;
+
+const call = async <T>(method: "POST" | "PATCH", url: string, body: unknown, walletToken?: string): Promise<T> => {
+  const r = await apiWrite<T>(method, url, body, { key: crypto.randomUUID(), walletToken });
+  if (r.ok) return r.data;
+  if (r.error.code === "WALLET_SESSION_EXPIRED") session = null;
+  throw new WalletError("api", r.error);
 };
-const lastPasskey = (address: string) => {
-  try {
-    return localStorage.getItem(memory(address));
-  } catch {
-    return null;
-  }
-};
-
-/** Loaded on demand only: the SDK is large and needs a browser. */
-export async function circleClient(clientUrl: string, clientKey: string) {
-  const [core, viem, aa, { arcTestnet }] = await Promise.all([import("@circle-fin/modular-wallets-core"), import("viem"), import("viem/account-abstraction"), import("viem/chains")]);
-  const transport = core.toModularTransport(`${clientUrl}/arcTestnet`, clientKey);
-  return { core, viem, aa, client: viem.createPublicClient({ chain: arcTestnet, transport }), passkeys: core.toPasskeyTransport(clientUrl, clientKey), bundler: aa.createBundlerClient({ chain: arcTestnet, transport }) };
-}
-type Circle = Awaited<ReturnType<typeof circleClient>>;
-
-/** Asks for the passkey of the store's wallet. `pick` lets the person choose any passkey on the device. */
-export async function openWallet(s: Pick<OwnerSigner, "clientUrl" | "clientKey" | "address" | "credentialId">, pick = false) {
-  const c = await circleClient(s.clientUrl, s.clientKey);
-  const credential = await c.core.toWebAuthnCredential({ transport: c.passkeys, mode: c.core.WebAuthnMode.Login, ...(pick ? {} : { credentialId: lastPasskey(s.address) ?? s.credentialId }) });
-  const owner = c.aa.toWebAuthnAccount({ credential, rpId: credential.rpId });
-  // the address is always the one StockAI knows: a passkey added during recovery opens the same wallet
-  const account = await c.core.toCircleSmartAccount({ client: c.client, owner, address: s.address as Address });
-  return { ...c, credential, owner, account };
-}
-type Account = Awaited<ReturnType<typeof openWallet>>["account"];
-
-async function fees(c: Pick<Circle, "core" | "client">) {
-  const price = await c.core.getUserOperationGasPrice(c.client as never).catch(() => null);
-  return price?.medium ? { maxFeePerGas: BigInt(price.medium.maxFeePerGas), maxPriorityFeePerGas: BigInt(price.medium.maxPriorityFeePerGas) } : {};
-}
-/** Fills in nonce, gas and sponsorship; the result is exactly what gets signed and sent. */
-async function prepareUserOperation(c: Pick<Circle, "core" | "client" | "bundler" | "aa">, account: Account, calls: { to: Address; data: Hex }[]) {
-  const op = await c.bundler.prepareUserOperation({ account, paymaster: true, calls, ...(await fees(c)) } as Parameters<Circle["bundler"]["prepareUserOperation"]>[0]);
-  const hash = c.aa.getUserOperationHash({ chainId: c.client.chain.id, entryPointAddress: account.entryPoint.address, entryPointVersion: "0.7", userOperation: { ...op, sender: account.address, signature: "0x" } as never });
-  return { op, hash };
-}
-async function sendSigned(c: Pick<Circle, "bundler">, account: Account, op: unknown, signature: Hex) {
-  const { account: _, ...fields } = op as Record<string, unknown>;
-  void _;
-  return c.bundler.sendUserOperation({ ...fields, sender: account.address, signature, entryPointAddress: account.entryPoint.address } as never);
-}
-
-/** Circle's own account functions send by themselves; this waits until the chain has the result. */
-async function finished(c: Pick<Circle, "bundler">, hash: Hex) {
-  const receipt = await c.bundler.waitForUserOperationReceipt({ hash, timeout: 120_000 });
-  if (!receipt.success) throw new WalletError("wallet.circleFailed");
-}
-
-/** Adds the key made from the 12 words as a second owner of the wallet. Only its public address leaves this function. */
-export async function registerRecovery(s: OwnerSigner, words: string) {
-  const { mnemonicToAccount } = await import("viem/accounts");
-  const recoveryAddress = mnemonicToAccount(words).address;
-  const w = await openWallet(s);
-  await finished(w, await w.core.registerRecoveryAddress(w.bundler, { account: w.account, recoveryAddress, paymaster: true, ...(await fees(w)) } as never));
-  await call("POST", `/api/v1/stores/${s.storeId}/owner-wallet/recovery`, { recoveryAddress });
-}
-
-/** Opens the wallet with the 12 words, gives it a new passkey, and proves that passkey to the server. */
-export async function recoverWallet(s: OwnerSigner, words: string, username: string, onStep: (step: "passkey" | "send" | "confirm") => void) {
-  const { mnemonicToAccount } = await import("viem/accounts");
-  const c = await circleClient(s.clientUrl, s.clientKey);
-  onStep("passkey");
-  const credential = await c.core.toWebAuthnCredential({ transport: c.passkeys, mode: c.core.WebAuthnMode.Register, username });
-  onStep("send");
-  const account = await c.core.toCircleSmartAccount({ client: c.client, owner: mnemonicToAccount(words), address: s.address as Address });
-  await finished(c, await c.core.executeRecovery(c.bundler, { account, credential, paymaster: true, ...(await fees(c)) } as never));
-  onStep("confirm");
-  const ch = await call<{ nonce: string; expiresAt: number; challenge: Hex }>("POST", `/api/v1/stores/${s.storeId}/owner-wallet/challenge`, {});
-  const signed = await c.aa.toWebAuthnAccount({ credential, rpId: credential.rpId }).sign({ hash: ch.challenge });
-  await call("PUT", `/api/v1/stores/${s.storeId}/owner-wallet/recovery`, { credentialId: credential.id, publicKey: credential.publicKey, nonce: ch.nonce, expiresAt: ch.expiresAt, signature: signed.signature, webauthn: signed.webauthn });
-  rememberPasskey(s.address, credential.id);
-}
-
-const call = async <T>(method: "POST" | "PATCH" | "PUT", url: string, body: unknown): Promise<T> => {
-  const r = await apiWrite<T>(method, url, body, { key: crypto.randomUUID() });
-  if (!r.ok) throw new WalletError("api", r.error);
-  return r.data;
-};
+const tokenFor = () => session?.userToken;
 export const prepareAction = (storeId: string, request: unknown) => call<Prepared>("POST", `/api/v1/stores/${storeId}/treasury/prepare`, request);
-export const stepOperation = (storeId: string, id: string, body: { step: "sign" | "send" | "refused" | "cancel" | "dismiss"; userOpHash?: Hex }) => call<OperationDto>("PATCH", `/api/v1/stores/${storeId}/chain/operations/${id}`, body);
-export const checkOperation = (storeId: string, id: string) => call<OperationDto>("POST", `/api/v1/stores/${storeId}/chain/operations/${id}`, {});
+export const stepOperation = (storeId: string, id: string, body: { step: "sign" | "send" | "refused" | "cancel" | "dismiss" }) =>
+  call<OperationDto & { challengeId?: string }>("PATCH", `/api/v1/stores/${storeId}/chain/operations/${id}`, body, tokenFor());
+export const checkOperation = (storeId: string, id: string) => call<OperationDto>("POST", `/api/v1/stores/${storeId}/chain/operations/${id}`, {}, tokenFor());
 
-export async function signAndSend(s: OwnerSigner, p: Prepared, opts: { pick?: boolean; onStep: (step: SignStep) => void }): Promise<OperationDto> {
+/* ---------------- Circle's window ---------------- */
+
+let sdk: W3SSdk | null = null;
+/** Loaded on demand only: the SDK is large and needs a browser. */
+async function circle(appId: string): Promise<W3SSdk> {
+  if (!sdk) {
+    const { W3SSdk: Sdk } = await import("@circle-fin/w3s-pw-web-sdk");
+    sdk = new Sdk({ appSettings: { appId } });
+  }
+  return sdk;
+}
+const frame = () => document.getElementById("sdkIframe");
+
+/**
+ * Waits for an answer of Circle's window. The SDK says nothing when a person simply closes it, so its frame is watched
+ * as well; and a window that never loads must not leave the page waiting for ever.
+ */
+function fromWindow<T>(open: (done: (v: T) => void, failed: (e: unknown) => void) => void, loadMs = 20_000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let seen = false;
+    let gone = 0;
+    const end = (work: () => void) => {
+      clearInterval(watch);
+      frame()?.remove();
+      work();
+    };
+    const watch = setInterval(() => {
+      if (frame()) seen = true;
+      gone = !seen || frame() ? 0 : gone + 1;
+      // a moment of patience: the frame goes away just before a good answer arrives
+      if (gone >= 5) end(() => reject(new WalletError("wallet.canceled")));
+    }, 300);
+    const load = setTimeout(() => end(() => reject(new WalletError("wallet.circleFailed"))), loadMs);
+    const loaded = (e: MessageEvent) => {
+      if (e.origin !== "https://pw-auth.circle.com") return;
+      // it was there, even if it is closed again before the watch looks for the first time
+      seen = true;
+      clearTimeout(load);
+      window.removeEventListener("message", loaded);
+    };
+    window.addEventListener("message", loaded);
+    open((v) => end(() => resolve(v)), (e) => end(() => reject(e)));
+  });
+}
+
+/** codes after which the open window cannot succeed any more; for the others the person can try again inside it */
+const CODE_IS_DEAD = [155130, 155131, 155132, 155141, 155142, 155143, 155144, 155145];
+const USER_CANCELED = 155701;
+function circleError(e: { code?: number } | undefined): WalletError {
+  if (e?.code === USER_CANCELED) return new WalletError("wallet.canceled");
+  if (e?.code !== undefined && CODE_IS_DEAD.includes(e.code)) return new WalletError("wallet.codeDead");
+  return new WalletError("wallet.circleFailed");
+}
+
+type CodeTokens = { email: string; deviceToken: string; deviceEncryptionKey: string; otpToken: string };
+async function askForCode(a: WalletAccess): Promise<{ userToken: string; encryptionKey: string }> {
+  const s = await circle(a.appId);
+  const deviceId = await s.getDeviceId().catch(() => {
+    throw new WalletError("wallet.circleFailed");
+  });
+  return fromWindow((done, failed) => {
+    const send = async () => {
+      const { email, deviceToken, deviceEncryptionKey, otpToken } = await call<CodeTokens>("POST", `/api/v1/stores/${a.storeId}/owner-wallet/code`, { deviceId });
+      s.updateConfigs({ appSettings: { appId: a.appId }, loginConfigs: { deviceToken, deviceEncryptionKey, otpToken, email: { email } } as never }, (error, result) => {
+        if (result && !error) done({ userToken: result.userToken, encryptionKey: result.encryptionKey });
+        else if (error?.code !== undefined && CODE_IS_DEAD.includes(error.code)) failed(circleError(error));
+      });
+      s.verifyOtp();
+    };
+    s.setOnResendOtpEmail(() => void send().catch(failed));
+    void send().catch(failed);
+  }, 45_000);
+}
+
+/** The owner's yes or no to one thing Circle has prepared. A "yes" is no proof of a result. */
+async function confirmChallenge(a: WalletAccess, at: Session, challengeId: string): Promise<void> {
+  const s = await circle(a.appId);
+  s.updateConfigs({ appSettings: { appId: a.appId }, authentication: { userToken: at.userToken, encryptionKey: at.encryptionKey } });
+  await fromWindow<void>((done, failed) => s.execute(challengeId, (error) => (error ? failed(circleError(error)) : done())));
+}
+
+/** Opens the owner's wallet with a code from the email, and creates it the first time. Asks nothing if it is open. */
+export async function openWallet(a: WalletAccess, onStep: (step: "code" | "create") => void): Promise<string> {
+  if (session?.owner !== ownerOf(a)) session = null;
+  if (session?.address) return session.address;
+  onStep("code");
+  const now: Session = { owner: ownerOf(a), address: null, ...(await askForCode(a)) };
+  const connect = (waiting: boolean) => call<ConnectResult>("POST", `/api/v1/stores/${a.storeId}/owner-wallet/connect`, { waiting }, now.userToken);
+  let r = await connect(false);
+  if (r.status === "CONFIRM") {
+    onStep("create");
+    await confirmChallenge(a, now, r.challengeId);
+    for (let i = 0; i < 20; i++) {
+      r = await connect(true);
+      if (r.status === "READY") break;
+      await new Promise((x) => setTimeout(x, 1_500));
+    }
+  }
+  if (r.status !== "READY") throw new WalletError("wallet.stillCreating");
+  session = { ...now, address: r.wallet.address };
+  return r.wallet.address;
+}
+
+/* ---------------- one action ---------------- */
+
+export async function signAndSend(s: OwnerSigner, p: Prepared, onStep: (step: SignStep) => void): Promise<OperationDto> {
   const { buildCalls, sameCalls, OWNER_KINDS } = await import("@stockai/chain");
   const calls = buildCalls(p.target, p.operation.action);
   if (!OWNER_KINDS.includes(p.operation.action.kind) || !sameCalls(calls, p.operation.calls)) throw new WalletError("wallet.callsDiffer");
-  opts.onStep("passkey");
-  const w = await openWallet(s, opts.pick);
-  const { op, hash } = await prepareUserOperation(w, w.account, calls);
-  await stepOperation(s.storeId, p.operation.id, { step: "sign", userOpHash: hash });
-  const signature = await w.account.signUserOperation(op as never);
-  opts.onStep("send");
+  if ((await openWallet(s, () => onStep("code"))) !== s.address.toLowerCase()) throw new WalletError("wallet.otherWallet");
+  onStep("confirm");
+  const { challengeId } = await stepOperation(s.storeId, p.operation.id, { step: "sign" });
+  if (!challengeId || !session) throw new WalletError("wallet.circleFailed");
+  // a confirmed call leaves at once, so "sending" is reported before Circle's window opens
   await stepOperation(s.storeId, p.operation.id, { step: "send" });
-  let sendError: unknown = null;
+  let noAnswer: unknown = null;
   try {
-    await sendSigned(w, w.account, op, signature);
-    rememberPasskey(s.address, w.credential.id);
+    await confirmChallenge(s, session, challengeId);
   } catch (e) {
-    // the answer may have been lost on the way back: only the chain can tell, so it is checked either way
-    sendError = e;
-    console.error("[owner-wallet] send", e);
+    noAnswer = e;
   }
-  opts.onStep("check");
-  const last = await waitForResult(s.storeId, p.operation.id, sendError ? 3 : 40);
-  if (sendError && last.state === "SUBMITTED") {
-    // an answer that says no; a connection that broke says nothing, and that request stays "being checked"
-    if (typeof (sendError as { walk?: unknown }).walk === "function" && !/timeout|timed out|fetch|network|HTTP request failed/i.test(String(sendError))) {
-      await stepOperation(s.storeId, p.operation.id, { step: "refused" });
-    }
-    throw sendError;
+  onStep("check");
+  if (noAnswer) {
+    // the window ended without a yes. The server asks Circle whether something was confirmed after all
+    const op = await stepOperation(s.storeId, p.operation.id, { step: "refused" });
+    if (op.state !== "SUBMITTED") throw noAnswer;
   }
-  return last;
+  return waitForResult(s.storeId, p.operation.id, 40);
 }
 
 /** Asks the server, which asks the chain. Ends early when there is a result. */
@@ -152,13 +179,4 @@ export async function waitForResult(storeId: string, id: string, tries: number):
 }
 
 /** Message key for anything that can go wrong between the button and the chain. */
-export function walletErrorKey(e: unknown): string {
-  if (e instanceof WalletError) return e.key;
-  const name = (e as { name?: string })?.name;
-  const text = String((e as { message?: string })?.message ?? "");
-  if (name === "NotAllowedError" || /not allowed|cancel/i.test(text)) return "wallet.canceled";
-  if (/AA2[34]|signature|unauthori[sz]ed owner/i.test(text)) return "wallet.wrongPasskey";
-  if (/entity config/i.test(text)) return "common.circleHasNoPasskeySettingsFor";
-  if (name === "SecurityError" || /rp ?id|domain|origin/i.test(text)) return "common.circleDoesNotAllowPasskeysOn";
-  return "wallet.circleFailed";
-}
+export const walletErrorKey = (e: unknown): string => (e instanceof WalletError && !e.api ? e.key : "wallet.circleFailed");

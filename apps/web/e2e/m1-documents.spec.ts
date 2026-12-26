@@ -2,12 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { makeBlankPdf, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
+import { enterCode } from "./sign-in";
 
 async function newStoreWithCatalog(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`doc-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Chứng từ E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
@@ -115,8 +115,7 @@ test("daily sales without POS deduct stock", async ({ page }) => {
 test("empty store: onboarding offers three ways to start", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`onb-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng trống");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();

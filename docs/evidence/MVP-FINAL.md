@@ -1,6 +1,6 @@
 # StockAI MVP: final report
 
-- Date: 2026-12-25 (Asia/Ho_Chi_Minh)
+- Date: 2026-12-25, brought up to date on 2026-12-26 for the sign-in and wallet by email code, section 4.1 (Asia/Ho_Chi_Minh)
 - Code: branch `feat/p0-completion`, on top of `a15fb77`. The owner approved the commit and the push of this branch on 2026-12-25. **Not merged into `main`; the web app and the workers are not deployed.** Production still runs `a15fb77`.
 - Network for payments: Arc Testnet (chain 5042002), test USDC only
 - **One contract is deployed on Arc Testnet, by one transaction** (section 6). No vault exists and no payment has been made there yet. Every payment in the tests happened on a chain on this computer, with SYNTHETIC data
@@ -17,7 +17,7 @@ The code of the MVP is complete and works from the invoice to the payment of the
 | Golden flow on a local chain | Yes |
 | Contract with Arc's own USDC | Read-only simulation passed; factory deployed on 2026-12-25 |
 | Golden flow on Arc Testnet with real transactions | **No** |
-| Real Circle executor and passkey wallet | **No** |
+| Real Circle executor: wallet exists, no payment yet. Real owner wallet by email code | **No** |
 | Independent audit | **No** |
 | Pilot with stores | **No** |
 
@@ -29,7 +29,8 @@ The code of the MVP is complete and works from the invoice to the payment of the
 | Forecast | Owner's minimum and maximum, quality score with the specified weights, configurable age of a count |
 | Purchasing | Budget with open orders and reserve; quotes read from a message or photo; score with its parts; order proposals from the forecast; revision of an order after a supplier's request; sign-in of the last 12 hours for decisions about money |
 | Contracts | `MerchantVaultFactory`, `MerchantVault`: limits, supplier list, freeze, escrow, refusal, refund, cancellation, dispute, resolver, settlement ([ADR-006](../decisions/ADR-006-m4-escrow-vault.md)) |
-| Owner's wallet | Passkey, recovery words that must be tried out before the first deposit, a review before every signature |
+| Sign-in | Two ways: a six-digit code by email, and Google ([ADR-009](../decisions/ADR-009-email-code-sign-in-and-wallet.md)) |
+| Owner's wallet | Circle User-Controlled Wallet, opened with a code Circle sends to the account's email; a review before every confirmation. It pays its own network fees |
 | Payment worker | A separate service. Funds only what the owner authorized, with an amount and a supplier fixed on the chain; reads the chain; compares it with the database; one failing vault does not stop the others |
 | Supplier, resolver | Wallet proven by a signature through a one-time link; confirm, decline, ship, cancel, bring an overdue order before the resolver. The resolver sees one case and divides one amount |
 | Assistant | Explains and shows the order proposals the app calculated. It holds no tool that writes, signs or pays |
@@ -81,15 +82,36 @@ Not run on this computer: the Docker images of the two workers (no Docker on thi
 
 **One check was corrected.** The backup drill compared rows as text and failed when a removed column came back as the last one. It now compares every value with its column's name. It also covers the newest migration.
 
+### 4.1 After the change to email codes, 2026-12-26
+
+Passkeys were removed from the sign-in and from the wallet at the owner's wish. Same computer. Circle is **simulated** in every test: its server API over HTTP, and its window in the browser, which the real SDK opens at its real address.
+
+| Check | Passed | Failed | Skipped |
+|---|---|---|---|
+| Lint, type check | all | 0 | 0 |
+| Web services and API | 412 | 0 | 2 |
+| Other packages (shared 33, db 6, domain 82, chain 10, forecast 65, payment worker 17, documents 21, worker 10) | 244 | 0 | 0 |
+| Contracts, Foundry | 44 | 0 | 0 |
+| Browser with a local chain: golden flow (desktop), negative flows (mobile) | 2 | 0 | 0 |
+| Browser: sign-in and first store, desktop and mobile, global store | 18 | 0 | 0 |
+| Migration drill, now with the new migration | 13 | 0 | 0 |
+| Guard scripts of the production database | 30 + 30 | 0 | 0 |
+
+- Web tests went from 417 to 412: the tests of passkeys, of recovery words and of the bundler went with those features; tests of the codes, the Circle session, two-step deposits and the lookup of a transaction came in.
+- In the first run the test that counts the sign-in buttons failed twice, because it also counted a button of the development server. The count was corrected and the test passed on both screens.
+- The other browser tests use the new sign-in too. They run on GitHub Actions, not here.
+- Found by the new browser test and fixed: closing Circle's window within a third of a second left the page waiting for ever.
+- **Not tried:** a real code from Circle, a real mail server, a real confirmation.
+
 ## 5. Architecture
 
 ```
 Browser ── Vercel: web app and API ── Neon PostgreSQL (data, ledger, outbox)
    │              │                        │                 │
-   │ passkey      │ documents              │                 │
+   │ email code   │ documents              │                 │
    ▼              ▼                        ▼                 ▼
-Circle Modular   Cloudflare R2       Railway: worker    Railway: payment worker
-Wallet (owner)                       OCR, forecast,     fundOrder only; reads the chain
+Circle User-     Cloudflare R2       Railway: worker    Railway: payment worker
+Controlled Wallet                    OCR, forecast,     fundOrder only; reads the chain
    │                                 daily stock check  │ Circle Developer-Controlled Wallet (executor)
    └──────────────► Arc Testnet: MerchantVault ◄────────┘
 Supplier and resolver: their own browser wallet, through a private link ──► MerchantVault
@@ -103,7 +125,7 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 | Piece | State |
 |---|---|
 | Vercel, Neon, R2, Railway worker | Live at `a15fb77`, without this stage |
-| Migrations `20261226090000`, `20261226120000` | Applied and rolled back in rehearsals. Not on Neon. They only add; no amount is rewritten |
+| Migrations `20261226090000`, `20261226120000`, `20261226150000` | Applied and rolled back in rehearsals. Not on Neon. They only add; no amount is rewritten |
 | Railway `payment-worker` | Prepared in `.railway/railway.ts`. Not created |
 | `MerchantVaultFactory` | [`0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1`](https://explorer.testnet.arc.io/address/0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1), commit `4628be1`. Read back from the chain: the code is that of the build, ceilings 2, 4, 8 and 4 USDC. [Record](../../contracts/deployments/arc-testnet.json) |
 | `MerchantVault` | **None yet.** Each store makes its own from the factory |
@@ -111,7 +133,7 @@ Supplier and resolver: their own browser wallet, through a private link ──�
 
 ## 7. Files
 
-- New: `contracts/`, `packages/chain/`, `apps/payment-worker/`, `apps/web/e2e/arc/`, `apps/web/scripts/seed-demo.ts`, the services and pages for vault, escrow, supplier wallet, resolver, budget, proposals and export, `packages/db/prisma/roles-payments.sql`, the scripts `setup-payments.sh` and `delete-store.sh`, ADR-006 to ADR-008, the threat model, the known limitations, the pilot report template.
+- New: `contracts/`, `packages/chain/`, `apps/payment-worker/`, `apps/web/e2e/arc/`, `apps/web/scripts/seed-demo.ts`, the services and pages for vault, escrow, supplier wallet, resolver, budget, proposals and export, `packages/db/prisma/roles-payments.sql`, the scripts `setup-payments.sh` and `delete-store.sh`, ADR-006 to ADR-009, the threat model, the known limitations, the pilot report template.
 - Changed: most pages that show or enter an amount, the forecast engine, the tests of M0 to M3, CI, the deployment guide, the README, AGENTS.md.
 - Removed: exchange rates (`lib/server/fx`), `Converted.tsx`, `ModuleUnavailable.tsx`, the old demo data in dong.
 
@@ -134,8 +156,8 @@ In this order. Every step, with the demo script: [go-live guide in Vietnamese](.
 | The contract was written, tested and reviewed by the same author | Test money and ceilings of a few USDC. An independent audit before anything else |
 | Circle's real services may answer differently from the simulation | An unclear answer never leads to a second payment: the operation waits for review, and the chain decides |
 | Arc's USDC may block an address | Known limitation; the resolver can send the money back |
-| Losing the passkey after a change of domain | Recovery words, tried out before the first deposit |
-| 4 high warnings in dependencies (`ws`, `zod` 3, `effect`, `mysql2`) | None reachable in StockAI as built: [backlog](../backlog.md#dependency-warnings) |
+| Whoever controls the owner's mailbox controls the sign-in and the wallet | Test money only, ceilings in the contract, two-step verification on the mailbox. Real money needs a second factor |
+| 3 high warnings in dependencies (`ws`, `effect`, `mysql2`) | None reachable in StockAI as built: [backlog](../backlog.md#dependency-warnings) |
 | Neon's free plan may not cover a second worker that polls all day | [Cost control](../deployment.md#10-cost-control) |
 
 ## 10. Running it

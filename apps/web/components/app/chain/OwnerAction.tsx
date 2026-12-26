@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Fingerprint, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import type { VaultAction } from "@stockai/chain";
 import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
@@ -18,12 +18,13 @@ export function actionLines(a: VaultAction, i: I18n): { label: string; value: st
   const { t } = i;
   switch (a.kind) {
     case "CREATE_VAULT": return [{ label: t("wallet.owner"), value: a.owner, mono: true }, { label: t("wallet.executor"), value: a.executor, mono: true }, { label: t("wallet.resolver"), value: a.resolver, mono: true }];
+    case "APPROVE_DEPOSIT":
     case "DEPOSIT": return [{ label: t("wallet.toVault"), value: usdc(a.amount), strong: true }];
     case "WITHDRAW": return [{ label: t("wallet.toOwner"), value: usdc(a.amount), strong: true }];
     case "SET_POLICY":
       return [{ label: t("wallet.perOrder"), value: usdc(a.maxOrder) }, { label: t("wallet.perDay"), value: usdc(a.maxDaily) }, { label: t("wallet.per30Days"), value: usdc(a.maxPeriod) }, { label: t("wallet.lockedAtOnce"), value: usdc(a.maxLocked) }];
     case "SET_SUPPLIER":
-      return [{ label: t("wallet.recipient"), value: a.supplier, mono: true }, { label: t("common.status"), value: t(a.allowed ? "wallet.allowed" : "wallet.notAllowed"), strong: true }, ...(a.replaces ? [{ label: t("wallet.replaces"), value: a.replaces, mono: true }] : [])];
+      return [{ label: t("wallet.recipient"), value: a.supplier, mono: true }, { label: t("common.status"), value: t(a.allowed ? "wallet.allowed" : "wallet.notAllowed"), strong: true }];
     case "SET_EXECUTOR": return [{ label: t("wallet.executor"), value: a.executor, mono: true }];
     case "AUTHORIZE_ORDER":
       return [
@@ -54,8 +55,9 @@ export function Lines({ lines }: { lines: { label: string; value: string; strong
 type Phase = "form" | "preparing" | "review" | SignStep | "done";
 
 /**
- * One owner action: an optional form, then what exactly will be signed, then the passkey, then the result read from
- * the chain. "Done" is shown only when the server found the events of the action on the chain.
+ * One owner action: an optional form, then what exactly will be asked, then Circle's window (with a code from the email
+ * if the wallet is not open yet), then the result read from the chain. "Done" is shown only when the server found the
+ * events of the action on the chain. Two of the actions need two calls; the second is prepared after the first is done.
  */
 export function OwnerAction({
   signer, request, label, title, tone = "ghost", icon, disabled, children, note, order, valid = true, onDone,
@@ -85,7 +87,8 @@ export function OwnerAction({
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
-  const busy = phase === "preparing" || phase === "passkey" || phase === "send" || phase === "check";
+  const [second, setSecond] = useState(false);
+  const busy = phase === "preparing" || phase === "code" || phase === "confirm" || phase === "check";
 
   const say = (e: unknown) => {
     const api = e instanceof WalletError ? e.api : undefined;
@@ -105,13 +108,17 @@ export function OwnerAction({
     }
   }
 
-  async function sign(pick = false) {
+  async function sign() {
     if (!prepared) return;
     setError(null);
     setSlow(false);
     try {
-      const op = await signAndSend(signer, prepared, { pick, onStep: setPhase });
-      if (op.state === "CONFIRMED") {
+      const op = await signAndSend(signer, prepared, setPhase);
+      if (op.state === "CONFIRMED" && prepared.more) {
+        setPrepared(null);
+        setSecond(true);
+        await prepare();
+      } else if (op.state === "CONFIRMED") {
         setPhase("done");
         toast(t("wallet.done"));
         onDone?.();
@@ -123,7 +130,7 @@ export function OwnerAction({
       }
     } catch (e) {
       say(e);
-      // nothing left the device before "send": the same request can be signed again after a fresh check by the server
+      // the request has ended, or is being checked: the next try starts with a fresh check by the server
       setPrepared(null);
       setPhase("form");
     }
@@ -137,10 +144,11 @@ export function OwnerAction({
     setPrepared(null);
     setError(null);
     setSlow(false);
+    setSecond(false);
   }
 
   const action = prepared?.operation.action;
-  const working: Partial<Record<Phase, string>> = { preparing: "wallet.preparing", passkey: "wallet.signing", send: "wallet.sending", check: "wallet.checking" };
+  const working: Partial<Record<Phase, string>> = { preparing: "wallet.preparing", code: "wallet.waitingForCode", confirm: "wallet.signing", check: "wallet.checking" };
   return (
     <>
       <button type="button" className={`btn btn-${tone}`} disabled={disabled} onClick={() => { setOpen(true); if (!children) void prepare(); }}>
@@ -164,6 +172,7 @@ export function OwnerAction({
               <div>
                 <h3 className="text-[15px] font-[640]">{t(KIND_LABEL[action.kind] ?? action.kind)}</h3>
                 <p className="hint">{t("wallet.reviewHint")}</p>
+                {(prepared.more || second) && <p className="mt-1 text-[13px] font-[580]">{t(second ? "wallet.stepTwo" : "wallet.stepOne")}</p>}
               </div>
               <Lines
                 lines={[
@@ -176,8 +185,7 @@ export function OwnerAction({
               <p className="rounded-lg bg-canvas px-4 py-3 text-[13px] leading-relaxed text-muted">{note ?? t(`wallet.note.${action.kind}`)}</p>
               {phase === "review" && (
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" className="btn btn-quiet" onClick={() => void sign(true)}>{t("wallet.otherPasskey")}</button>
-                  <button type="button" className="btn btn-primary" onClick={() => void sign()}><Fingerprint size={16} />{t("wallet.sign")}</button>
+                  <button type="button" className="btn btn-primary" onClick={() => void sign()}><ShieldCheck size={16} />{t("wallet.sign")}</button>
                 </div>
               )}
             </section>

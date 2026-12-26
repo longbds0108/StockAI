@@ -95,11 +95,12 @@ async function assertPayable(r: Row, address: string) {
   const db = getDb();
   const a = address.toLowerCase();
   const c = requireChainConfig();
-  const [wallet, vault, other] = await Promise.all([
+  const [wallet, earlier, vault, other] = await Promise.all([
+    db.ownerWallet.findFirst({ where: { address: a }, select: { id: true } }),
     db.chainWalletRef.findFirst({ where: { address: { equals: a, mode: "insensitive" } }, select: { id: true } }),
     db.chainVault.findFirst({ where: { OR: [{ address: a }, { executor: a }, { resolver: a }, { factory: a }] }, select: { id: true } }),
     db.supplierWallet.findFirst({ where: { storeId: r.storeId, address: a, supplierId: { not: r.supplierId } }, select: { id: true } }),
   ]);
   const reserved = [c.factory, c.executor, c.resolver, USDC, ENTRY_POINT, zeroAddress].some((x) => x.toLowerCase() === a);
-  if (wallet || vault || other || reserved) throw new AppError("VALIDATION_FAILED", "This address already has another role in StockAI. Use the supplier's own wallet.", [{ path: "address", message: "Not allowed" }]);
+  if (wallet || earlier || vault || other || reserved) throw new AppError("VALIDATION_FAILED", "This address already has another role in StockAI. Use the supplier's own wallet.", [{ path: "address", message: "Not allowed" }]);
 }

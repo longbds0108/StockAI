@@ -7,7 +7,7 @@ pays suppliers through an escrow vault that the owner controls. English and Viet
 
 From invoice to payment: a photo or PDF becomes a draft → a person confirms it into stock → daily sales → forecast →
 draft order at the best quote, inside the budget → the owner approves → the supplier answers through a link, without an
-account → the owner authorizes the payment with a passkey → the payment worker locks the money in the vault → the goods are
+account → the owner authorizes the payment from a wallet opened with a code by email → the payment worker locks the money in the vault → the goods are
 counted in → the owner releases the payment, or an independent resolver divides it after a dispute.
 
 | Part | Status |
@@ -25,13 +25,13 @@ Specification: `StockAI_MVP_Technical_Specification.md` (internal, not in this r
 | Part | Choice |
 |---|---|
 | Web + API | Next.js 16 (App Router, route handlers), React 19, Tailwind 4 |
-| Auth | Auth.js v5 (email magic link, optional Google), database sessions |
+| Auth | Auth.js v5 (six-digit code by email, or Google), database sessions |
 | DB | PostgreSQL 16 + Prisma 7 (driver adapter `@prisma/adapter-pg`) |
 | Validation | Zod 4 |
 | Invoice reading (M1) | Tesseract.js 7 + Vietnamese model (offline, free), unpdf for PDF text, sharp for image checks |
 | Background jobs | `apps/worker`, `apps/payment-worker`: Postgres outbox (`outbox_jobs`, `FOR UPDATE SKIP LOCKED`) |
 | Contracts | Solidity 0.8.30, Foundry, OpenZeppelin 5.7: `MerchantVaultFactory`, `MerchantVault` |
-| Wallets | Owner: Circle Modular Wallet (passkey). Executor: Circle Developer-Controlled Wallet. Supplier: any browser wallet |
+| Wallets | Owner: Circle User-Controlled Wallet (code by email). Executor: Circle Developer-Controlled Wallet. Supplier: any browser wallet |
 | Chain access | viem over HTTPS. The app believes the chain, never a transaction hash or an API answer |
 | Hosting | Vercel (web, API), Neon (database), Cloudflare R2 (documents), Railway (two workers). Guide: [`docs/deployment.md`](docs/deployment.md) |
 | Tests | Vitest (unit + integration on a real Postgres), Playwright (E2E), Foundry (unit, fuzz, invariant) |
@@ -79,15 +79,13 @@ the worker must use the same one), `WORKER_POLL_MS`, `WORKER_HEALTH_PORT`, `IMPO
 
 | Method | How it works |
 |---|---|
-| Email | Magic link, no password. Locally the link is shown on the "check your email" page. |
+| Email | A six-digit code, no password. Locally the code is shown on the page where it is typed. |
 | Google | Shown always; works only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env`. Authorized redirect URI: `<APP_URL>/api/auth/callback/google`. |
-| Passkey | Add one in Settings → Security while signed in, then use "Đăng nhập bằng passkey". Signed-out visitors can only *use* a passkey, never register one: that blocks account pre-hijacking with someone else's email. |
 
 ### Signing in locally
 
 There is no email service in local development. After you enter an email on `/login`, the
-"check your email" page shows the sign-in link for that browser only. The link is also printed
-in the server log. Outside `APP_ENV=local`, email sign-in is off, and the login page says so, until
+next page shows the code for that browser only. The code is also printed in the server log. Outside `APP_ENV=local`, email sign-in is off, and the login page says so, until
 `EMAIL_PROVIDER=resend` is configured.
 
 ### Demo data
@@ -113,14 +111,14 @@ Real transactions: [deployment guide, section 5](docs/deployment.md#5-arc-testne
 
 | Who | Can | Cannot |
 |---|---|---|
-| Owner (passkey) | Create the vault, deposit, withdraw free money, set limits, allow suppliers, authorize an order, release, dispute, freeze | Raise a limit above the ceiling of the contract; take back money locked for an order alone |
+| Owner (email wallet) | Create the vault, deposit, withdraw free money, set limits, allow suppliers, authorize an order, release, dispute, freeze | Raise a limit above the ceiling of the contract; take back money locked for an order alone |
 | Payment worker (Circle wallet) | Lock the exact amount of an order the owner authorized | Choose the supplier, the amount or the terms; withdraw |
 | Supplier (own wallet) | Confirm, decline, mark as shipped, agree to a cancellation or a settlement | Take money before the owner releases it |
 | Resolver (somebody independent) | Divide the money of one disputed order | Touch anything else |
 | Assistant, OCR and forecast | Propose | Sign, order, pay. They hold no wallet credential |
 
-Losing the passkey means losing the wallet unless the twelve recovery words were written down: the app asks for them, and tests
-them, before the first deposit.
+The owner's wallet belongs to the email of the account: the same email opens it on any device, and whoever reads that mailbox
+can open it too ([ADR-009](docs/decisions/ADR-009-email-code-sign-in-and-wallet.md)).
 
 ## Commands
 
@@ -188,7 +186,7 @@ Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to orde
 ## Security notes
 
 - Chain ID 5042002 is hard-coded and validated. There is no mainnet setting.
-- The owner signs in the browser with a passkey; the server never sees a key. What was signed is checked against the chain, event by event, before the app calls it paid.
+- The owner confirms in Circle's window, opened with a code by email; the server never sees the code or a key. What was signed is checked against the chain, event by event, before the app calls it paid.
 - Private keys, the Circle entity secret, invoices and credentials never go into Git, logs or chat.
 - Audit events are append-only, enforced by database triggers.
 - Invoices are private: no public URL. The file is served only through

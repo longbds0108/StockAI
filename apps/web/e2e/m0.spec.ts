@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
-/** Real magic-link sign-in: the local dev page exposes the link because there is no email service. */
+/** Real sign-in with a code: the local dev page shows it because there is no email service. */
 async function signIn(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await expect(page).toHaveURL(/\/login\/verify/);
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
 }
 
 async function createStore(page: Page, name: string) {

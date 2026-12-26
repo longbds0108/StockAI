@@ -8,3 +8,9 @@ onlyBuiltDependencies:
   - "@prisma/engines"
   - "@prisma/client"
   - "esbuild"
+
+# Circle's browser SDK brings an old firebase, whose server half (never used here) pins versions with known holes.
+# Same major versions, with the fixes.
+overrides:
+  "undici@6": "^6.29.1"
+  "@grpc/grpc-js@1": "^1.13.6"

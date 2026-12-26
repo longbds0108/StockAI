@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SIMULATION of Circle's window (tests only)</title>
+<style>body{font:16px sans-serif;background:#fff;padding:24px}button,input{font:inherit;padding:8px;margin:4px}</style>
+<p><strong>SIMULATION – not Circle, not Arc Testnet</strong></p>
+<form id="code" hidden>
+  <label>Code <input id="otp" autocomplete="off"></label><button>Verify</button><button type="button" id="again">Resend</button>
+  <p role="alert" id="wrong"></p>
+</form>
+<div id="ask" hidden><button id="yes">Confirm</button></div>
+<button id="close">Close window</button>
+<script>
+  // answers the SDK of @circle-fin/w3s-pw-web-sdk 1.1.12 with the messages its own source expects
+  const page = new URLSearchParams(location.search).get("origin");
+  const say = (m) => parent.postMessage(m, page);
+  const ask = (what, body) => fetch("/simulation/" + what, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  const $ = (id) => document.getElementById(id);
+  addEventListener("message", (e) => {
+    const w = e.origin === page && e.data.w3s;
+    if (!w) return;
+    if (location.pathname === "/device-id") return say({ deviceId: "simulated-device-0001" });
+    if (location.pathname === "/social/verify-email") {
+      $("code").hidden = false;
+      $("code").onsubmit = async (ev) => {
+        ev.preventDefault();
+        const { result } = await ask("verify", { ...w.emailVerification, code: $("otp").value });
+        if (result) return say({ onEmailLoginVerified: { result } });
+        $("wrong").textContent = "Wrong code";
+        say({ onEmailLoginVerified: { error: { code: 155133, message: "simulated: wrong code" } } });
+      };
+      $("again").onclick = () => say({ onResendOtpEmail: true });
+      return;
+    }
+    say({ showUi: true });
+    $("ask").hidden = false;
+    $("yes").onclick = async () => {
+      const { ok } = await ask("confirm", { ...w.challenge, ...w.auth });
+      say(ok ? { onComplete: true, result: { type: "CONTRACT_EXECUTION", status: "COMPLETE" } } : { onError: true, error: { code: 155104, message: "simulated refusal" } });
+    };
+  });
+  $("close").onclick = () => say({ onClose: true });
+  say({ onFrameReady: true });
+</script>

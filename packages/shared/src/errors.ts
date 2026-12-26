@@ -38,7 +38,11 @@ export const ERROR_STATUS = {
   RATE_LIMITED: 429,
   FEATURE_DISABLED: 403,
   ARC_ONLY: 400,
-  PASSKEY_INVALID: 400,
+  /** the code of the owner's wallet was used up or ran out; asking for a new one helps */
+  WALLET_SESSION_EXPIRED: 409,
+  WALLET_EMAIL_FAILED: 502,
+  /** the network fee is paid in test USDC by the wallet itself */
+  WALLET_FEE: 409,
   WALLET_ADDRESS_MISMATCH: 409,
   UPSTREAM_UNAVAILABLE: 502,
   /** the language model did not answer usefully; nothing was changed; safe to ask again */
@@ -81,7 +85,6 @@ export const ERROR_STATUS = {
   CHAIN_REFUSED: 409,
   VAULT_REQUIRED: 409,
   VAULT_EXISTS: 409,
-  RECOVERY_REQUIRED: 409,
   OPERATION_OPEN: 409,
   OPERATION_STATE: 409,
   ESCROW_OPEN: 409,

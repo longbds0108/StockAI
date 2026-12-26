@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { COUNTRY_CODES } from "@stockai/shared";
+import { enterCode } from "./sign-in";
 
 /**
  * ADR-005 and ADR-008 end to end: a new store in Singapore, in English and USDC, buys from a supplier in Japan. A price in yen
@@ -8,10 +9,9 @@ import { COUNTRY_CODES } from "@stockai/shared";
  */
 async function newStore(page: Page) {
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Send sign-in link" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
   await page.getByLabel("Email").fill(`gl-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Send sign-in link" }).click();
-  await page.getByRole("link", { name: "Open the sign-in link" }).click();
+  await enterCode(page);
   await page.getByLabel("Store name").fill("Global E2E");
   await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Singapore"); // from the device
   await page.getByLabel("Country").selectOption("SG");

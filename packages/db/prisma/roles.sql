@@ -22,7 +22,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stockai_w
 REVOKE ALL ON _prisma_migrations FROM stockai_web;
 -- append-only history: stock movements, amounts, costs, the audit trail and exchange rates can be added, never edited
 REVOKE UPDATE, DELETE ON audit_events, inventory_movements, exchange_rates, fx_snapshots, sale_amounts, inventory_cost_entries, order_payment_entries, chain_events, escrow_terms, order_escrow_terms, supplier_change_requests FROM stockai_web;
-REVOKE DELETE ON chain_operations, chain_vaults, escrow_orders, supplier_wallets, supplier_wallet_requests FROM stockai_web;
+REVOKE DELETE ON chain_operations, chain_vaults, owner_wallets, escrow_orders, supplier_wallets, supplier_wallet_requests FROM stockai_web;
 -- findings of the stock check are written by the worker only
 REVOKE INSERT, UPDATE, DELETE ON stock_mismatches FROM stockai_web;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO stockai_web;

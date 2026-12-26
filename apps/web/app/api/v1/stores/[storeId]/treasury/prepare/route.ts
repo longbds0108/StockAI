@@ -5,7 +5,7 @@ import { prepareOperation, type PrepareInput } from "@/lib/server/services/treas
 
 export const runtime = "nodejs";
 
-/** Builds one operation of a fixed list for the owner's passkey to sign. Nothing is sent from here. */
+/** Builds one operation of a fixed list for the owner to confirm. Nothing is sent from here. */
 export const POST = apiRoute<{ storeId: string }>(async ({ actor, params, body, requestId }) => {
   const access = await requireStoreAccess(actor, params.storeId, "treasury.manage");
   requireRecentSignIn(actor);

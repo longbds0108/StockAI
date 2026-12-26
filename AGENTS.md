@@ -1,6 +1,6 @@
 # AGENTS.md — rules for coding agents in this repo
 
-Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: languages, regions; ADR-006: vault and payments; ADR-008: USDC only).
+Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: languages, regions; ADR-006: vault and payments; ADR-008: USDC only; ADR-009: sign-in and owner's wallet by email code).
 Do not add features outside the spec without approval.
 
 ## Hard rules
@@ -13,7 +13,8 @@ Do not add features outside the spec without approval.
 - Label mock and synthetic data clearly (`isSynthetic`, "DEMO" badges). A mock adapter never produces a tx hash.
 - USDC is the only currency for new business. Older amounts keep their own currency; never convert or relabel them.
 - No arbitrary `execute`/wallet-call endpoints. A payment is one of the fixed actions in `packages/chain/src/calls.ts`.
-- Executor credentials exist in `apps/payment-worker` only. OCR, forecast and the assistant never sign and never pay.
+- Two ways to sign in: a code by email, and Google. No passkeys (ADR-009). The email wallet's code and session are never stored or logged.
+- Executor credentials (the Circle entity secret) exist in `apps/payment-worker` only. The web app has the testnet API key, never that secret. OCR, forecast and the assistant never sign and never pay.
 - A transaction hash or an API answer proves nothing. Only `verifyAction()` and the events on the chain change a payment state.
 - A tested contract in `contracts/src` changes only together with its tests, the ABI (`pnpm --filter @stockai/contracts abi`) and ADR-006.
 - OCR/LLM output is a draft that a person confirms. Inventory and forecast logic stays deterministic.

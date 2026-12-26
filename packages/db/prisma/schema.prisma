@@ -29,12 +29,13 @@ model User {
   authenticators Authenticator[]
   memberships    Membership[]
   walletRefs     ChainWalletRef[]
+  ownerWallets   OwnerWallet[]
   ownedStores    Store[]          @relation("StoreOwner")
 
   @@map("users")
 }
 
-/// Passkey (WebAuthn) credentials. Added only by a signed-in user (see the auth route guard).
+/// Passkey (WebAuthn) credentials of an earlier version. No longer read or written: sign-in is email code or Google (ADR-009).
 model Authenticator {
   credentialID         String   @unique @map("credential_id")
   userId               String   @map("user_id") @db.Uuid
@@ -153,6 +154,7 @@ model Store {
   products              Product[]
   auditEvents           AuditEvent[]
   walletRefs            ChainWalletRef[]
+  ownerWallet           OwnerWallet?
   inventoryBalances     InventoryBalance[]
   inventoryMovements    InventoryMovement[]
   inventoryCounts       InventoryCount[]
@@ -585,6 +587,27 @@ enum WalletRole {
 
 /// A store's on-chain wallet reference (Arc Testnet only). Never holds keys: the owner's wallet is a
 /// Circle user-controlled wallet that only the owner can sign with (PIN).
+/// The store owner's wallet: a Circle user-controlled wallet, opened with a code sent by email (ADR-009).
+model OwnerWallet {
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @unique @map("store_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  circleWalletId String   @map("circle_wallet_id")
+  address        String
+  chainId        Int      @map("chain_id")
+  accountType    String   @map("account_type")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([address])
+  @@map("owner_wallets")
+}
+
+/// Passkey wallets of an earlier version. Kept as a record and no longer read or written (ADR-009).
 model ChainWalletRef {
   id                   String     @id @default(uuid()) @db.Uuid
   storeId              String     @map("store_id") @db.Uuid
@@ -1686,31 +1709,32 @@ model EscrowOrder {
 
 /// One row per requested owner signature or executor transaction. What it asks for is frozen by a trigger.
 model ChainOperation {
-  id            String    @id @default(uuid()) @db.Uuid
-  storeId       String    @map("store_id") @db.Uuid
-  vaultId       String?   @map("vault_id") @db.Uuid
-  orderId       String?   @map("order_id") @db.Uuid
-  termId        String?   @map("term_id") @db.Uuid
-  kind          String
-  /// OWNER signs with the passkey wallet; EXECUTOR is the Circle developer-controlled wallet (FUND_ORDER only)
-  signer        String
-  signerAddress String    @map("signer_address")
-  calls         Json
-  summary       Json
-  payloadHash   String    @map("payload_hash") @db.Char(64)
-  state         String    @default("CREATED")
-  attempt       Int       @default(1)
-  userOpHash    String?   @unique @map("user_op_hash") @db.Char(66)
-  circleTxId    String?   @unique @map("circle_tx_id")
-  providerState String?   @map("provider_state")
-  txHash        String?   @map("tx_hash") @db.Char(66)
-  blockNumber   BigInt?   @map("block_number")
-  lastError     String?   @map("last_error")
-  submittedAt   DateTime? @map("submitted_at") @db.Timestamptz(6)
-  settledAt     DateTime? @map("settled_at") @db.Timestamptz(6)
-  createdBy     String    @map("created_by") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String    @id @default(uuid()) @db.Uuid
+  storeId           String    @map("store_id") @db.Uuid
+  vaultId           String?   @map("vault_id") @db.Uuid
+  orderId           String?   @map("order_id") @db.Uuid
+  termId            String?   @map("term_id") @db.Uuid
+  kind              String
+  /// OWNER confirms in Circle's window; EXECUTOR is the Circle developer-controlled wallet (FUND_ORDER only)
+  signer            String
+  signerAddress     String    @map("signer_address")
+  calls             Json
+  summary           Json
+  payloadHash       String    @map("payload_hash") @db.Char(64)
+  state             String    @default("CREATED")
+  attempt           Int       @default(1)
+  userOpHash        String?   @unique @map("user_op_hash") @db.Char(66)
+  circleChallengeId String?   @unique @map("circle_challenge_id")
+  circleTxId        String?   @unique @map("circle_tx_id")
+  providerState     String?   @map("provider_state")
+  txHash            String?   @map("tx_hash") @db.Char(66)
+  blockNumber       BigInt?   @map("block_number")
+  lastError         String?   @map("last_error")
+  submittedAt       DateTime? @map("submitted_at") @db.Timestamptz(6)
+  settledAt         DateTime? @map("settled_at") @db.Timestamptz(6)
+  createdBy         String    @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   store Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
   vault ChainVault?    @relation(fields: [vaultId, storeId], references: [id, storeId], onDelete: Restrict)

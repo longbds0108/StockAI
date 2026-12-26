@@ -26,7 +26,7 @@ type OpRow = Prisma.ChainOperationGetPayload<{ include: { order: { select: { num
 export function operationOut(o: OpRow, rpcUrl: string) {
   return {
     id: o.id, kind: o.kind as ActionKind, signer: o.signer as "OWNER" | "EXECUTOR", state: o.state, attempt: o.attempt, action: actionOf(o), calls: o.calls as { to: string; data: string }[], payloadHash: o.payloadHash,
-    orderId: o.orderId, orderNumber: o.order?.number ?? null, userOpHash: o.userOpHash, txHash: o.txHash, explorerUrl: o.txHash ? explorerTx(o.txHash, rpcUrl) : null, error: o.lastError,
+    orderId: o.orderId, orderNumber: o.order?.number ?? null, txHash: o.txHash, explorerUrl: o.txHash ? explorerTx(o.txHash, rpcUrl) : null, error: o.lastError,
     createdAt: o.createdAt.toISOString(), settledAt: o.settledAt?.toISOString() ?? null,
   };
 }

@@ -31,13 +31,14 @@ const schema = z
     // Read-only Arc Testnet RPC for balances; empty = https://rpc.testnet.arc.io.
     ARC_RPC_URL: z.string().optional().default(""),
     // Public addresses: the deployed factory, the executor wallet (Circle, used by the payment worker only) and the
-    // resolver. The web app never holds the executor's API key or entity secret (ADR-006).
+    // resolver. The web app never holds the entity secret, without which nobody can act for the executor (ADR-009).
     ARC_FACTORY_ADDRESS: address,
     ARC_EXECUTOR_ADDRESS: address,
     ARC_RESOLVER_ADDRESS: address,
-    // Circle Modular Wallets (owner wallet, passkey). The client key is a frontend key bound to the app's domain.
-    CIRCLE_CLIENT_KEY: z.string().optional().default(""),
-    CIRCLE_CLIENT_URL: z.url().default("https://modular-sdk.circle.com/v1/rpc/w3s/buidl"),
+    // Circle user-controlled wallets: the owner's wallet, opened with a code sent by email. The app id is public.
+    CIRCLE_APP_ID: z.string().trim().regex(/^([0-9a-f-]{36})?$/i, "Must be the App ID of Circle's console").optional().default(""),
+    CIRCLE_API_KEY: z.string().trim().optional().default(""),
+    CIRCLE_API_URL: z.url().default("https://api.circle.com"),
     // CSV import limits (spec §4: configurable)
     IMPORT_MAX_BYTES: z.coerce.number().int().min(1024).max(10 * 1024 * 1024).default(1024 * 1024),
     // private document storage: local disk for development, Cloudflare R2 for staging and production (ADR-004)
@@ -68,7 +69,7 @@ const schema = z
       if (new URL(v.APP_URL).protocol !== "https:") bad("APP_URL", "Must be the public https URL of this deployment");
       // a function's disk disappears after the request: files saved there would be lost
       if (v.STORAGE_DRIVER !== "r2") bad("STORAGE_DRIVER", "Must be r2 on Vercel and in production");
-      if (v.APP_ENV === "local") bad("APP_ENV", "Must not be local on a hosted deployment (it shows sign-in links on the page)");
+      if (v.APP_ENV === "local") bad("APP_ENV", "Must not be local on a hosted deployment (it shows sign-in codes on the page)");
       if (/@(localhost|127\.0\.0\.1)[:/]/.test(v.DATABASE_URL)) bad("DATABASE_URL", "Must not be a local database");
     }
     if (v.ARC_CHAIN_ID !== undefined && v.ARC_CHAIN_ID !== ARC_TESTNET_CHAIN_ID) {
@@ -78,15 +79,18 @@ const schema = z
     if (v.ARC_RPC_URL && !/^https:\/\//.test(v.ARC_RPC_URL) && !(v.APP_ENV === "local" && isLocalRpc(v.ARC_RPC_URL))) bad("ARC_RPC_URL", "Must be an https URL");
     const parties = [v.ARC_FACTORY_ADDRESS, v.ARC_EXECUTOR_ADDRESS, v.ARC_RESOLVER_ADDRESS].filter(Boolean).map((a) => a.toLowerCase());
     if (new Set(parties).size !== parties.length) bad("ARC_EXECUTOR_ADDRESS", "Factory, executor and resolver must be three different addresses");
-    const circle = new URL(v.CIRCLE_CLIENT_URL);
-    if (circle.protocol !== "https:" || !(circle.hostname === "circle.com" || circle.hostname.endsWith(".circle.com"))) {
-      // the client key is sent to this host, so it must be Circle's
-      ctx.addIssue({ code: "custom", path: ["CIRCLE_CLIENT_URL"], message: "Must be an https://*.circle.com URL" });
-    }
+    // Circle marks its keys; a production key would act on another network
+    if (v.CIRCLE_API_KEY && !v.CIRCLE_API_KEY.startsWith("TEST_API_KEY:")) bad("CIRCLE_API_KEY", "Must be a testnet key (TEST_API_KEY:…)");
+    // the key is sent to this address, so it must be Circle's; tests use a simulation on this computer
+    if (v.CIRCLE_API_URL !== "https://api.circle.com" && !(v.APP_ENV === "local" && isLocalRpc(v.CIRCLE_API_URL))) bad("CIRCLE_API_URL", "Must be https://api.circle.com");
+    if (hosted(v.APP_ENV)) for (const k of FORBIDDEN_SECRETS) if (process.env[k]) bad(k, "Remove it from the web app");
     if (Boolean(v.GOOGLE_CLIENT_ID) !== Boolean(v.GOOGLE_CLIENT_SECRET)) {
       ctx.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_ID"], message: "Set both Google client id and secret, or neither" });
     }
   });
+
+/** Whoever holds these can act for the executor or the deployer. The web app never does; only names are ever printed. */
+const FORBIDDEN_SECRETS = ["CIRCLE_ENTITY_SECRET", "DEPLOYER_PRIVATE_KEY"] as const;
 
 /** Runs on Vercel, or is the production app wherever it runs. */
 function hosted(appEnv: string) {
@@ -110,10 +114,10 @@ export function getEnv(): Env {
 }
 
 export const googleEnabled = () => Boolean(getEnv().GOOGLE_CLIENT_ID);
-/** Circle Modular Wallets (passkey): only with the Arc Testnet flag on and a client key set. */
+/** The owner's wallet: only with the Arc Testnet flag on, Circle's App ID and a testnet key. */
 export const circleWalletsConfigured = () => {
   const e = getEnv();
-  return e.ENABLE_ARC_TESTNET && Boolean(e.CIRCLE_CLIENT_KEY);
+  return e.ENABLE_ARC_TESTNET && Boolean(e.CIRCLE_APP_ID && e.CIRCLE_API_KEY);
 };
 
 export const assistantMode = (): "deepseek" | "mock" | null => {
@@ -126,7 +130,7 @@ export const assistantMode = (): "deepseek" | "mock" | null => {
 export function resetEnvCacheForTests() {
   cached = null;
 }
-/** Email sign-in works: printed link in local development, a real provider anywhere else. */
+/** Email sign-in works: the code is shown on the page in local development, a real provider sends it anywhere else. */
 export const emailEnabled = () => devEmailTransport() || getEnv().EMAIL_PROVIDER !== "";
-/** Magic links are printed to the server console only in local development. */
+/** Codes are shown and printed to the server console only in local development. */
 export const devEmailTransport = () => getEnv().APP_ENV === "local";

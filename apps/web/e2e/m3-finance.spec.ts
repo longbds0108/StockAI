@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
 /**
  * Revenue, stock value and gross profit (M3.2 hardening) through the real pages. Products and amounts are SYNTHETIC.
@@ -8,8 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function newStore(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`fin-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Tài chính E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();

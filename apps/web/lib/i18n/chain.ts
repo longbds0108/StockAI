@@ -5,7 +5,7 @@ import type { EscrowState, OperationState } from "@stockai/chain/states";
 const keys = <K extends string>(prefix: string, names: readonly K[]) => Object.fromEntries(names.map((n) => [n, `${prefix}.${n}`])) as Record<K, string>;
 
 export const KIND_LABEL = keys<ActionKind>("chain.kind", [
-  "CREATE_VAULT", "DEPOSIT", "WITHDRAW", "SET_POLICY", "SET_SUPPLIER", "SET_EXECUTOR", "FREEZE", "UNFREEZE", "AUTHORIZE_ORDER", "REVOKE_ORDER", "FUND_ORDER", "ACCEPT_RECEIPT",
+  "CREATE_VAULT", "APPROVE_DEPOSIT", "DEPOSIT", "WITHDRAW", "SET_POLICY", "SET_SUPPLIER", "SET_EXECUTOR", "FREEZE", "UNFREEZE", "AUTHORIZE_ORDER", "REVOKE_ORDER", "FUND_ORDER", "ACCEPT_RECEIPT",
   "OPEN_DISPUTE", "ESCALATE_OVERDUE", "REFUND_EXPIRED", "PROPOSE_CANCEL", "ACCEPT_CANCEL", "PROPOSE_SETTLEMENT", "CONFIRM_ORDER", "REJECT_ORDER", "MARK_SHIPPED", "ACCEPT_SETTLEMENT", "RESOLVE_DISPUTE",
 ]) as Record<string, string>;
 
@@ -31,9 +31,9 @@ export const REFUSAL_TEXT = keys("chain.no", [
 
 /** why an operation did not succeed */
 export const OUTCOME_TEXT: Record<string, string> = {
-  NOT_SEEN: "chain.err.NOT_SEEN", NO_RECEIPT: "chain.err.NOT_SEEN", REVERTED: "chain.err.REVERTED", OPERATION_REVERTED: "chain.err.OPERATION_REVERTED",
-  AMOUNT_MISMATCH: "chain.err.MISMATCH", STATE_MISMATCH: "chain.err.MISMATCH", SUPPLIER_MISMATCH: "chain.err.MISMATCH", TERMS_MISMATCH: "chain.err.MISMATCH", WRONG_CALL: "chain.err.MISMATCH", WRONG_SIGNER: "chain.err.MISMATCH", NO_USER_OPERATION: "chain.err.MISMATCH",
-  PROVIDER_STUCK: "chain.err.PROVIDER_STUCK", REFUSED_BY_PROVIDER: "chain.err.REFUSED_BY_PROVIDER", WAITING_FOR_RECEIPT: "chain.err.WAITING", NO_ANSWER: "chain.err.WAITING", NOT_AUTHORIZED_YET: "chain.err.WAITING", TOO_MANY_ATTEMPTS: "chain.err.TOO_MANY_ATTEMPTS", REPLACED: "chain.err.REPLACED",
+  NOT_SEEN: "chain.err.NOT_SEEN", NO_RECEIPT: "chain.err.NOT_SEEN", REVERTED: "chain.err.REVERTED",
+  AMOUNT_MISMATCH: "chain.err.MISMATCH", STATE_MISMATCH: "chain.err.MISMATCH", SUPPLIER_MISMATCH: "chain.err.MISMATCH", TERMS_MISMATCH: "chain.err.MISMATCH", WRONG_CALL: "chain.err.MISMATCH", WRONG_SIGNER: "chain.err.MISMATCH",
+  PROVIDER_STUCK: "chain.err.PROVIDER_STUCK", NOT_APPROVED: "chain.err.NOT_APPROVED", REFUSED_BY_PROVIDER: "chain.err.REFUSED_BY_PROVIDER", WAITING_FOR_RECEIPT: "chain.err.WAITING", NO_ANSWER: "chain.err.WAITING", NOT_AUTHORIZED_YET: "chain.err.WAITING", TOO_MANY_ATTEMPTS: "chain.err.TOO_MANY_ATTEMPTS", REPLACED: "chain.err.REPLACED",
 };
 /** The worker stores "CODE" or "REFUSED:ErrorName"; both have a readable text. */
 export function outcomeKey(error: string): string {

@@ -70,11 +70,12 @@ After a release, check production without changing it: `bash packages/db/scripts
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY` | optional: `resend`, a sender on a domain verified there, and its key |
 | `LLM_API_KEY`, `LLM_MODEL` | optional: a DeepSeek key turns the assistant on; empty model = `deepseek-flash`. It explains, and shows draft orders that the app calculated; it cannot order, sign or pay. Store figures then go to DeepSeek ([what exactly](evidence/assistant.md)). `AI_MODE=off` turns it off. Never on Railway |
 | `ENABLE_ARC_TESTNET` | `true` only after section 5 is done. New stores are then Arc Testnet stores with a vault |
-| `CIRCLE_CLIENT_KEY` | Circle **Client Key** for exactly this domain: the owner's passkey wallet |
+| `CIRCLE_APP_ID` | Circle Console, Wallets, User Controlled, Configurator: the App ID. Public |
+| `CIRCLE_API_KEY` | the testnet key (`TEST_API_KEY:…`). **Secret.** The web app uses it for the owner's email wallet only |
 | `ARC_RPC_URL` | optional, default `https://rpc.testnet.arc.io` |
 | `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `ARC_RESOLVER_ADDRESS` | three different public addresses, section 5 |
 
-Set up Google or email before the first sign-in: a passkey can only be added by someone who is already signed in. Do **not** set `DIRECT_URL`, `CIRCLE_API_KEY` or `CIRCLE_ENTITY_SECRET` here: the web app must not be able to use the executor. Passkeys belong to the host in `APP_URL`. The owner's wallet is a passkey too: **choose the final domain before the first vault is made**. After a change of domain a wallet can be reached only with its recovery words.
+Set up Google or email, or nobody can sign in: they are the only two ways. Do **not** set `DIRECT_URL` or `CIRCLE_ENTITY_SECRET` here: the web app must not be able to use the executor, and it refuses to start with that secret. The owner's wallet belongs to the email of the account, not to a domain ([ADR-009](decisions/ADR-009-email-code-sign-in-and-wallet.md)).
 
 ## 4. Railway (worker)
 
@@ -111,8 +112,8 @@ Test USDC only. There is no setting for another network. Nothing here runs by it
 | 3 | Owner | **Contract.** The code in `contracts/src` must be committed. Make a key once: `~/.foundry/bin/cast wallet new ~/.foundry/keystores stockai-deployer`, and send it at least 1.1 test USDC (the script limits the fee to 1.02) from https://faucet.circle.com (Arc Testnet). Then `bash contracts/scripts/deploy-testnet.sh` (simulation), and the same with `--broadcast` (asks for the word `deploy`). The address is checked against the build and recorded in `contracts/deployments/arc-testnet.json`. The factory has no owner and holds no money: the deployer key has no power afterwards |
 | 4 | Owner | **Executor.** `CIRCLE_API_KEY` (a `TEST_API_KEY:…`) in `.env`, then `pnpm --filter @stockai/payment-worker setup:executor`. It makes the entity secret, registers it once and creates the wallet. Copy the recovery file from `.data/circle` to a safe place outside the computer. Send the executor address 1 test USDC for network fees |
 | 5 | Owner | **Resolver.** The address of a wallet that belongs to somebody other than the store owner and other than the executor |
-| 6 | Owner | **Settings.** Vercel: `ENABLE_ARC_TESTNET`, `CIRCLE_CLIENT_KEY` and the three `ARC_*_ADDRESS`. Railway service `payment-worker`: `DATABASE_URL` (step 1), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID`. Create that service empty first (`railway add --service payment-worker`), so that it does not start without its settings; then `railway config plan` and `railway config apply`. Circle Console: passkey domain and Client Key domain = the host of `APP_URL` |
-| 7 | Owner | **First use**, in the app: create a wallet, write down the recovery words and test them, create the vault, deposit a small amount, set the limits, allow a supplier. Each is one passkey signature after a review. A new vault has limits of 0 and pays nothing |
+| 6 | Owner | **Settings.** Vercel: `ENABLE_ARC_TESTNET`, `CIRCLE_APP_ID`, `CIRCLE_API_KEY` and the three `ARC_*_ADDRESS`. Railway service `payment-worker`: `DATABASE_URL` (step 1), `ARC_FACTORY_ADDRESS`, `ARC_EXECUTOR_ADDRESS`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_EXECUTOR_WALLET_ID`. Create that service empty first (`railway add --service payment-worker`), so that it does not start without its settings; then `railway config plan` and `railway config apply`. Circle Console, User Controlled, Configurator, Email: the mail server (SMTP) that sends the wallet codes |
+| 7 | Owner | **First use**, in the app: open the wallet with the code from the email, send it test USDC (it pays its own fees), create the vault, deposit a small amount, set the limits, allow a supplier. Each is confirmed in Circle's window after a review; a deposit asks twice. A new vault has limits of 0 and pays nothing |
 
 `ENABLE_ARC_TESTNET=true` decides what kind of store is **new**. Existing stores keep working without a vault.
 
@@ -130,7 +131,7 @@ Test USDC only. There is no setting for another network. Nothing here runs by it
 | The executor has no test USDC left | Send some from the faucet. Payments continue at the next round |
 | A key of the executor may be known to somebody | Freeze the vault, or choose another executor on the Treasury page. The executor can only fund orders the owner has already authorized: it cannot send money anywhere else |
 
-**Going back.** Set `ENABLE_ARC_TESTNET=false` and stop the payment worker. Vaults stay on the chain and belong to their owners. Money in them can be taken out only while the app is on, or with the recovery words in any tool that can use the wallet: withdraw first.
+**Going back.** Set `ENABLE_ARC_TESTNET=false` and stop the payment worker. Vaults stay on the chain and belong to their owners. Money in them can be taken out only while the app is on: withdraw first.
 
 ## 6. Check after every deployment
 
@@ -170,7 +171,7 @@ Then point both services at it, worker first stopped, web app second. Practise w
 
 **Worker settings for the stock check.** `WORKER_JOBS` (default `ocr,forecast,reconcile`) chooses what one worker does. `.railway/railway.ts` sets all three.
 
-**Rolling back a release.** The migration of the payments (`20261226120000_usdc_budget_chain`) only adds tables and columns, so the previous code runs on it. Undo it only if you must, and never when a vault exists: `packages/db/prisma/rollback/20261226120000_usdc_budget_chain.down.sql`. Code: promote the previous Vercel deployment and redeploy the previous Railway one. The ADR-005 migration only adds columns and tables, so M3.1 code runs on it, but that code reads every amount as dong: once a store has saved an amount in another currency, do not go back to M3.1 code. Fix forward instead. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
+**Rolling back a release.** The migration of the payments (`20261226120000_usdc_budget_chain`) only adds tables and columns, so the previous code runs on it. Undo it only if you must, and never when a vault exists: `packages/db/prisma/rollback/20261226150000_email_wallet.down.sql` first (it refuses while a store has an owner wallet), then `20261226120000_usdc_budget_chain.down.sql`. Code: promote the previous Vercel deployment and redeploy the previous Railway one. The ADR-005 migration only adds columns and tables, so M3.1 code runs on it, but that code reads every amount as dong: once a store has saved an amount in another currency, do not go back to M3.1 code. Fix forward instead. The M3.1 migration only adds tables, so M3 code runs on it. Undo the migration itself only if you must: `packages/db/prisma/rollback/20261225090000_cloud_infrastructure.down.sql`.
 
 ## 9. Monitoring
 

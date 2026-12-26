@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { createPublicClient, createWalletClient, erc20Abi, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { arcTestnet, CHAIN_ID, USDC } from "@stockai/chain/constants";
 import { CIRCLE_URL, RPC_URL } from "./keys";
+import { enterCode } from "../sign-in";
 
 /** Steps shared by the browser tests of the payment flow. Names, prices and money are SYNTHETIC. */
 export const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -19,17 +22,29 @@ export const fits = async (page: Page) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 };
 
-/** Circle's address answers from the simulation; the page keeps using the real SDK and the real address. */
+/** The address of Circle's window answers from the simulation; the page keeps using the real SDK and the real address. */
 export async function simulateCircle(page: Page) {
-  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS" };
-  await page.context().route("https://modular-sdk.circle.com/**", async (route) => {
-    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    const r = await fetch(CIRCLE_URL, { method: "POST", body: route.request().postData() });
-    return route.fulfill({ status: r.status, headers: { ...cors, "content-type": "application/json" }, body: await r.text() });
+  const html = readFileSync(path.join(__dirname, "circle-window.html"), "utf8");
+  await page.context().route("https://pw-auth.circle.com/**", async (route) => {
+    const at = new URL(route.request().url()).pathname;
+    if (!at.startsWith("/simulation/")) return route.fulfill({ contentType: "text/html", body: html });
+    const r = await fetch(`${CIRCLE_URL}${at}`, { method: "POST", body: route.request().postData() });
+    return route.fulfill({ status: r.status, contentType: "application/json", body: await r.text() });
   });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+}
+
+const circleWindow = (page: Page) => page.frameLocator("#sdkIframe");
+const emailedCode = async () => ((await (await fetch(`${CIRCLE_URL}/test/code`, { method: "POST" })).json()) as { code: string }).code;
+/** The owner at Circle's window: the code from the email if the wallet is not open yet, then the yes. */
+async function confirmAtCircle(page: Page) {
+  const w = circleWindow(page);
+  const [code, yes] = [w.getByLabel("Code"), w.getByRole("button", { name: "Confirm" })];
+  await expect(code.or(yes).filter({ visible: true })).toBeVisible({ timeout: 45_000 });
+  if (await code.isVisible()) {
+    await code.fill(await emailedCode());
+    await w.getByRole("button", { name: "Verify" }).click();
+  }
+  await yes.click();
 }
 
 /** An ordinary browser wallet that starts on another network, as most people's do. */
@@ -63,8 +78,7 @@ export async function addBrowserWallet(context: BrowserContext, key: Hex) {
 export async function newArcStore(page: Page, name: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`arc-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill(name);
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
@@ -83,8 +97,8 @@ export const api = (req: APIRequestContext, origin: string, base: string) => asy
 };
 export type Api = ReturnType<typeof api>;
 
-/** Opens an owner action, fills its form, reads the review, signs with the passkey, and waits for the chain. */
-export async function sign(page: Page, button: string, opts: { form?: () => Promise<void>; review?: string | RegExp } = {}) {
+/** Opens an owner action, fills its form, reads the review, confirms at Circle, and waits for the chain. */
+export async function sign(page: Page, button: string, opts: { form?: () => Promise<void>; review?: string | RegExp; /** a second call is asked for after the first */ twice?: boolean } = {}) {
   await page.getByRole("button", { name: button, exact: true }).click();
   const dialog = page.getByRole("dialog");
   if (opts.form) {
@@ -92,7 +106,11 @@ export async function sign(page: Page, button: string, opts: { form?: () => Prom
     await dialog.getByRole("button", { name: "Tiếp tục" }).click();
   }
   if (opts.review) await expect(dialog.getByRole("region", { name: /Kiểm tra/ })).toContainText(opts.review, { ignoreCase: true });
-  await dialog.getByRole("button", { name: "Ký bằng passkey", exact: true }).click();
+  for (const step of opts.twice ? ["Bước 1/2", "Bước 2/2"] : [null]) {
+    if (step) await expect(dialog.getByText(step)).toBeVisible({ timeout: 45_000 });
+    await dialog.getByRole("button", { name: "Xác nhận với Circle", exact: true }).click();
+    await confirmAtCircle(page);
+  }
   await expect(page.getByText("Đã xác nhận trên chuỗi.").first()).toBeVisible({ timeout: 45_000 });
   // the page has already moved on when the button that was pressed no longer applies; otherwise the result stays open
   await dialog.getByRole("button", { name: "Đóng", exact: true }).last().click({ timeout: 3_000 }).catch(() => undefined);
@@ -100,26 +118,28 @@ export async function sign(page: Page, button: string, opts: { form?: () => Prom
   await expect(page.getByText("Đã xác nhận trên chuỗi.")).toHaveCount(0, { timeout: 15_000 });
 }
 
-/** Wallet, recovery words used once, vault. Returns the wallet's address. */
+/** The wallet, opened with a code from the email, then the vault. Returns the wallet's address. */
 export async function openTreasury(page: Page): Promise<Hex> {
   await page.goto("/app/treasury");
-  await page.getByRole("button", { name: "Tạo ví bằng passkey" }).click();
+  const open = page.getByRole("button", { name: "Mở ví bằng mã email" });
+  const w = circleWindow(page);
+  // closing the window changes nothing, and the page says so
+  await open.click();
+  await expect(w.getByLabel("Code")).toBeVisible({ timeout: 45_000 });
+  await w.getByRole("button", { name: "Close window" }).click();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  // a wrong code leaves the window open; a resent one works
+  await open.click();
+  await w.getByLabel("Code").fill("no");
+  await w.getByRole("button", { name: "Verify" }).click();
+  await expect(w.getByText("Wrong code")).toBeVisible();
+  const first = await emailedCode();
+  await w.getByRole("button", { name: "Resend" }).click();
+  await expect.poll(emailedCode).not.toBe(first);
+  await confirmAtCircle(page);
   const card = page.getByRole("region", { name: "Ví chủ cửa hàng" });
   await expect(card.getByText("Đã tạo", { exact: true })).toBeVisible({ timeout: 45_000 });
   const address = (await card.locator("code").first().innerText()) as Hex;
-
-  await page.getByRole("button", { name: "Tạo từ khôi phục" }).click();
-  await expect(page.getByTestId("recovery-words").locator("li")).toHaveCount(12);
-  const words = (await page.getByTestId("recovery-words").locator("li").allInnerTexts()).map((w) => w.replace(/^\d+\s*/, "").trim());
-  await page.getByRole("button", { name: "Tôi đã ghi xong" }).click();
-  await page.getByLabel("Gõ lại cả 12 từ từ tờ giấy").fill(words.join(" "));
-  await page.getByRole("button", { name: "Đăng ký khoá khôi phục" }).click();
-  await expect(page.getByText("Đã cài, chưa thử")).toBeVisible({ timeout: 45_000 });
-  await page.getByRole("button", { name: "Thử khôi phục ngay" }).click();
-  await page.getByLabel("12 từ khôi phục").fill(words.join(" "));
-  await page.getByRole("button", { name: "Tạo passkey mới và khôi phục" }).click();
-  await expect(page.getByText("Khôi phục hoạt động. Passkey mới mở được ví.")).toBeVisible({ timeout: 45_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true }).last().click();
 
   await sign(page, "Tạo két");
   await expect(page.getByText("Địa chỉ két")).toBeVisible();

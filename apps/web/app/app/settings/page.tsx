@@ -2,9 +2,7 @@ import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Database, Download, KeyRound, LogOut, Store, Users, type LucideIcon } from "lucide-react";
 import { MembersPanel } from "@/components/app/MembersPanel";
-import { PasskeyManager } from "@/components/app/PasskeyManager";
 import { getDb } from "@/lib/server/db";
-import { getActor } from "@/lib/server/auth/actor";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getAppContext } from "@/lib/server/active-store";
 import { signOut } from "@/lib/server/auth/auth";
@@ -30,20 +28,6 @@ const ROLE_SCOPE: Record<keyof typeof ROLE_LABEL, string> = {
   VIEWER: "settings.viewsDataOnlyChangesNothing",
 };
 
-/** Removes one of the signed-in user's own passkeys (never another user's). */
-async function removePasskey(credentialID: string) {
-  "use server";
-  const actor = await getActor();
-  if (!actor) return;
-  const db = getDb();
-  const own = await db.authenticator.findFirst({ where: { credentialID, userId: actor.userId } });
-  if (!own) return;
-  await db.$transaction([
-    db.authenticator.delete({ where: { userId_credentialID: { userId: actor.userId, credentialID } } }),
-    db.account.deleteMany({ where: { userId: actor.userId, provider: "passkey", providerAccountId: own.providerAccountId } }),
-  ]);
-}
-
 async function doSignOut() {
   "use server";
   await signOut({ redirectTo: "/" });
@@ -57,17 +41,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tab = TABS.find((x) => x.key === raw) ?? TABS[0]!;
   const canSeeMembers = hasPermission(access, "members.read");
   const members = tab.key === "team" && canSeeMembers ? await listMembers(access) : [];
-  const [passkeys, accounts] =
-    tab.key === "security"
-      ? await Promise.all([
-          getDb().authenticator.findMany({ where: { userId: actor.userId }, orderBy: { createdAt: "asc" } }),
-          getDb().account.findMany({ where: { userId: actor.userId }, select: { provider: true } }),
-        ])
-      : [[], []];
+  const accounts = tab.key === "security" ? await getDb().account.findMany({ where: { userId: actor.userId }, select: { provider: true } }) : [];
   const methods = [
-    "Email",
+    t("settings.emailCode"),
     ...(accounts.some((a) => a.provider === "google") ? ["Google"] : []),
-    ...(passkeys.length ? ["Passkey"] : []),
   ];
 
   return (
@@ -153,24 +130,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <LogOut size={16} />{" "}{t("common.signOut")}
                 </button>
               </form>
-            </div>
-          </section>
-          <section className="app-card">
-            <div className="card-head">
-              <h2 className="card-title">{t("settings.passkey")}</h2>
-              <span className="text-[12px] text-muted">{t("settings.passkey2", { count: passkeys.length })}</span>
-            </div>
-            <div className="px-5 py-5 sm:px-6">
-              <PasskeyManager
-                remove={removePasskey}
-                passkeys={passkeys.map((p) => ({
-                  id: p.credentialID,
-                  deviceType: p.credentialDeviceType,
-                  backedUp: p.credentialBackedUp,
-                  createdAt: p.createdAt.toISOString(),
-                  createdLabel: fmt.dateTime(p.createdAt.toISOString()),
-                }))}
-              />
             </div>
           </section>
         </div>

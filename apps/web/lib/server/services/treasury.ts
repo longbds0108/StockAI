@@ -1,30 +1,30 @@
 import { randomBytes } from "node:crypto";
 import {
-  buildCalls, CEILINGS, chainOrderId, CHAIN_ID, explorerAddress, explorerTx, MAX_ORDER_LIFE_S, MIN_STAGE_S, readProposal, readUsdc, termsHash, USDC_DECIMALS, vaultAbi, factoryAbi,
+  buildCalls, CEILINGS, chainOrderId, CHAIN_ID, explorerAddress, explorerTx, MAX_ORDER_LIFE_S, MIN_STAGE_S, readProposal, readUsdc, termsHash, USDC, USDC_DECIMALS, vaultAbi, factoryAbi,
   type VaultAction, type VaultState,
 } from "@stockai/chain";
 import { reconcileVault, settleOperation, syncVault } from "@stockai/chain/db";
 import type { Prisma } from "@stockai/db";
 import { isUniqueViolation } from "@stockai/db";
 import { AppError, DEFAULT_CURRENCY } from "@stockai/shared";
-import { BaseError, decodeErrorResult, type Address, type Hex } from "viem";
+import { BaseError, decodeErrorResult, erc20Abi, type Address, type Hex } from "viem";
 import { z } from "zod";
 import { chainConfig, onChain, requireChainConfig } from "../chain/config";
 import { OPERATION_OPEN } from "../chain/states";
-import { recoveryOwners } from "../circle/modular";
+import { CIRCLE_ENDED_BADLY, lookUpCall, requestCall } from "../circle/user-wallets";
 import { getDb } from "../db";
 import { hashObject } from "../hash";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
 import { recordAudit } from "./audit";
-import { AUTHORIZABLE, latestTerm, operationOut, termIsLive } from "./escrow";
+import { AUTHORIZABLE, latestTerm, operationOut, termIsLive, type OperationDto } from "./escrow";
 import { contentOf, loadOrder } from "./orders";
 import { withStoreLock } from "./procurement-common";
 import { contentHash } from "../procurement/state";
 
 /**
- * The store's vault on Arc Testnet (ADR-006). StockAI prepares, the owner's passkey signs in the browser, and the
- * server then reads the result from the chain. The server has no key: nothing here can move money.
+ * The store's vault on Arc Testnet (ADR-006). StockAI prepares one call, the owner confirms it in Circle's window, and
+ * the server then reads the result from the chain. The server has no key: nothing here can move money by itself.
  */
 
 const minor = z.string().regex(/^\d{1,15}$/);
@@ -61,7 +61,7 @@ async function storeSetup(access: StoreAccess) {
   const db = getDb();
   const [store, wallet, vault] = await Promise.all([
     db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { mode: true } }),
-    db.chainWalletRef.findUnique({ where: { storeId_role: { storeId: access.storeId, role: "OWNER" } } }),
+    db.ownerWallet.findUnique({ where: { storeId: access.storeId } }),
     db.chainVault.findUnique({ where: { storeId: access.storeId } }),
   ]);
   if (store.mode !== "ARC_TESTNET") throw new AppError("ARC_ONLY", "This exists only for Arc Testnet stores");
@@ -100,7 +100,18 @@ function errorOf(data: Hex): string {
   return "Unknown";
 }
 
-type Built = { action: VaultAction; termId?: string; orderId?: string; vaultAddress: string | null; skipSimulation?: number };
+/**
+ * The wallet pays the network fee itself, in the same USDC. Asking first gives a clear answer instead of a request that
+ * Circle accepts and the network never takes. An estimate with room to spare; the wallet pays only what is used.
+ */
+async function assertFee(owner: Address, call: { to: Address; data: Hex }, spends: bigint) {
+  const [balance, gas, price] = await onChain((c) => Promise.all([c.getBalance({ address: owner }), c.estimateGas({ account: owner, to: call.to, data: call.data }), c.getGasPrice()]));
+  // the balance has 18 decimals here; the amount that leaves with the call has 6
+  if (balance < spends * 10n ** 12n + (gas * price * 3n) / 2n) throw new AppError("WALLET_FEE", "The wallet has too little test USDC for the network fee");
+}
+
+/** `more`: this is the first of two calls; once it is confirmed, the same request prepares the second one. */
+type Built = { action: VaultAction; termId?: string; orderId?: string; vaultAddress: string | null; more?: boolean };
 
 export async function prepareOperation(access: StoreAccess, request: PrepareInput, requestId?: string) {
   requireManage(access);
@@ -113,16 +124,16 @@ export async function prepareOperation(access: StoreAccess, request: PrepareInpu
   if (input.kind === "CREATE_VAULT" ? vault : !vault) throw new AppError(vault ? "VAULT_EXISTS" : "VAULT_REQUIRED", vault ? "This store already has a vault" : "Create the vault first");
   if (vault && vault.owner !== owner.toLowerCase()) throw new AppError("VAULT_EXISTS", "The vault belongs to another wallet");
 
-  const built = await build(access, input, { owner, config, vault: vault && { id: vault.id, address: vault.address as Address, executor: vault.executor }, recovery: wallet });
+  const built = await build(access, input, { owner, config, vault: vault && { id: vault.id, address: vault.address as Address, executor: vault.executor } });
   const target = { vault: built.vaultAddress, factory: config.factory };
   const calls = buildCalls(target, built.action);
-  // an approve and the deposit that uses it cannot be tried separately: the balance was checked instead
-  await simulate(owner, built.action.kind === "DEPOSIT" ? calls.slice(0, 1) : calls);
+  await simulate(owner, calls);
+  await assertFee(owner, calls[0]!, built.action.kind === "DEPOSIT" ? BigInt(built.action.amount) : 0n);
 
   const summary = { action: built.action } satisfies Prisma.InputJsonObject;
   try {
     return await getDb().$transaction(async (tx) => {
-      const same = { storeId: access.storeId, kind: input.kind, orderId: built.orderId ?? null };
+      const same = { storeId: access.storeId, kind: built.action.kind, orderId: built.orderId ?? null };
       // an earlier request that was never sent makes room; the browser asks before it sends, so it cannot come back
       await tx.chainOperation.updateMany({ where: { ...same, state: { in: ["CREATED", "SIGNING"] } }, data: { state: "CANCELED", lastError: "REPLACED", settledAt: new Date() } });
       const attempt = 1 + (await tx.chainOperation.count({ where: same }));
@@ -131,7 +142,7 @@ export async function prepareOperation(access: StoreAccess, request: PrepareInpu
         include: { order: { select: { number: true } } },
       });
       await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "chain.prepare", resource: "chain_operation", resourceId: op.id, after: { kind: op.kind, payloadHash: op.payloadHash }, requestId });
-      return { operation: operationOut(op, config.rpcUrl), target };
+      return { operation: operationOut(op, config.rpcUrl), target, more: built.more ?? false };
     });
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError("OPERATION_OPEN", "An earlier request of this kind is still being checked on the chain");
@@ -142,7 +153,7 @@ export async function prepareOperation(access: StoreAccess, request: PrepareInpu
 async function build(
   access: StoreAccess,
   input: z.output<typeof prepareSchema>,
-  s: { owner: Address; config: NonNullable<ReturnType<typeof chainConfig>>; vault: { id: string; address: Address; executor: string } | null; recovery: { recoveryAddress: string | null; recoveryTestedAt: Date | null } },
+  s: { owner: Address; config: NonNullable<ReturnType<typeof chainConfig>>; vault: { id: string; address: Address; executor: string } | null },
 ): Promise<Built> {
   if (input.kind === "CREATE_VAULT") return { action: { kind: "CREATE_VAULT", owner: s.owner, executor: s.config.executor, resolver: s.config.resolver }, vaultAddress: null };
   const vault = s.vault!;
@@ -152,12 +163,10 @@ async function build(
     case "DEPOSIT": {
       const amount = BigInt(input.amountMinor);
       if (amount <= 0n) throw refused("InvalidAmount");
-      // no deposit before the recovery key works: whoever loses the passkey would lose the money (ADR-006 section 4.4)
-      if (!s.recovery.recoveryAddress || !s.recovery.recoveryTestedAt) throw new AppError("RECOVERY_REQUIRED", "Set up and try out wallet recovery before the first deposit");
-      const [owners, balance] = await onChain((c) => Promise.all([recoveryOwners(c, s.owner), readUsdc(c, s.owner)]));
-      if (!owners.addresses.includes(s.recovery.recoveryAddress.toLowerCase())) throw new AppError("RECOVERY_REQUIRED", "The recovery key is no longer an owner of this wallet");
-      if (balance < amount) throw refused("InsufficientAvailable");
-      return { ...at, action: { kind: "DEPOSIT", amount: input.amountMinor } };
+      if ((await onChain((c) => readUsdc(c, s.owner))) < amount) throw refused("InsufficientAvailable");
+      // first the permission for exactly this amount, then the deposit that uses it up
+      const allowed = await allowance(access.storeId, s.owner, vault.address, amount);
+      return allowed === amount ? { ...at, action: { kind: "DEPOSIT", amount: amount.toString() } } : { ...at, more: true, action: { kind: "APPROVE_DEPOSIT", amount: amount.toString() } };
     }
     case "WITHDRAW": return { ...at, action: { kind: "WITHDRAW", amount: input.amountMinor } };
     case "SET_POLICY": return { ...at, action: { kind: "SET_POLICY", maxOrder: input.maxOrderMinor, maxDaily: input.maxDailyMinor, maxPeriod: input.maxPeriodMinor, maxLocked: input.maxLockedMinor } };
@@ -171,12 +180,28 @@ async function build(
       if (w.status !== "VERIFIED") throw new AppError("SUPPLIER_WALLET_REQUIRED", "The supplier has not proved this wallet yet");
       if (!input.confirmedByPhone) throw new AppError("VALIDATION_FAILED", "Confirm the address with the supplier by phone first", [{ path: "confirmedByPhone", message: "Required" }]);
       const old = await getDb().supplierWallet.findFirst({ where: { storeId: access.storeId, supplierId: w.supplierId, allowedOnChain: true, id: { not: w.id } } });
-      // switching wallets is one operation: the old address never stays allowed beside the new one
-      return { ...at, action: { kind: "SET_SUPPLIER", supplier: w.address, allowed: true, ...(old ? { replaces: old.address } : {}) } };
+      // the old address goes first: it never stays allowed beside the new one
+      if (old) return { ...at, more: true, action: { kind: "SET_SUPPLIER", supplier: old.address, allowed: false } };
+      return { ...at, action: { kind: "SET_SUPPLIER", supplier: w.address, allowed: true } };
     }
     case "AUTHORIZE_ORDER": return authorize(access, input, vault, s.owner);
     default: return { ...at, ...(await orderAction(access, input, vault.address)) };
   }
+}
+
+/** What the vault may take from the wallet now. Right after an approval another server of the RPC may still lag behind. */
+async function allowance(storeId: string, owner: Address, vault: Address, wanted: bigint): Promise<bigint> {
+  const read = () => onChain((c) => c.readContract({ address: USDC, abi: erc20Abi, functionName: "allowance", args: [owner, vault] }));
+  const now = await read();
+  if (now === wanted) return now;
+  const last = await getDb().chainOperation.findFirst({ where: { storeId, state: "CONFIRMED", kind: { in: ["APPROVE_DEPOSIT", "DEPOSIT"] }, settledAt: { gt: new Date(Date.now() - 60_000) } }, orderBy: { settledAt: "desc" }, select: { kind: true, summary: true } });
+  if (last?.kind !== "APPROVE_DEPOSIT" || (last.summary as { action: { amount: string } }).action.amount !== wanted.toString()) return now;
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 800));
+    const again = await read();
+    if (again === wanted) return again;
+  }
+  return now;
 }
 
 /** Freezes the terms of an approved order. The owner signs their hash; a changed order needs new terms. */
@@ -256,12 +281,30 @@ async function loadOperation(access: StoreAccess, id: string) {
   return op;
 }
 
-const HASH = /^0x[0-9a-f]{64}$/;
+type Row = Awaited<ReturnType<typeof loadOperation>>;
 /**
- * The browser reports each step before it takes it: the hash before the passkey signs, and "sending" before anything
- * leaves the device. If a report is refused, the browser stops, so a canceled request can never be sent later.
+ * Asks Circle where the call of an operation is. The answer is only a pointer to a transaction: whether the action
+ * happened is read from the chain. Without the owner's token, or without an answer, nothing changes.
  */
-export async function advanceOperation(access: StoreAccess, id: string, input: { step: unknown; userOpHash?: unknown }, requestId?: string) {
+async function askCircle(op: Row, userToken: string | null) {
+  if (!userToken || !op.circleChallengeId || op.txHash) return null;
+  const seen = await lookUpCall(userToken, op.circleChallengeId, op.id).catch((e: unknown) => {
+    if (e instanceof AppError) return null;
+    throw e;
+  });
+  if (seen?.transactionId) {
+    await getDb().chainOperation.updateMany({ where: { id: op.id, txHash: null, state: { in: ["SUBMITTED", "NEEDS_REVIEW"] } }, data: { circleTxId: seen.transactionId, providerState: seen.state, ...(seen.txHash ? { txHash: seen.txHash } : {}) } });
+  }
+  return seen;
+}
+
+type Extra = { requestId?: string; userToken?: string | null };
+/**
+ * The browser reports each step before it takes it: "sign" makes Circle prepare the confirmation, and "send" is said
+ * before Circle's window opens, because a confirmed call leaves at once. If a report is refused, the browser stops, so
+ * a canceled request can never be confirmed later.
+ */
+export async function advanceOperation(access: StoreAccess, id: string, input: { step: unknown }, { requestId, userToken = null }: Extra = {}): Promise<OperationDto & { challengeId?: string }> {
   requireManage(access);
   const op = await loadOperation(access, id);
   if (op.signer !== "OWNER") throw new AppError("FORBIDDEN", "Only operations of the owner wallet can be changed here");
@@ -272,20 +315,32 @@ export async function advanceOperation(access: StoreAccess, id: string, input: {
       await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: `chain.${String(input.step)}`, resource: "chain_operation", resourceId: op.id, after: { kind: op.kind, state: data.state }, requestId });
     });
   };
-  const hash = typeof input.userOpHash === "string" ? input.userOpHash.toLowerCase() : "";
   switch (input.step) {
-    case "sign":
-      if (!HASH.test(hash)) throw new AppError("VALIDATION_FAILED", "The operation hash is missing", [{ path: "userOpHash", message: "Required" }]);
+    case "sign": {
+      if (!userToken) throw new AppError("WALLET_SESSION_EXPIRED", "Open the wallet with a code first");
+      const wallet = await getDb().ownerWallet.findUnique({ where: { storeId: access.storeId } });
+      if (wallet?.address !== op.signerAddress) throw new AppError("OPERATION_STATE", "This request was made for another wallet");
+      await move(["CREATED"], { state: "SIGNING" });
+      const [call] = op.calls as { to: string; data: string }[];
       try {
-        await move(["CREATED"], { state: "SIGNING", userOpHash: hash });
+        const challengeId = await requestCall(userToken, { walletId: wallet.circleWalletId, to: call!.to, data: call!.data, operationId: op.id });
+        await getDb().chainOperation.update({ where: { id: op.id }, data: { circleChallengeId: challengeId } });
+        return { ...operationOut(await loadOperation(access, id), requireChainConfig().rpcUrl), challengeId };
       } catch (e) {
-        if (isUniqueViolation(e)) throw new AppError("OPERATION_STATE", "This operation hash was already used");
+        // nobody has been asked to confirm anything yet, so this request simply ends
+        await getDb().chainOperation.updateMany({ where: { id: op.id, state: "SIGNING" }, data: { state: "CANCELED", lastError: "REFUSED_BY_PROVIDER", settledAt: new Date() } });
         throw e;
       }
-      break;
+    }
     case "send": await move(["SIGNING"], { state: "SUBMITTED", submittedAt: new Date() }); break;
-    // Circle did not take it. It stays under review, because only the chain can tell for sure
-    case "refused": await move(["SUBMITTED"], { state: "NEEDS_REVIEW", lastError: "REFUSED_BY_PROVIDER" }); break;
+    // the window closed without a yes. Circle knows whether anything was confirmed; if it cannot say, a person looks at it
+    case "refused": {
+      if (op.state !== "SUBMITTED") throw new AppError("OPERATION_STATE", "This request was replaced or has already ended", { state: op.state });
+      const seen = await askCircle(op, userToken);
+      if (!seen) await move(["SUBMITTED"], { state: "NEEDS_REVIEW", lastError: "REFUSED_BY_PROVIDER" });
+      else if (!seen.transactionId && ["PENDING", "EXPIRED", "FAILED"].includes(seen.challenge)) await move(["SUBMITTED"], { state: "CANCELED", lastError: "NOT_APPROVED", settledAt: new Date() });
+      break;
+    }
     case "cancel": await move(["CREATED", "SIGNING"], { state: "CANCELED", settledAt: new Date() }); break;
     // only a person can give up on an operation whose outcome is unclear; the contract still refuses doubles
     case "dismiss": await move(["NEEDS_REVIEW"], { state: "FAILED", settledAt: new Date() }); break;
@@ -295,12 +350,18 @@ export async function advanceOperation(access: StoreAccess, id: string, input: {
 }
 
 /** Looks the operation up on the chain, then copies the vault. The browser's word is never enough. */
-export async function checkOperation(access: StoreAccess, id: string) {
+export async function checkOperation(access: StoreAccess, id: string, userToken: string | null = null) {
   requireManage(access);
   const op = await loadOperation(access, id);
   const config = requireChainConfig();
   if (await hitRateLimit(`chain-check:${access.storeId}`, 240, 10 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many requests");
   if (OPERATION_OPEN.has(op.state) || op.state === "NEEDS_REVIEW") {
+    const seen = await askCircle(op, userToken);
+    // Circle gave up before anything reached the network: there is no transaction to wait for
+    if (seen?.state && !seen.txHash && CIRCLE_ENDED_BADLY.includes(seen.state)) {
+      await getDb().chainOperation.updateMany({ where: { id: op.id, txHash: null, state: { in: ["SUBMITTED", "NEEDS_REVIEW"] } }, data: { state: "FAILED", lastError: "REFUSED_BY_PROVIDER", settledAt: new Date() } });
+      return operationOut(await loadOperation(access, id), config.rpcUrl);
+    }
     await onChain((c) => settleOperation(getDb(), c, op.id, config.factory));
     const vault = await getDb().chainVault.findUnique({ where: { storeId: access.storeId }, select: { id: true } });
     if (vault) await onChain((c) => syncVault(getDb(), c, vault.id, { maxChunks: 3 }));
@@ -364,10 +425,7 @@ export async function getTreasury(access: StoreAccess) {
     local: config?.local ?? false,
     config: config && { factory: config.factory, executor: config.executor, resolver: config.resolver, rpcUrl: config.local ? config.rpcUrl : null },
     ceilings: { maxOrderMinor: CEILINGS.maxOrder.toString(), maxDailyMinor: CEILINGS.maxDaily.toString(), maxPeriodMinor: CEILINGS.maxPeriod.toString(), maxLockedMinor: CEILINGS.maxLocked.toString() },
-    wallet: wallet && {
-      address: wallet.address, credentialId: wallet.credentialId, explorerUrl: explorerAddress(wallet.address, rpc),
-      recovery: { address: wallet.recoveryAddress, registeredAt: wallet.recoveryRegisteredAt?.toISOString() ?? null, testedAt: wallet.recoveryTestedAt?.toISOString() ?? null },
-    },
+    wallet: wallet && { address: wallet.address, explorerUrl: explorerAddress(wallet.address, rpc) },
     vault: vault && {
       address: vault.address, explorerUrl: explorerAddress(vault.address, rpc), owner: vault.owner, resolver: vault.resolver, deploymentTx: vault.deploymentTx, syncedAt: vault.syncedAt?.toISOString() ?? null, syncedBlock: vault.syncedBlock?.toString() ?? null,
       state: s && { freeMinor: s.free, lockedMinor: s.locked, spentTodayMinor: s.spentToday, spentPeriodMinor: s.spentPeriod, maxOrderMinor: s.maxOrder, maxDailyMinor: s.maxDaily, maxPeriodMinor: s.maxPeriod, maxLockedMinor: s.maxLocked, frozen: s.frozen, ...window! },

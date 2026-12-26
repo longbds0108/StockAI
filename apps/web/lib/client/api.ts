@@ -29,7 +29,7 @@ export async function apiWrite<T>(
   method: "POST" | "PATCH" | "PUT" | "DELETE",
   url: string,
   body: unknown,
-  opts: { key: string; ifMatch?: number; /** supplier link token: sent as a header, never in the URL */ bearer?: string },
+  opts: { key: string; ifMatch?: number; /** supplier link token: sent as a header, never in the URL */ bearer?: string; /** the owner's short-lived Circle token: a header, so it is never part of a stored request */ walletToken?: string },
 ): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, {
@@ -38,6 +38,7 @@ export async function apiWrite<T>(
         "content-type": "application/json",
         "idempotency-key": opts.key,
         ...(opts.ifMatch ? { "if-match": String(opts.ifMatch) } : {}),
+        ...(opts.walletToken ? { "x-circle-user-token": opts.walletToken } : {}),
         ...(opts.bearer ? { authorization: `Bearer ${opts.bearer}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -2,18 +2,17 @@
 
 Dành cho chủ dự án. Chỉ dùng **USDC thử nghiệm**, chuỗi 5042002. Lý do kỹ thuật và cách xử lý sự cố nằm trong [deployment.md](deployment.md#5-arc-testnet-payments).
 
-**Không gửi mật khẩu, API key, 12 từ khôi phục hay chuỗi kết nối qua chat.** Các script hỏi trực tiếp trên máy và không hiện lại.
+**Không gửi mật khẩu, API key, mã OTP hay chuỗi kết nối qua chat.** Các script hỏi trực tiếp trên máy và không hiện lại.
 
 ## 1. Thông số đã xác nhận
 
-Đọc từ mạng thật và từ Circle ngày 2026-12-25, chỉ đọc, không gửi giao dịch.
+Đọc từ mạng thật và từ Circle ngày 2026-12-25. Đợt 2 đã xong cùng ngày: hợp đồng gốc đã nằm trên Arc Testnet. Từ 2026-12-26, ví chủ mở bằng **mã gửi qua email**, không còn passkey và 12 từ khôi phục ([lý do và rủi ro](decisions/ADR-009-email-code-sign-in-and-wallet.md)).
 
 | Thông số | Giá trị |
 |---|---|
 | Mạng | Arc **Testnet**, chain ID `5042002`, RPC `https://rpc.testnet.arc.io` |
 | USDC | `0x3600000000000000000000000000000000000000`, 6 chữ số thập phân |
-| Tài khoản deploy | `stockai-deployer`, **chưa tạo** (bước 1.2). Chủ dự án xác nhận địa chỉ trước đợt 2 |
-| Phí deploy | **Không quá 1,02 USDC**: script đặt trần 200 gwei cho 5,09 triệu gas. Nếu mạng đắt hơn, giao dịch chờ chứ không trả thêm |
+| Hợp đồng gốc `MerchantVaultFactory` | `0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1`, đã deploy, phí 0,469821 USDC |
 | Tên miền | Demo biệt lập: `localhost`. Bản công khai sau đó: `stockai-bay.vercel.app` |
 | Tranh chấp không ai quyết | Tiền của đơn bị khóa vô thời hạn. Chủ dự án chấp nhận **chỉ cho testnet**, không chấp nhận cho mainnet hay tài sản thật |
 
@@ -23,7 +22,7 @@ Dành cho chủ dự án. Chỉ dùng **USDC thử nghiệm**, chuỗi 5042002. 
 |---|---|---|
 | Nằm ở đâu | Ghi cứng trong hợp đồng khi deploy (`ceiling…`, `immutable`) | Trong két (`setPolicy`), chủ đổi trên trang Két |
 | Giá trị | 2 mỗi đơn, 4 mỗi ngày, 8 trong 30 ngày, khóa tối đa 4 USDC | Từ trên 0 đến đúng bằng trần. Két mới: **0**, không trả được gì |
-| Ai đổi được | **Không ai**, kể cả chủ và người deploy | Chỉ chủ, mỗi lần một chữ ký passkey |
+| Ai đổi được | **Không ai**, kể cả chủ và người deploy | Chỉ chủ, mỗi lần một xác nhận với Circle |
 
 Chủ **không thể vượt trần**. Hợp đồng từ chối (`InvalidPolicy`) dù lệnh không đi qua app. App chạy thử lệnh trên chuỗi trước khi cho ký, nên lỗi hiện ra trước chữ ký. Test `test_policyBounds` thử từng hạn mức cao hơn trần đúng một phần triệu USDC, cả bốn đều bị từ chối. Mỗi lần khóa tiền, hợp đồng kiểm tra lại hạn mức của chủ.
 
@@ -37,23 +36,28 @@ Phí = gas × giá. Trong ngày đo, giá từ 20 đến khoảng 440 gwei. Cộ
 | Thực thi (Circle) | `fundOrder` × 3 | 174 nghìn mỗi lần | 0,24 | 1 |
 | Nhà cung cấp | Xác nhận × 2, giao hàng × 2, từ chối × 1 | 196 nghìn | 0,09 | 1 |
 | Người phân xử | Quyết định × 1 | 101 nghìn | 0,05 | 1 |
-| Chủ cửa hàng | Tạo két (3,2 triệu gas) và khoảng 12 lệnh nhỏ | khoảng 8 triệu | khoảng 3,6, **Circle trả** | 10 để nạp két |
+| Chủ cửa hàng | Tạo két (3,2 triệu gas) và khoảng 13 lệnh nhỏ | khoảng 8 triệu | khoảng 3,6, **ví chủ tự trả** | 10 để nạp két, thêm 4 cho phí |
 
-- Phí của chủ do Circle tài trợ: mặc định 50 USDC mỗi ngày trên Arc Testnet, đặt lại lúc 7 giờ sáng giờ Việt Nam. Hết hạn mức thì lệnh của chủ bị từ chối, không mất tiền, và làm tiếp hôm sau.
-- Việc Circle tài trợ cho hợp đồng StockAI **chưa từng thử thật**. Bước "Tạo két" là lần kiểm chứng đầu tiên, trước khi có tiền trong két.
+- Ví chủ là ví thường nên tự trả phí. App kiểm tra số dư trước, thiếu thì báo ngay, không gửi lệnh.
 - Ví thực thi hết tiền: đơn đã uỷ quyền nằm chờ, nạp thêm là chạy tiếp. Không trả hai lần.
 
 ## 2. Thứ tự làm
 
 Demo chạy trước trong **môi trường biệt lập**: app và payment worker trên máy chủ dự án, database trên máy, còn hợp đồng, Circle và USDC là thật trên Arc Testnet. Production không bị đụng tới cho đến đợt 4. Dấu ⛔ là chỗ dừng: chỉ làm sau khi chủ dự án duyệt riêng.
 
-**Dùng lại:** `CIRCLE_API_KEY`, `CIRCLE_CLIENT_KEY` trong `.env`, và passkey ví chủ đã tạo trên máy ngày 2026-12-24. **Phải tạo mới**, vì chưa có: ví deploy, ví thực thi.
+**Dùng lại:** mọi thứ đã có trong `.env`, ví deploy, ví thực thi, ví nhà cung cấp, ví người phân xử và hợp đồng gốc. Ví passkey tạo ngày 2026-12-24 không dùng nữa; trong ví đó không có tiền.
 
 ### Đợt 1. Chuẩn bị
 
-Không có giao dịch từ StockAI, không chạm production.
+Không có giao dịch từ StockAI, không chạm production. **Các bước 1.2 đến 1.6 đã xong.**
 
-**1.1. Circle Console:** Wallets, Modular Wallets, Passkey: đổi tên miền thành `localhost`. Hiện đang là `stockai-bay.vercel.app`, trong khi Client Key trong `.env` chỉ nhận `localhost`; để lệch như vậy thì không ký được. Bản công khai chưa có Client Key nên không ai bị ảnh hưởng. Đợt 5 đổi lại.
+**1.1. Nơi gửi mã OTP của ví.** Circle gửi mã qua hộp thư của chủ dự án, nên cần khai báo một lần:
+
+1. Mở https://myaccount.google.com/apppasswords và tạo mật khẩu ứng dụng tên `StockAI`. Google cho 16 chữ cái. Trang này chỉ có khi tài khoản Google đã bật xác minh 2 bước.
+2. Mở https://console.circle.com, chọn **Testnet**, rồi Wallets, User Controlled, Configurator, Authentication Methods, **Email**.
+3. Điền: Host `smtp.gmail.com`, Port `465`, Username là địa chỉ Gmail, Password là 16 chữ cái ở bước 1, From là cùng địa chỉ Gmail. Bấm Save.
+
+Mật khẩu ứng dụng chỉ gõ vào trang của Circle. Không đưa vào `.env`, không gửi qua chat.
 
 **1.2. Ví deploy.** Tự đặt mật khẩu và ghi lại:
 ```bash
@@ -109,7 +113,7 @@ Migration chỉ thêm bảng và cột, bản đang chạy vẫn dùng được.
 
 Chỉ sau khi demo ở đợt 3 đạt.
 
-**5.1. Circle Console:** đổi tên miền passkey về `stockai-bay.vercel.app`, tạo thêm một Client Key cho tên miền này. Ví tạo ở `localhost` không dùng ở đây: cửa hàng trên bản công khai tạo ví mới.
+**5.1. Email đăng nhập.** Nếu muốn đăng nhập bằng mã email trên bản công khai thì cần một tài khoản Resend và một tên miền gửi thư đã xác minh. Chưa có thì bản công khai vẫn đăng nhập bằng Google, và ví vẫn mở được bằng mã do Circle gửi.
 
 **5.2. Railway.** Tạo dịch vụ trống trước, để nó không khởi động khi còn thiếu cấu hình, rồi tạo vai trò database (chuỗi kết nối vào clipboard):
 ```bash
@@ -123,13 +127,14 @@ bash packages/db/scripts/setup-payments.sh
 | Biến | Railway `payment-worker` | Vercel, Production | Lấy ở đâu | Bí mật? |
 |---|---|---|---|---|
 | `DATABASE_URL` | có | không đổi | Clipboard, sau `setup-payments.sh` | **Có** |
-| `CIRCLE_API_KEY` | có | **không bao giờ** | `.env` | **Có** |
+| `CIRCLE_API_KEY` | có | có | `.env` | **Có** |
 | `CIRCLE_ENTITY_SECRET` | có | **không bao giờ** | `.env` | **Có** |
 | `CIRCLE_EXECUTOR_WALLET_ID` | có | không | `.env` | Không |
 | `ARC_EXECUTOR_ADDRESS` | có | có | `.env` | Không |
 | `ARC_FACTORY_ADDRESS` | có | có | `contracts/deployments/arc-testnet.json` | Không |
 | `ARC_RESOLVER_ADDRESS` | không | có | Ví ở 1.4 | Không |
-| `CIRCLE_CLIENT_KEY` | không | có, key mới ở 5.1 | Circle Console | Không |
+| `CIRCLE_APP_ID` | không | có | `.env` | Không |
+| `EMAIL_PROVIDER` = `resend`, `EMAIL_FROM`, `RESEND_API_KEY` | không | nếu làm 5.1 | Resend | **Key: có** |
 | `ENABLE_ARC_TESTNET` = `true` | đã có trong cấu hình | có | | Không |
 
 **5.4. Áp dụng:**
@@ -144,13 +149,13 @@ Trên Vercel bấm Redeploy. R2 không cần đổi.
 
 ## 3. Golden Arc Testnet Demo
 
-Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC)`. Sau bước 1, xin faucet cho địa chỉ ví chủ hiện trên trang. ⛔ Mỗi giao dịch được chủ dự án duyệt riêng, sau khi app hiện số tiền và người nhận. "Két" là số dư khả dụng, "Khóa" là tiền đang giữ cho đơn.
+Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC)`. Tải lại trang thì ví đóng, và lần xác nhận sau sẽ hỏi mã mới. ⛔ Mỗi giao dịch được chủ dự án duyệt riêng, sau khi app hiện số tiền và người nhận. "Két" là số dư khả dụng, "Khóa" là tiền đang giữ cho đơn.
 
 | # | Ai | Làm gì | Phải thấy | Két | Khóa |
 |---|---|---|---|---|---|
-| 1 | Chủ | Trang Két: Dùng passkey ví đã có (nếu máy không còn passkey đó thì Tạo ví bằng passkey), ghi 12 từ, Thử khôi phục ngay | "Khôi phục hoạt động" | – | – |
+| 1 | Chủ | Trang Két: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
 | 2 | Chủ | Tạo két | Địa chỉ két, có liên kết explorer | 0 | 0 |
-| 3 | Chủ | Nạp tiền: **10** | | 10 | 0 |
+| 3 | Chủ | Nạp tiền: **10**. Xác nhận **hai lần**: cho phép đúng 10, rồi nạp 10 | "Bước 1/2", "Bước 2/2" | 10 | 0 |
 | 4 | Chủ | Thử Đổi hạn mức đơn thành **2,01**: phải bị từ chối. Rồi đặt đơn **2**, ngày **4**, 30 ngày **8**, khóa **4** | Báo vượt trần cố định; sau đó hạn mức mới hiện trên trang | 10 | 0 |
 | 5 | NCC, chủ | Yêu cầu ví, NCC ký tin nhắn, chủ gọi điện kiểm tra địa chỉ rồi bấm Cho phép | "Két cho phép" | 10 | 0 |
 | 6 | Chủ, NCC | Đơn A: 4 sản phẩm × 0,25 = **1 USDC**. Duyệt, NCC xác nhận qua liên kết | Đơn đã thống nhất | 10 | 0 |

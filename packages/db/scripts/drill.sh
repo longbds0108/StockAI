@@ -24,11 +24,31 @@ cmp -s "$tmp/a" "$tmp/b" || { diff "$tmp/a" "$tmp/b" | head; fail "restored cont
 echo "PASS restore: $(wc -l < "$tmp/a" | tr -d ' ') tables identical, $(awk -F'|' '{s+=$2} END {print s}' "$tmp/a") rows"
 if RESTORE_URL="$target" "$here/restore.sh" "$file" 2>/dev/null; then fail "restored over existing tables"; else echo "PASS restore refuses a database that is not empty"; fi
 
-# USDC, budget and chain. The newest migration, so it is undone first: refuses while a store has a vault; otherwise only what it added goes.
+# Owner wallet by email. The newest migration, so it is undone first: refuses while a store has such a wallet.
+email=20261226150000_email_wallet
+undo_email() { psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q -f "$here/../prisma/rollback/$email.down.sql"; }
+others() { fingerprint "$target" circle_challenge_id | grep -vE '^(owner_wallets|_prisma_migrations)\|'; }
+psql "$target" -v ON_ERROR_STOP=1 -qc "INSERT INTO owner_wallets (id, store_id, user_id, circle_wallet_id, address, chain_id, account_type, updated_at) SELECT gen_random_uuid(), m.store_id, m.user_id, 'drill', '0x' || repeat('9', 40), 5042002, 'EOA', now() FROM memberships m WHERE m.role = 'OWNER' AND NOT EXISTS (SELECT 1 FROM owner_wallets w WHERE w.store_id = m.store_id) LIMIT 1"
+fingerprint "$target" > "$tmp/before"
+if undo_email 2>/dev/null; then fail "rollback dropped an owner wallet"; fi
+fingerprint "$target" > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || fail "a refused rollback changed data"
+echo "PASS rollback of $email refuses while a store has an owner wallet"
+psql "$target" -v ON_ERROR_STOP=1 -c "SET client_min_messages = warning" -qc "TRUNCATE owner_wallets"
+others > "$tmp/before"
+undo_email
+[ "$(psql "$target" -Atc "SELECT to_regclass('public.owner_wallets') IS NULL")" = "t" ] || fail "rollback left the table behind"
+(cd "$here/.." && DATABASE_URL="$target" DIRECT_URL="$target" pnpm exec prisma migrate deploy >/dev/null)
+others > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || { diff "$tmp/before" "$tmp/after" | head; fail "other data changed by rollback and re-apply"; }
+echo "PASS rollback of $email and re-apply: everything else unchanged"
+
+# USDC, budget and chain. Migrations are undone newest first: refuses while a store has a vault; otherwise only what it added goes.
 usdc=20261226120000_usdc_budget_chain
+undo_email
 undo_usdc() { psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q -f "$here/../prisma/rollback/$usdc.down.sql"; }
-added=source,source_document_id,stale_count_hours,signed_message,signature,allowed_on_chain,recovery_address,recovery_registered_at,recovery_tested_at
-older() { fingerprint "$target" "$added" | grep -vE '^(chain_operations|chain_events|escrow_orders|escrow_terms|chain_vaults|supplier_wallet_requests|store_budgets|supplier_change_requests|sessions|_prisma_migrations)\|'; }
+added=circle_challenge_id,source,source_document_id,stale_count_hours,signed_message,signature,allowed_on_chain,recovery_address,recovery_registered_at,recovery_tested_at
+older() { fingerprint "$target" "$added" | grep -vE '^(owner_wallets|chain_operations|chain_events|escrow_orders|escrow_terms|chain_vaults|supplier_wallet_requests|store_budgets|supplier_change_requests|sessions|_prisma_migrations)\|'; }
 psql "$target" -v ON_ERROR_STOP=1 -qc "INSERT INTO chain_vaults (id, store_id, chain_id, address, factory, owner, executor, resolver, deployment_tx, deploy_block, next_block) SELECT gen_random_uuid(), id, 5042002, '0x' || repeat('a', 40), '0x' || repeat('b', 40), '0x' || repeat('c', 40), '0x' || repeat('d', 40), '0x' || repeat('e', 40), '0x' || repeat('0', 64), 1, 1 FROM stores s WHERE NOT EXISTS (SELECT 1 FROM chain_vaults v WHERE v.store_id = s.id) LIMIT 1"
 fingerprint "$target" > "$tmp/before"
 if undo_usdc 2>/dev/null; then fail "rollback dropped a vault"; fi

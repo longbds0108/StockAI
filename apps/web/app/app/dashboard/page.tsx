@@ -87,7 +87,7 @@ export default async function DashboardPage() {
       href: active ? "/app/products" : undefined,
     },
     ...(arcOwner
-      ? [{ done: Boolean(ownerWallet), label: t("dashboard.createAnArcTestnetWalletCircle"), note: ownerWallet ? t("dashboard.theOwnerWalletIsReady") : t("dashboard.usesAPasskeyAndSendsNo"), href: "/app/treasury" }]
+      ? [{ done: Boolean(ownerWallet), label: t("dashboard.createAnArcTestnetWalletCircle"), note: ownerWallet ? t("dashboard.theOwnerWalletIsReady") : t("dashboard.walletByEmailCode"), href: "/app/treasury" }]
       : []),
     {
       done: active > 0 && counted === active,

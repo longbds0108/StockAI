@@ -9,11 +9,12 @@ import { USDC } from "./constants";
  */
 export type VaultAction =
   | { kind: "CREATE_VAULT"; owner: string; executor: string; resolver: string }
+  /** lets the vault take exactly this amount of USDC; the deposit that follows uses it up */
+  | { kind: "APPROVE_DEPOSIT"; amount: string }
   | { kind: "DEPOSIT"; amount: string }
   | { kind: "WITHDRAW"; amount: string }
   | { kind: "SET_POLICY"; maxOrder: string; maxDaily: string; maxPeriod: string; maxLocked: string }
-  /** `replaces`: the address that is switched off in the same operation, when a supplier changes wallets */
-  | { kind: "SET_SUPPLIER"; supplier: string; allowed: boolean; replaces?: string }
+  | { kind: "SET_SUPPLIER"; supplier: string; allowed: boolean }
   | { kind: "SET_EXECUTOR"; executor: string }
   | { kind: "FREEZE" }
   | { kind: "UNFREEZE" }
@@ -40,7 +41,7 @@ export type Call = { to: Address; data: Hex };
 export type CallTarget = { vault: string | null; factory: string };
 
 export const OWNER_KINDS: readonly ActionKind[] = [
-  "CREATE_VAULT", "DEPOSIT", "WITHDRAW", "SET_POLICY", "SET_SUPPLIER", "SET_EXECUTOR", "FREEZE", "UNFREEZE", "AUTHORIZE_ORDER", "REVOKE_ORDER",
+  "CREATE_VAULT", "APPROVE_DEPOSIT", "DEPOSIT", "WITHDRAW", "SET_POLICY", "SET_SUPPLIER", "SET_EXECUTOR", "FREEZE", "UNFREEZE", "AUTHORIZE_ORDER", "REVOKE_ORDER",
   "ACCEPT_RECEIPT", "OPEN_DISPUTE", "ESCALATE_OVERDUE", "REFUND_EXPIRED", "PROPOSE_CANCEL", "ACCEPT_CANCEL", "PROPOSE_SETTLEMENT",
 ];
 
@@ -54,6 +55,7 @@ const b32 = (v: string): Hex => {
 };
 const addr = (v: string): Address => getAddress(v);
 
+/** One action is one call: the owner's wallet is a plain account, and a plain account sends one call per transaction. */
 export function buildCalls(target: CallTarget, a: VaultAction): Call[] {
   if (a.kind === "CREATE_VAULT") {
     return [{ to: addr(target.factory), data: encodeFunctionData({ abi: factoryAbi, functionName: "createVault", args: [addr(a.owner), addr(a.executor), addr(a.resolver)] }) }];
@@ -63,19 +65,12 @@ export function buildCalls(target: CallTarget, a: VaultAction): Call[] {
   const one = (data: Hex): Call[] => [{ to: vault, data }];
   const abi = vaultAbi;
   switch (a.kind) {
-    case "DEPOSIT":
-      // exactly this amount: nothing is left approved afterwards
-      return [
-        { to: USDC, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [vault, units(a.amount)] }) },
-        { to: vault, data: encodeFunctionData({ abi, functionName: "deposit", args: [units(a.amount)] }) },
-      ];
+    // exactly this amount: nothing is left approved after the deposit
+    case "APPROVE_DEPOSIT": return [{ to: USDC, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [vault, units(a.amount)] }) }];
+    case "DEPOSIT": return one(encodeFunctionData({ abi, functionName: "deposit", args: [units(a.amount)] }));
     case "WITHDRAW": return one(encodeFunctionData({ abi, functionName: "withdrawFree", args: [units(a.amount)] }));
     case "SET_POLICY": return one(encodeFunctionData({ abi, functionName: "setPolicy", args: [units(a.maxOrder), units(a.maxDaily), units(a.maxPeriod), units(a.maxLocked)] }));
-    case "SET_SUPPLIER":
-      return [
-        ...(a.replaces ? one(encodeFunctionData({ abi, functionName: "setSupplier", args: [addr(a.replaces), false] })) : []),
-        ...one(encodeFunctionData({ abi, functionName: "setSupplier", args: [addr(a.supplier), a.allowed] })),
-      ];
+    case "SET_SUPPLIER": return one(encodeFunctionData({ abi, functionName: "setSupplier", args: [addr(a.supplier), a.allowed] }));
     case "SET_EXECUTOR": return one(encodeFunctionData({ abi, functionName: "setExecutor", args: [addr(a.executor)] }));
     case "FREEZE": return one(encodeFunctionData({ abi, functionName: "freezeNew" }));
     case "UNFREEZE": return one(encodeFunctionData({ abi, functionName: "unfreezeNew" }));
@@ -104,16 +99,17 @@ export function buildCalls(target: CallTarget, a: VaultAction): Call[] {
 export const sameCalls = (a: readonly { to: string; data: string }[], b: readonly { to: string; data: string }[]): boolean =>
   a.length === b.length && a.every((c, i) => c.to.toLowerCase() === b[i]!.to.toLowerCase() && c.data.toLowerCase() === b[i]!.data.toLowerCase());
 
-type Expected = { from: "VAULT" | "FACTORY"; event: string; args: Record<string, string | boolean> };
+type Expected = { from: "VAULT" | "FACTORY" | "USDC"; event: string; args: Record<string, string | boolean> };
 /** The events that prove an action happened as asked. Every one of them must be in the transaction. */
 export function expectedEvents(a: VaultAction): Expected[] {
   const v = (event: string, args: Expected["args"] = {}): Expected => ({ from: "VAULT", event, args });
   switch (a.kind) {
     case "CREATE_VAULT": return [{ from: "FACTORY", event: "VaultCreated", args: { owner: a.owner, executor: a.executor, resolver: a.resolver } }];
+    case "APPROVE_DEPOSIT": return [{ from: "USDC", event: "Approval", args: { value: a.amount } }];
     case "DEPOSIT": return [v("Deposited", { amount: a.amount })];
     case "WITHDRAW": return [v("Withdrawn", { amount: a.amount })];
     case "SET_POLICY": return [v("PolicyUpdated", { maxOrder: a.maxOrder, maxDaily: a.maxDaily, maxPeriod: a.maxPeriod, maxLocked: a.maxLocked })];
-    case "SET_SUPPLIER": return [...(a.replaces ? [v("SupplierUpdated", { supplier: a.replaces, allowed: false })] : []), v("SupplierUpdated", { supplier: a.supplier, allowed: a.allowed })];
+    case "SET_SUPPLIER": return [v("SupplierUpdated", { supplier: a.supplier, allowed: a.allowed })];
     case "SET_EXECUTOR": return [v("ExecutorChanged", { current: a.executor })];
     case "FREEZE": return [v("FreezeChanged", { frozen: true })];
     case "UNFREEZE": return [v("FreezeChanged", { frozen: false })];

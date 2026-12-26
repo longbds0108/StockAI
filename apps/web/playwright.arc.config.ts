@@ -2,6 +2,7 @@ import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import base from "./playwright.config";
 import { CIRCLE_URL, EXECUTOR, FACTORY, RESOLVER, RPC_URL } from "./e2e/arc/keys";
+import { SIM_KEY } from "./test/circle-sim";
 
 /**
  * The payment flow in a real browser: the app, the OCR/forecast worker and the payment worker run as in production,
@@ -24,7 +25,7 @@ export default defineConfig({
   ],
   webServer: [
     { command: "pnpm --filter @stockai/payment-worker exec tsx ../web/e2e/arc/server.mts", url: `${CIRCLE_URL}/health`, reuseExistingServer: false, timeout: 60_000, stdout: "pipe" },
-    { ...web!, reuseExistingServer: false, env: { ...web!.env, ...chainEnv, CIRCLE_CLIENT_KEY: "TEST_CLIENT_KEY:simulation" } },
+    { ...web!, reuseExistingServer: false, env: { ...web!.env, ...chainEnv, CIRCLE_APP_ID: "00000000-0000-4000-8000-000000000001", CIRCLE_API_KEY: SIM_KEY, CIRCLE_API_URL: CIRCLE_URL, CIRCLE_ENTITY_SECRET: "" } },
     { ...worker!, reuseExistingServer: false },
     {
       command: "pnpm --filter @stockai/payment-worker start",

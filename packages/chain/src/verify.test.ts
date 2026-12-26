@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getAddress, keccak256, toHex, type Address, type Hex } from "viem";
-import { buildCalls, chainOrderId, CEILINGS, checkVault, explorerTx, nativeToUsdcCeil, OWNER_KINDS, readCanFund, readOrder, readVaultState, sameCalls, termsHash, USDC, verifyAction, type VaultAction } from "./index";
+import { buildCalls, chainOrderId, CEILINGS, checkVault, explorerTx, findTransaction, nativeToUsdcCeil, OWNER_KINDS, readCanFund, readOrder, readVaultState, sameCalls, termsHash, USDC, verifyAction, type VaultAction } from "./index";
 import { collectProof } from "./proof";
 import { localChainReady, startLocalChain, type LocalChain } from "./testing";
 
@@ -9,9 +9,11 @@ const id32 = (s: string) => keccak256(toHex(s));
 describe("calls", () => {
   const target = { vault: "0x1111111111111111111111111111111111111111", factory: "0x2222222222222222222222222222222222222222" };
   it("go only to USDC, the vault or the factory, and carry no value", () => {
-    const deposit = buildCalls(target, { kind: "DEPOSIT", amount: "5" });
-    expect(deposit.map((c) => c.to.toLowerCase())).toEqual([USDC, target.vault]);
-    expect(Object.keys(deposit[0]!).sort()).toEqual(["data", "to"]);
+    const to = (a: VaultAction) => buildCalls(target, a).map((c) => c.to.toLowerCase());
+    // one call each: a plain wallet cannot send two at once
+    expect(to({ kind: "APPROVE_DEPOSIT", amount: "5" })).toEqual([USDC]);
+    expect(to({ kind: "DEPOSIT", amount: "5" })).toEqual([target.vault]);
+    expect(Object.keys(buildCalls(target, { kind: "DEPOSIT", amount: "5" })[0]!).sort()).toEqual(["data", "to"]);
     expect(OWNER_KINDS).not.toContain("FUND_ORDER");
   });
   it("refuse malformed input", () => {
@@ -42,17 +44,21 @@ it("gives a transaction of a local chain no explorer link", () => {
 
 describe.skipIf(!localChainReady())("on a local chain", () => {
   let chain: LocalChain;
-  const owner = getAddress("0x00000000000000000000000000000000000a11ce");
+  let owner: Address;
   let vault: Address;
-  let supplier: Awaited<ReturnType<LocalChain["wallet"]>>, executor: typeof supplier, resolver: typeof supplier;
-  const run = async (action: VaultAction, sender = owner) => {
-    const { userOpHash } = await chain.ownerSends(sender, buildCalls({ vault: vault ?? null, factory: chain.factory }, action));
-    return { userOpHash, result: await verifyAction(chain.client, { action, via: "USER_OPERATION", signer: owner, vault: vault ?? null, factory: chain.factory, txHash: null, userOpHash }) };
+  let ownerWallet: Awaited<ReturnType<LocalChain["wallet"]>>, supplier: typeof ownerWallet, executor: typeof supplier, resolver: typeof supplier;
+  /** sends with a fixed amount of gas, so that a refused call reaches the chain and fails there */
+  const run = async (action: VaultAction) => {
+    const at = { vault: vault ?? null, factory: chain.factory };
+    const [call] = buildCalls(at, action);
+    const txHash = await ownerWallet.sendTransaction({ to: call!.to, data: call!.data, gas: 5_000_000n });
+    await chain.client.waitForTransactionReceipt({ hash: txHash });
+    return { txHash, result: await verifyAction(chain.client, { action, signer: owner, ...at, txHash }) };
   };
   beforeAll(async () => {
     chain = await startLocalChain(18_545);
-    [supplier, executor, resolver] = await Promise.all([chain.wallet(), chain.wallet(), chain.wallet()]);
-    await chain.makeOwner(owner);
+    [ownerWallet, supplier, executor, resolver] = await Promise.all([chain.wallet(), chain.wallet(), chain.wallet(), chain.wallet()]);
+    owner = getAddress(ownerWallet.account.address);
     await chain.mint(owner, 10_000_000n);
     const created = await run({ kind: "CREATE_VAULT", owner, executor: executor.account.address, resolver: resolver.account.address });
     if (created.result.status !== "CONFIRMED") throw new Error(JSON.stringify(created.result, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
@@ -68,6 +74,7 @@ describe.skipIf(!localChainReady())("on a local chain", () => {
 
   it("follows one order from deposit to payment", async () => {
     for (const a of [
+      { kind: "APPROVE_DEPOSIT", amount: "3000000" },
       { kind: "DEPOSIT", amount: "3000000" },
       { kind: "SET_POLICY", maxOrder: CEILINGS.maxOrder.toString(), maxDaily: CEILINGS.maxDaily.toString(), maxPeriod: CEILINGS.maxPeriod.toString(), maxLocked: CEILINGS.maxLocked.toString() },
       { kind: "SET_SUPPLIER", supplier: supplier.account.address, allowed: true },
@@ -88,16 +95,27 @@ describe.skipIf(!localChainReady())("on a local chain", () => {
     expect(await readCanFund(chain.client, vault, id)).toEqual({ ok: true, reason: null });
 
     // the same operation does not prove another order, amount or supplier
-    const check = (action: VaultAction, over = {}) => verifyAction(chain.client, { action, via: "USER_OPERATION", signer: owner, vault, factory: chain.factory, txHash: null, userOpHash: authorized.userOpHash, ...over });
-    expect(await check({ ...authorize, amount: "1500001" })).toMatchObject({ status: "NEEDS_REVIEW", reason: "EVENT_MISSING:OrderAuthorized" });
+    const check = (action: VaultAction, over = {}) => verifyAction(chain.client, { action, signer: owner, vault, factory: chain.factory, txHash: authorized.txHash, ...over });
+    expect(await check({ ...authorize, amount: "1500001" })).toMatchObject({ status: "NEEDS_REVIEW", reason: "WRONG_CALL" });
     expect(await check({ ...authorize, id: id32("other") })).toMatchObject({ status: "NEEDS_REVIEW" });
     expect(await check(authorize, { signer: supplier.account.address })).toMatchObject({ status: "NEEDS_REVIEW", reason: "WRONG_SIGNER" });
     expect(await check(authorize, { vault: chain.factory })).toMatchObject({ status: "NEEDS_REVIEW" });
-    expect(await check(authorize, { userOpHash: id32("never sent") })).toEqual({ status: "PENDING", reason: "NOT_SEEN" });
+    expect(await check(authorize, { txHash: null })).toEqual({ status: "PENDING", reason: "NOT_SEEN" });
+
+    // without a hash the transaction is found by its event, but only the exact call from the exact wallet, and only once
+    const find = (action: VaultAction, over = {}) => findTransaction(chain.client, { action, signer: owner, vault, factory: chain.factory, fromBlock: 0n, claimed: new Set<string>(), ...over });
+    expect(await find(authorize)).toBe(authorized.txHash);
+    expect(await find({ ...authorize, authExpiry: times.authExpiry + 1 })).toBeNull();
+    expect(await find({ ...authorize, id: id32("other") })).toBeNull();
+    expect(await find(authorize, { signer: supplier.account.address })).toBeNull();
+    expect(await find(authorize, { claimed: new Set([authorized.txHash]) })).toBeNull();
+    expect(await find({ kind: "APPROVE_DEPOSIT", amount: "3000000" })).toMatch(/^0x/);
+    expect(await find({ kind: "APPROVE_DEPOSIT", amount: "3000001" })).toBeNull();
+    expect(await find({ kind: "CREATE_VAULT", owner, executor: executor.account.address, resolver: resolver.account.address }, { vault: null })).toMatch(/^0x/);
 
     const fund: VaultAction = { kind: "FUND_ORDER", id, supplier: supplier.account.address, amount: "1500000" };
     const receipt = await chain.send(executor, vault, fund);
-    const plain = { via: "TRANSACTION" as const, vault, factory: chain.factory, userOpHash: null, txHash: receipt.transactionHash };
+    const plain = { vault, factory: chain.factory, txHash: receipt.transactionHash };
     expect(await verifyAction(chain.client, { action: fund, signer: executor.account.address, ...plain })).toMatchObject({ status: "CONFIRMED" });
     expect(await verifyAction(chain.client, { action: fund, signer: owner, ...plain })).toMatchObject({ status: "NEEDS_REVIEW", reason: "WRONG_SIGNER" });
     expect(await verifyAction(chain.client, { action: { ...fund, id: id32("other") }, signer: executor.account.address, ...plain })).toMatchObject({ status: "NEEDS_REVIEW", reason: "WRONG_CALL" });
@@ -111,13 +129,13 @@ describe.skipIf(!localChainReady())("on a local chain", () => {
     expect(await readOrder(chain.client, vault, id)).toMatchObject({ state: "Settled", released: 1_500_000n, refunded: 0n });
   });
 
-  it("calls an operation failed when the bundle succeeded but the operation inside did not", async () => {
+  it("calls a transaction failed when the contract refused it", async () => {
     const { result } = await run({ kind: "WITHDRAW", amount: "999000000" });
-    expect(result).toMatchObject({ status: "FAILED", reason: "OPERATION_REVERTED" });
+    expect(result).toMatchObject({ status: "FAILED", reason: "REVERTED" });
   });
 
   it("keeps a hash that is on no block pending", async () => {
-    const input = { action: { kind: "FREEZE" } as VaultAction, via: "TRANSACTION" as const, signer: owner, vault, factory: chain.factory, userOpHash: null, txHash: id32("nothing") as Hex };
+    const input = { action: { kind: "FREEZE" } as VaultAction, signer: owner, vault, factory: chain.factory, txHash: id32("nothing") as Hex };
     expect(await verifyAction(chain.client, input)).toEqual({ status: "PENDING", reason: "NO_RECEIPT" });
   });
 

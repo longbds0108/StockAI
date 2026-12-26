@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
 /**
  * The three P0 parts added before M4, in the browser: store defaults, manual payment, inferred sales, stock check.
@@ -11,8 +12,7 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOStrin
 async function toOnboarding(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`p0-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("P0 E2E (SYNTHETIC)");
 }
 async function newStore(page: Page) {

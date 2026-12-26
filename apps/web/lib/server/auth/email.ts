@@ -4,20 +4,20 @@ import { getEnv } from "../env";
 import { chosenLanguage } from "../text";
 
 /**
- * Sends the sign-in link through Resend's HTTP API. Used only when EMAIL_PROVIDER=resend. No SDK: it is one request.
- * Errors carry the HTTP status only: the link is a credential and must not reach a log.
+ * Sends the sign-in code through Resend's HTTP API. Used only when EMAIL_PROVIDER=resend. No SDK: it is one request.
+ * Errors carry the HTTP status only: the code is a credential and must not reach a log.
  */
-export async function sendSignInEmail(to: string, url: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function sendSignInEmail(to: string, code: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const env = getEnv();
   const language = (await chosenLanguage()) ?? DEFAULT_LANGUAGE;
-  const t = (key: MessageKey) => translate(language, key);
-  const text = [t("email.hello"), "", t("email.openLink"), url, "", t("email.ignore")].join("\n");
+  const t = (key: MessageKey, values?: Record<string, string>) => translate(language, key, values);
+  const text = [t("email.hello"), "", t("email.code"), "", code, "", t("email.neverShare"), t("email.ignore")].join("\n");
   let status = 0;
   try {
     const res = await fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: t("email.subject"), text }),
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: t("email.subject", { code }), text }),
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) return;

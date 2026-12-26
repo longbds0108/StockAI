@@ -6,7 +6,7 @@ import type { VaultAction } from "./calls";
 import { assertChain, checkVault, readOrder, readVaultState, type ChainClient, type VaultState } from "./client";
 import { CHAIN_ID } from "./constants";
 import { ENDED, OPERATION_OPEN } from "./states";
-import { verifyAction } from "./verify";
+import { findTransaction, verifyAction } from "./verify";
 
 /**
  * Indexer: copies what the chain says into the database. Used by the payment worker on a schedule and by the web app
@@ -104,14 +104,18 @@ export async function settleOperation(db: Db, client: ChainClient, operationId: 
   const op = await db.chainOperation.findUniqueOrThrow({ where: { id: operationId }, include: { vault: true } });
   // not seen yet, or refused on the way: it can still turn up on the chain, so it is looked up again
   const timedOut = op.state === "NEEDS_REVIEW" && ["NOT_SEEN", "REFUSED_BY_PROVIDER"].includes(op.lastError ?? "");
-  if (!(OPERATION_OPEN.has(op.state) || timedOut) || (!op.userOpHash && !op.txHash)) return op;
-  const action = actionOf(op);
+  if (!(OPERATION_OPEN.has(op.state) || timedOut)) return op;
   const owner = op.signer === "OWNER";
-  const result = await verifyAction(client, {
-    action, via: owner ? "USER_OPERATION" : "TRANSACTION", signer: op.signerAddress as Address, vault: (op.vault?.address as Address) ?? null, factory: (op.vault?.factory as Address) ?? factory,
-    txHash: owner ? null : (op.txHash as Hex | null), userOpHash: op.userOpHash as Hex | null,
-    ...(op.vault ? { fromBlock: await lookBack(client, op.submittedAt ?? op.createdAt) } : {}),
-  });
+  // before "sending" nothing has left the browser; the executor's hash comes from its own provider
+  if (!op.txHash && (!owner || !op.submittedAt)) return op;
+  const action = actionOf(op);
+  const asked = { action, signer: op.signerAddress as Address, vault: (op.vault?.address as Address) ?? null, factory: (op.vault?.factory as Address) ?? factory };
+  let txHash = op.txHash as Hex | null;
+  if (!txHash) {
+    const others = await db.chainOperation.findMany({ where: { signerAddress: op.signerAddress, txHash: { not: null } }, select: { txHash: true }, orderBy: { createdAt: "desc" }, take: 500 });
+    txHash = await findTransaction(client, { ...asked, fromBlock: await lookBack(client, op.submittedAt!), claimed: new Set(others.map((o) => o.txHash!.toLowerCase())) });
+  }
+  const result = await verifyAction(client, { ...asked, txHash });
   const finish = async (state: "CONFIRMED" | "FAILED" | "NEEDS_REVIEW", more: Prisma.ChainOperationUpdateManyMutationInput & { vaultId?: string }, extra?: (tx: Tx) => Promise<string | void>) => {
     await db.$transaction(async (tx) => {
       const vaultId = await extra?.(tx);

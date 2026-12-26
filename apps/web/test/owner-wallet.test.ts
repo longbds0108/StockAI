@@ -1,42 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { P256, PublicKey, Signature, WebAuthnP256 } from "ox";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import type { Actor } from "@/lib/server/auth/actor";
+import { circleSimulation, serveCircle, SIM_KEY } from "./circle-sim";
 
 const session = vi.hoisted(() => ({ actor: null as Actor | null }));
 vi.mock("@/lib/server/auth/actor", () => ({ getActor: async () => session.actor }));
 
-const challengeRoute = await import("@/app/api/v1/stores/[storeId]/owner-wallet/challenge/route");
-const linkRoute = await import("@/app/api/v1/stores/[storeId]/owner-wallet/link/route");
+const codeRoute = await import("@/app/api/v1/stores/[storeId]/owner-wallet/code/route");
+const connectRoute = await import("@/app/api/v1/stores/[storeId]/owner-wallet/connect/route");
 const walletRoute = await import("@/app/api/v1/stores/[storeId]/owner-wallet/route");
 const { getDb } = await import("@/lib/server/db");
-const { resetEnvCacheForTests } = await import("@/lib/server/env");
-const { computeModularAddress, readUsdcBalance, resetRpcCheckForTests } = await import("@/lib/server/circle/modular");
+const { getEnv, resetEnvCacheForTests } = await import("@/lib/server/env");
 const { makeStore, makeUser, addMemberDirect } = await import("./factories");
 
 const ORIGIN = "http://localhost:3000";
 const ctx = (storeId: string) => ({ params: Promise.resolve({ storeId }) });
-const post = (path: string, body: unknown = {}, origin = ORIGIN) =>
-  new Request(`${ORIGIN}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": randomUUID(), origin },
-    body: JSON.stringify(body),
-  });
-const get = (path: string) => new Request(`${ORIGIN}${path}`, { headers: { origin: ORIGIN } });
-
-/** A software passkey: a real P-256 key that signs real WebAuthn assertions. */
-function makePasskey() {
-  const { privateKey, publicKey } = P256.createKeyPair();
-  return {
-    id: Buffer.from(randomUUID()).toString("base64url"),
-    publicKey: PublicKey.toHex(publicKey, { includePrefix: false }),
-    sign(challenge: `0x${string}`, opts: { origin?: string; rpId?: string } = {}) {
-      const { payload, metadata } = WebAuthnP256.getSignPayload({ challenge, origin: opts.origin ?? ORIGIN, rpId: opts.rpId ?? "localhost" });
-      const signature = Signature.toHex(P256.sign({ payload, privateKey, hash: true }));
-      return { signature, webauthn: metadata };
-    },
-  };
-}
+const post = (path: string, body: unknown = {}, headers: Record<string, string> = {}) =>
+  new Request(`${ORIGIN}${path}`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": randomUUID(), origin: ORIGIN, ...headers }, body: JSON.stringify(body) });
+const code = (storeId: string, body: unknown = { deviceId: "device-0001" }, headers = {}) => codeRoute.POST(post(`/api/v1/stores/${storeId}/owner-wallet/code`, body, headers), ctx(storeId));
+const connect = (storeId: string, userToken?: string, waiting = false) =>
+  connectRoute.POST(post(`/api/v1/stores/${storeId}/owner-wallet/connect`, { waiting }, userToken ? { "x-circle-user-token": userToken } : {}), ctx(storeId)).then((r) => r.json());
+const errorOf = async (r: Response) => (await r.json()).error.code;
 
 async function makeArcStore() {
   const { store, owner } = await makeStore("Arc demo");
@@ -44,203 +29,134 @@ async function makeArcStore() {
   return { store, owner };
 }
 
-/** Runs the browser side of the flow: challenge, passkey signature, link. */
-async function link(storeId: string, pk = makePasskey(), over: Record<string, unknown> = {}, signOpts = {}) {
-  const ch = await (await challengeRoute.POST(post(`/api/v1/stores/${storeId}/owner-wallet/challenge`), ctx(storeId))).json();
-  const address = await computeModularAddress(pk.id, pk.publicKey);
-  const signed = pk.sign(ch.data.challenge, signOpts);
-  const body = { credentialId: pk.id, publicKey: pk.publicKey, address, nonce: ch.data.nonce, expiresAt: ch.data.expiresAt, ...signed, ...over };
-  return linkRoute.POST(post(`/api/v1/stores/${storeId}/owner-wallet/link`, body), ctx(storeId));
+// a wallet is only an address here; no chain is needed to link it
+const sim = circleSimulation({ wallet: async () => ({ account: privateKeyToAccount(generatePrivateKey()) }), client: {} } as never);
+let circle: Awaited<ReturnType<typeof serveCircle>>;
+/** The browser and Circle's window: ask for a code, read the email, type it in. */
+async function openByEmail(storeId: string, email: string) {
+  const { data } = await (await code(storeId)).json();
+  return sim.verify(data.deviceToken, data.otpToken, sim.lastCode(email)!)!;
 }
 
-const saved = { ...process.env };
-beforeAll(() => {
-  process.env.ENABLE_ARC_TESTNET = "true";
-  process.env.CIRCLE_CLIENT_KEY = "TEST_CLIENT_KEY:unit-test-only";
+const NAMES = ["ENABLE_ARC_TESTNET", "CIRCLE_APP_ID", "CIRCLE_API_KEY", "CIRCLE_API_URL"] as const;
+const saved = Object.fromEntries(NAMES.map((k) => [k, process.env[k]]));
+beforeAll(async () => {
+  circle = await serveCircle(sim);
+  Object.assign(process.env, { ENABLE_ARC_TESTNET: "true", CIRCLE_APP_ID: randomUUID(), CIRCLE_API_KEY: SIM_KEY, CIRCLE_API_URL: circle.url });
   resetEnvCacheForTests();
 });
 afterAll(() => {
-  for (const k of ["ENABLE_ARC_TESTNET", "CIRCLE_CLIENT_KEY", "ARC_RPC_URL"]) process.env[k] = saved[k];
+  circle.stop();
+  for (const k of NAMES) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
   resetEnvCacheForTests();
-  vi.unstubAllGlobals();
 });
 beforeEach(() => {
   session.actor = null;
 });
 
-describe("address derivation", () => {
-  it("is deterministic per passkey, offline, and differs between passkeys", async () => {
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
-    const a = makePasskey();
-    const b = makePasskey();
-    const addrA = await computeModularAddress(a.id, a.publicKey);
-    expect(addrA).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect(await computeModularAddress(a.id, a.publicKey)).toBe(addrA);
-    expect(await computeModularAddress(b.id, b.publicKey)).not.toBe(addrA);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
-  });
-});
-
-describe("owner wallet link (Circle Modular Wallet, passkey)", () => {
-  it("links the wallet derived from the passkey, once, with an audit event", async () => {
+describe("owner wallet by email code (simulated Circle)", () => {
+  it("creates a wallet the first time, and the same email opens the same wallet afterwards", async () => {
     const { store, owner } = await makeArcStore();
     session.actor = owner;
-    const pk = makePasskey();
-    const res = await link(store.id, pk);
-    expect(res.status).toBe(200);
-    const { data } = await res.json();
-    expect(data).toMatchObject({ provider: "CIRCLE_MODULAR", chainId: 5042002, accountType: "MSCA", credentialId: pk.id });
-    expect(data.address).toBe(await computeModularAddress(pk.id, pk.publicKey));
+    const auth = await openByEmail(store.id, owner.email!.toLowerCase());
+    const first = await connect(store.id, auth.userToken);
+    expect(first.data.status).toBe("CONFIRM");
+    // nothing exists before the owner has confirmed it
+    expect((await connect(store.id, auth.userToken, true)).data).toEqual({ status: "WAIT" });
+    expect(await sim.confirm(first.data.challengeId, auth)).toBe(true);
+    const ready = (await connect(store.id, auth.userToken, true)).data;
+    expect(ready).toMatchObject({ status: "READY", wallet: { provider: "CIRCLE_USER_CONTROLLED", chainId: 5042002, accountType: "EOA", address: expect.stringMatching(/^0x[0-9a-f]{40}$/) } });
 
-    expect((await link(store.id, pk)).status).toBe(200); // same passkey again: no new row, no new audit
-    expect(await getDb().chainWalletRef.count({ where: { storeId: store.id } })).toBe(1);
+    const again = await openByEmail(store.id, owner.email!.toLowerCase());
+    expect((await connect(store.id, again.userToken)).data.wallet.address).toBe(ready.wallet.address);
+    expect(await getDb().ownerWallet.count({ where: { storeId: store.id } })).toBe(1);
     expect(await getDb().auditEvent.count({ where: { storeId: store.id, action: "wallet.link" } })).toBe(1);
-
-    const read = await walletRoute.GET(get(`/api/v1/stores/${store.id}/owner-wallet`), ctx(store.id));
-    expect((await read.json()).data.address).toBe(data.address);
+    const read = await walletRoute.GET(new Request(`${ORIGIN}/api/v1/stores/${store.id}/owner-wallet`), ctx(store.id));
+    expect((await read.json()).data.address).toBe(ready.wallet.address);
   });
 
-  it("rejects an address that does not come from the passkey", async () => {
+  it("sends the code to the signed-in owner's own email, whatever the request says, and stores no code or token", async () => {
     const { store, owner } = await makeArcStore();
     session.actor = owner;
-    const res = await link(store.id, makePasskey(), { address: "0x1111111111111111111111111111111111111111" });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("WALLET_ADDRESS_MISMATCH");
-    expect(await getDb().chainWalletRef.count({ where: { storeId: store.id } })).toBe(0);
+    const res = await code(store.id, { deviceId: "device-0001", email: "somebody@else.test" });
+    const { data } = await res.json();
+    expect(sim.requests.at(-1)).toMatchObject({ path: "/users/email/token", body: { email: owner.email!.toLowerCase() } });
+    const auth = sim.verify(data.deviceToken, data.otpToken, sim.lastCode(owner.email!.toLowerCase())!)!;
+    await connect(store.id, auth.userToken);
+    const kept = JSON.stringify(await getDb().idempotencyRecord.findMany({ where: { userId: owner.userId } }));
+    for (const secret of [data.deviceToken, data.otpToken, auth.userToken, auth.encryptionKey]) expect(kept).not.toContain(secret);
   });
 
-  it("rejects a signature from another passkey, another origin, another rpId, or a forged challenge", async () => {
+  it("asks for a new code when the session is missing, invented or over", async () => {
     const { store, owner } = await makeArcStore();
     session.actor = owner;
-    const victim = makePasskey();
-    const attacker = makePasskey();
-
-    // claim the victim's public key but sign with another key
-    const ch = await (await challengeRoute.POST(post(`/api/v1/stores/${store.id}/owner-wallet/challenge`), ctx(store.id))).json();
-    const forged = attacker.sign(ch.data.challenge);
-    const r1 = await linkRoute.POST(
-      post(`/api/v1/stores/${store.id}/owner-wallet/link`, {
-        credentialId: victim.id,
-        publicKey: victim.publicKey,
-        address: await computeModularAddress(victim.id, victim.publicKey),
-        nonce: ch.data.nonce,
-        expiresAt: ch.data.expiresAt,
-        ...forged,
-      }),
-      ctx(store.id),
-    );
-    expect((await r1.json()).error.code).toBe("PASSKEY_INVALID");
-
-    expect((await (await link(store.id, makePasskey(), {}, { origin: "https://evil.example" })).json()).error.code).toBe("PASSKEY_INVALID");
-    expect((await (await link(store.id, makePasskey(), {}, { rpId: "evil.example" })).json()).error.code).toBe("PASSKEY_INVALID");
-    expect((await (await link(store.id, makePasskey(), { nonce: "0".repeat(32) })).json()).error.code).toBe("PASSKEY_INVALID");
-    expect((await (await link(store.id, makePasskey(), { expiresAt: Date.now() - 1 })).json()).error.code).toBe("PASSKEY_INVALID");
-    expect(await getDb().chainWalletRef.count({ where: { storeId: store.id } })).toBe(0);
+    expect((await connect(store.id)).error.code).toBe("WALLET_SESSION_EXPIRED");
+    expect((await connect(store.id, "invented")).error.code).toBe("WALLET_SESSION_EXPIRED");
+    const auth = await openByEmail(store.id, owner.email!.toLowerCase());
+    sim.endSession(auth.userToken);
+    expect((await connect(store.id, auth.userToken)).error.code).toBe("WALLET_SESSION_EXPIRED");
+    expect(await getDb().ownerWallet.count({ where: { storeId: store.id } })).toBe(0);
   });
 
-  it("a challenge is bound to the user and store it was issued for", async () => {
-    const a = await makeArcStore();
-    const b = await makeArcStore();
-    session.actor = a.owner;
-    const ch = await (await challengeRoute.POST(post(`/api/v1/stores/${a.store.id}/owner-wallet/challenge`), ctx(a.store.id))).json();
-    const pk = makePasskey();
-    const body = {
-      credentialId: pk.id,
-      publicKey: pk.publicKey,
-      address: await computeModularAddress(pk.id, pk.publicKey),
-      nonce: ch.data.nonce,
-      expiresAt: ch.data.expiresAt,
-      ...pk.sign(ch.data.challenge),
-    };
-    session.actor = b.owner;
-    const res = await linkRoute.POST(post(`/api/v1/stores/${b.store.id}/owner-wallet/link`, body), ctx(b.store.id));
-    expect((await res.json()).error.code).toBe("PASSKEY_INVALID");
+  it("limits how many codes one person can have sent", async () => {
+    const { store, owner } = await makeArcStore();
+    session.actor = owner;
+    for (let i = 0; i < 10; i++) expect((await code(store.id)).status).toBe(200);
+    expect(await errorOf(await code(store.id))).toBe("RATE_LIMITED");
   });
 
-  it("is only for the owner of an Arc Testnet store, same-origin, and fails closed without a client key", async () => {
+  it("is only for the owner of an Arc Testnet store, same-origin, and fails closed without Circle's settings", async () => {
     const vnd = await makeStore("VND store");
     session.actor = vnd.owner;
-    const r1 = await challengeRoute.POST(post(`/api/v1/stores/${vnd.store.id}/owner-wallet/challenge`), ctx(vnd.store.id));
-    expect((await r1.json()).error.code).toBe("ARC_ONLY");
+    expect(await errorOf(await code(vnd.store.id))).toBe("ARC_ONLY");
 
     const arc = await makeArcStore();
     session.actor = await addMemberDirect(arc.store.id, "MANAGER");
-    expect((await challengeRoute.POST(post(`/api/v1/stores/${arc.store.id}/owner-wallet/challenge`), ctx(arc.store.id))).status).toBe(403);
-    expect((await walletRoute.GET(get(`/api/v1/stores/${arc.store.id}/owner-wallet`), ctx(arc.store.id))).status).toBe(403);
-
+    expect((await code(arc.store.id)).status).toBe(403);
+    expect((await walletRoute.GET(new Request(`${ORIGIN}/api/v1/stores/${arc.store.id}/owner-wallet`), ctx(arc.store.id))).status).toBe(403);
     session.actor = await makeUser("stranger");
-    expect((await challengeRoute.POST(post(`/api/v1/stores/${arc.store.id}/owner-wallet/challenge`), ctx(arc.store.id))).status).toBe(404);
+    expect((await code(arc.store.id)).status).toBe(404);
 
     session.actor = arc.owner;
-    expect((await challengeRoute.POST(post(`/api/v1/stores/${arc.store.id}/owner-wallet/challenge`, {}, "https://evil.example"), ctx(arc.store.id))).status).toBe(403);
-
-    process.env.CIRCLE_CLIENT_KEY = "";
+    expect((await code(arc.store.id, { deviceId: "device-0001" }, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await code(arc.store.id, { deviceId: "../x" })).status).toBe(422);
+    process.env.CIRCLE_API_KEY = "";
     resetEnvCacheForTests();
     try {
-      const r = await challengeRoute.POST(post(`/api/v1/stores/${arc.store.id}/owner-wallet/challenge`), ctx(arc.store.id));
-      expect((await r.json()).error.code).toBe("FEATURE_DISABLED");
+      expect(await errorOf(await code(arc.store.id))).toBe("FEATURE_DISABLED");
     } finally {
-      process.env.CIRCLE_CLIENT_KEY = "TEST_CLIENT_KEY:unit-test-only";
+      process.env.CIRCLE_API_KEY = SIM_KEY;
       resetEnvCacheForTests();
     }
   });
 
-  it("the database only accepts Arc Testnet passkey wallet refs", async () => {
+  it("the database only accepts plain Arc Testnet accounts", async () => {
     const { store, owner } = await makeArcStore();
-    const pk = makePasskey();
-    const base = {
-      storeId: store.id,
-      userId: owner.userId,
-      role: "OWNER" as const,
-      provider: "CIRCLE_MODULAR",
-      providerWalletId: "0x1111111111111111111111111111111111111111",
-      address: "0x1111111111111111111111111111111111111111",
-      chainId: 5042002,
-      accountType: "MSCA",
-      credentialId: pk.id,
-      publicKey: pk.publicKey,
+    const base = { storeId: store.id, userId: owner.userId, circleWalletId: "w", address: `0x${"1".repeat(40)}`, chainId: 5042002, accountType: "EOA" };
+    await expect(getDb().ownerWallet.create({ data: { ...base, chainId: 1 } })).rejects.toThrow();
+    await expect(getDb().ownerWallet.create({ data: { ...base, accountType: "SCA" } })).rejects.toThrow();
+    await expect(getDb().ownerWallet.create({ data: { ...base, address: "0x1234" } })).rejects.toThrow();
+  });
+
+  it("refuses a production key, another address than Circle's, and the executor's secret on a hosted web app", () => {
+    const attempt = (over: Record<string, string>) => {
+      const before = { ...process.env };
+      Object.assign(process.env, over);
+      resetEnvCacheForTests();
+      try {
+        getEnv();
+        return "accepted";
+      } catch (e) {
+        return (e as Error).message;
+      } finally {
+        for (const k of Object.keys(over)) if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k];
+        resetEnvCacheForTests();
+      }
     };
-    await expect(getDb().chainWalletRef.create({ data: { ...base, chainId: 1 } })).rejects.toThrow();
-    await expect(getDb().chainWalletRef.create({ data: { ...base, provider: "CIRCLE_USER_CONTROLLED" } })).rejects.toThrow();
-    await expect(getDb().chainWalletRef.create({ data: { ...base, publicKey: "0x1234" } })).rejects.toThrow();
-  });
-});
-
-describe("USDC balance (read-only RPC)", () => {
-  function fakeRpc(chainId: number, balance: bigint) {
-    const calls: { method: string; to?: string }[] = [];
-    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      const req = JSON.parse(String(init.body));
-      const one = (r: { id: number; method: string; params: { to?: string }[] }) => {
-        calls.push({ method: r.method, to: r.params?.[0]?.to });
-        if (r.method === "eth_chainId") return { jsonrpc: "2.0", id: r.id, result: `0x${chainId.toString(16)}` };
-        if (r.method === "eth_call") return { jsonrpc: "2.0", id: r.id, result: `0x${balance.toString(16).padStart(64, "0")}` };
-        return { jsonrpc: "2.0", id: r.id, error: { code: -32601, message: "no" } };
-      };
-      const out = Array.isArray(req) ? req.map(one) : one(req);
-      return new Response(JSON.stringify(out), { headers: { "content-type": "application/json" } });
-    });
-    return calls;
-  }
-
-  it("reads balanceOf on the Arc Testnet USDC contract with 6 decimals", async () => {
-    process.env.ARC_RPC_URL = "https://rpc.example.test";
-    resetEnvCacheForTests();
-    resetRpcCheckForTests();
-    const calls = fakeRpc(5042002, 12_345_678n);
-    expect(await readUsdcBalance("0x1111111111111111111111111111111111111111")).toBe("12.345678");
-    expect(calls.find((c) => c.method === "eth_call")?.to?.toLowerCase()).toBe("0x3600000000000000000000000000000000000000");
-    vi.unstubAllGlobals();
-  });
-
-  it("refuses an RPC endpoint that is not Arc Testnet", async () => {
-    process.env.ARC_RPC_URL = "https://rpc.example.test";
-    resetEnvCacheForTests();
-    resetRpcCheckForTests();
-    fakeRpc(1, 5n);
-    await expect(readUsdcBalance("0x1111111111111111111111111111111111111111")).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE" });
-    vi.unstubAllGlobals();
+    expect(attempt({ CIRCLE_API_KEY: "LIVE_API_KEY:a:b" })).toMatch(/testnet key/);
+    expect(attempt({ CIRCLE_API_URL: "https://api.circle.com.evil.example" })).toMatch(/CIRCLE_API_URL/);
+    const secret = attempt({ VERCEL: "1", CIRCLE_ENTITY_SECRET: "ab".repeat(32) });
+    expect(secret).toMatch(/CIRCLE_ENTITY_SECRET/);
+    expect(secret).not.toContain("abab");
   });
 });

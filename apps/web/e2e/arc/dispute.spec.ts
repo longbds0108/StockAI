@@ -16,7 +16,7 @@ test("negative flows (LOCAL CHAIN, SYNTHETIC): refusal refunds, a short delivery
   await fits(page);
   await mint(wallet, 4_000_000n);
   await page.reload();
-  await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("4") });
+  await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("4"), twice: true });
   await expect(page.getByText("Khi hạn mức còn bằng 0")).toBeVisible();
   await setLimits(page, "2", "4", "8", "4");
   await proveSupplierWallet(page, supplier, supplierId, supplierWallet);

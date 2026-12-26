@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
 // AI_MODE=mock in playwright.config.ts: the paid model is never called here
 test("the assistant asks for consent, answers with a page link, and changes nothing", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`ai-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Trợ lý E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();

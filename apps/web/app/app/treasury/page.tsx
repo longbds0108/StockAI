@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Banknote, ExternalLink, Lock, LockKeyhole, Truck, Unplug, Wallet } from "lucide-react";
 import { ChainRef } from "@/components/app/chain/Address";
 import { OperationList } from "@/components/app/chain/OperationList";
-import { CreateRecovery, UseRecovery } from "@/components/app/chain/Recovery";
 import { ChangeLimits, CreateVault, Deposit, FreezeSwitch, ReconcileButton, SupplierWalletSwitch, SwitchWorker, SyncButton, Withdraw } from "@/components/app/chain/VaultActions";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { CreateOwnerWallet } from "@/components/app/OwnerWallet";
@@ -56,7 +55,6 @@ async function Vault({ access }: { access: StoreAccess }) {
   const balance = d.wallet && d.configured ? await ownerWalletBalance(d.wallet.address) : null;
   const s = d.vault?.state ?? null;
   const usdc = (v: string) => fmt.money(v, "USDC");
-  const ready = d.wallet !== null && d.wallet.recovery.testedAt !== null;
 
   return (
     <>
@@ -87,12 +85,11 @@ async function Vault({ access }: { access: StoreAccess }) {
                 <p className="text-[12.5px] text-subtle">{d.vault.syncedAt ? t("treasury.asOf", { at: fmt.dateTime(d.vault.syncedAt), block: d.vault.syncedBlock }) : t("treasury.neverSynced")}</p>
                 {signer && s && (
                   <div className="flex flex-wrap gap-2 border-t border-line-soft pt-4">
-                    <Deposit signer={signer} availableMinor={balance} disabled={!ready || !d.configured} />
+                    <Deposit signer={signer} availableMinor={balance} disabled={!d.configured} />
                     <Withdraw signer={signer} availableMinor={s.freeMinor} startMinor={s.freeMinor} disabled={!d.configured || s.freeMinor === "0"} />
                     <FreezeSwitch signer={signer} frozen={s.frozen} />
                   </div>
                 )}
-                {signer && !ready && <p className="text-[12.5px] text-muted">{t("error.recoveryRequired")}</p>}
               </>
             ) : signer && d.configured ? (
               <>
@@ -186,7 +183,6 @@ async function Vault({ access }: { access: StoreAccess }) {
 async function OwnerWalletCard({ d, signer, balance }: { d: TreasuryDto; signer: OwnerSigner | null; balance: string | null }) {
   const { t, fmt } = await getI18n();
   const w = d.wallet;
-  const r = w?.recovery;
   return (
     <section className="app-card" aria-label={t("treasury.ownerWallet")}>
       <div className="card-head">
@@ -196,18 +192,14 @@ async function OwnerWalletCard({ d, signer, balance }: { d: TreasuryDto; signer:
       <div className="space-y-4 px-5 py-5 sm:px-6">
         {!w ? (
           circleWalletsConfigured() ? <CreateWallet /> : (
-            <div className="flex gap-3 text-[13px] leading-relaxed text-muted"><Wallet size={17} className="mt-0.5 shrink-0" /><p><b className="block font-[600] text-ink">{t("treasury.circleWalletsAreNotConfigured")}</b>{t("treasury.thisServerHasNoCircleModular")}{" "}<code className="font-mono text-[12px]">CIRCLE_CLIENT_KEY</code>{" "}{t("treasury.inThe")}{" "}<code className="font-mono text-[12px]">{t("treasury.env")}</code>{" "}{t("treasury.fileOfTheServer")}</p></div>
+            <div className="flex gap-3 text-[13px] leading-relaxed text-muted"><Wallet size={17} className="mt-0.5 shrink-0" /><p><b className="block font-[600] text-ink">{t("treasury.circleWalletsAreNotConfigured")}</b>{t("treasury.thisServerHasNoCircleModular")}{" "}<code className="font-mono text-[12px]">CIRCLE_APP_ID, CIRCLE_API_KEY</code>{" "}{t("treasury.inThe")}{" "}<code className="font-mono text-[12px]">{t("treasury.env")}</code>{" "}{t("treasury.fileOfTheServer")}</p></div>
           )
         ) : (
           <>
             <div><p className="label">{t("treasury.walletAddress")}</p><ChainRef value={w.address} explorerUrl={w.explorerUrl} /></div>
             <div className="flex items-baseline justify-between gap-4 text-[13.5px]"><span className="text-muted">{t("treasury.walletBalance")}</span><span className="num text-[16px] font-[620]">{balance === null ? t("treasury.balanceUnknown") : fmt.money(balance, "USDC")}</span></div>
             {!d.local && <a className="inline-flex items-center gap-1 text-[12.5px] font-[560] text-primary hover:text-primary-hover" href={FAUCET} target="_blank" rel="noopener noreferrer">{t("treasury.getTestUsdcCircleFaucet")}{" "}<ExternalLink size={13} /></a>}
-            <div className="space-y-3 border-t border-line-soft pt-4">
-              <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-[580]">{t("recovery.title")}<span className={`badge badge-${r?.testedAt ? "success" : "warning"}`}>{r?.testedAt ? t("recovery.stateTested", { at: fmt.dateTime(r.testedAt) }) : t(r?.registeredAt ? "recovery.stateRegistered" : "recovery.stateNone")}</span></p>
-              <p className="text-[13px] leading-relaxed text-muted">{t(r?.registeredAt && !r.testedAt ? "recovery.tryOutWhy" : "recovery.why")}{!r?.testedAt && ` ${t("recovery.required")}`}</p>
-              {!signer ? <p className="hint">{t("treasury.noSignerHere")}</p> : r?.registeredAt && r.address ? <UseRecovery signer={signer} recoveryAddress={r.address} tested={r.testedAt !== null} /> : <CreateRecovery signer={signer} />}
-            </div>
+            <p className="border-t border-line-soft pt-4 text-[13px] leading-relaxed text-muted">{signer ? <>{t("wallet.payHint")} {t("wallet.emailIsKey")}</> : t("treasury.noSignerHere")}</p>
           </>
         )}
       </div>
@@ -216,6 +208,6 @@ async function OwnerWalletCard({ d, signer, balance }: { d: TreasuryDto; signer:
 }
 
 async function CreateWallet() {
-  const { store } = await getAppContext();
-  return <CreateOwnerWallet storeId={store.id} clientKey={getEnv().CIRCLE_CLIENT_KEY} clientUrl={getEnv().CIRCLE_CLIENT_URL} usernameBase={`stockai-${store.id.slice(0, 8)}`} />;
+  const { actor, store } = await getAppContext();
+  return <CreateOwnerWallet access={{ storeId: store.id, userId: actor.userId, appId: getEnv().CIRCLE_APP_ID }} email={actor.email ?? "—"} />;
 }

@@ -99,15 +99,25 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     link = await agreeOrder(page, supplier, orderId);
   });
 
-  await test.step("14–17: passkey wallet, recovery, vault, deposit, limits", async () => {
+  await test.step("14–17: wallet by email code, vault, deposit, limits", async () => {
     const wallet = await openTreasury(page);
     await mint(wallet, 5_000_000n);
     await page.reload();
-    await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("3"), review: "3,00 USDC" });
+    await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("3"), review: "3,00 USDC", twice: true });
     await expect(page.getByText("3,00 USDC").first()).toBeVisible();
     expect(await usdcOf(wallet)).toBe(2_000_000n);
     await setLimits(page, "0,01", "2", "4", "2");
     await expect(page.getByRole("region", { name: "Hạn mức chi" })).toContainText("0,01 USDC");
+    // the owner says no at Circle: nothing is sent, and the page does not pretend otherwise
+    await page.getByRole("button", { name: "Rút tiền", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await page.locator("#vault-withdraw").fill("1");
+    await dialog.getByRole("button", { name: "Tiếp tục" }).click();
+    await dialog.getByRole("button", { name: "Xác nhận với Circle", exact: true }).click();
+    await page.frameLocator("#sdkIframe").getByRole("button", { name: "Close window" }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(await usdcOf(wallet)).toBe(2_000_000n);
+    await dialog.getByRole("button", { name: "Hủy", exact: true }).click();
     await fits(page);
     await shot(page, "02-treasury");
   });

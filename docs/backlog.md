@@ -73,30 +73,28 @@ A description only. No milestone, no code, no migration until the owner asks for
 
 ## Dependency warnings
 
-`pnpm audit --prod` on 2026-12-25: 0 critical, 4 high, 1 low. "Exploitable" means: can somebody reach the faulty code in StockAI as it is built today.
+`pnpm audit --prod` on 2026-12-26: 0 critical, 3 high, 1 moderate, 1 low. Circle's browser SDK brought 23 more through an old `firebase` (`undici`, `@grpc/grpc-js`); overrides in `pnpm-workspace.yaml` raise both inside the same major version. "Exploitable" means: can somebody reach the faulty code in StockAI as it is built today.
 
 | Group | Package | Severity | Comes from | Exploitable here? | Fixed in |
 |---|---|---|---|---|---|
-| A | `ws` 8.21.0 | High: memory exhaustion by a hostile WebSocket peer | `viem` | **No.** Chain access uses HTTP only (`http()` in `circle/modular.ts`); no WebSocket is opened or served | 8.23.0 |
-| A | `zod` 3.25.76 | High: memory exhaustion by a huge array | `@circle-fin/modular-wallets-core` → `web3` → `web3-validator` | **No path found.** The Circle SDK uses one error class of `web3`, not its validator. StockAI's own validation uses zod 4.6.7, which has the fix | 4.6.6 |
+| A | `ws` 8.21.0 | High: memory exhaustion by a hostile WebSocket peer | `viem` | **No.** Chain access uses HTTP only (`http()` in `packages/chain`); no WebSocket is opened or served | 8.23.0 |
+| A | `uuid` below 11.1.1 | Moderate: a missing check when a buffer is passed to v3, v5 or v6 | `@circle-fin/w3s-pw-web-sdk` | **No.** The SDK calls v4 only | 11.1.1 |
+| A | `@simplewebauthn/server` 9 | Low: a passkey can claim a false manufacturer | `@auth/prisma-adapter`, as an optional part | **No.** StockAI has no passkeys any more | 13.3.2 |
 | B | `effect` 3.20.0 | High: slow regular expression | `prisma` → `@prisma/config` | **No.** Part of the Prisma command line, which reads our own configuration on a developer's machine or in CI | 3.22.1 |
 | B | `mysql2` 3.24.4 | High: SQL injection in one MySQL mode | `prisma` | **No.** Part of the Prisma command line. StockAI uses PostgreSQL through `pg` | 3.25.0 |
-| C | `@simplewebauthn/server` 9.0.3 | Low: a passkey can claim a false manufacturer | Direct; Auth.js 5 supports only version 9 | **No.** Sign-in asks for no manufacturer certificate (`attestationType: "none"`), so nothing depends on it | 13.3.2 |
 
 No critical or high warning is exploitable today, so none blocks a release.
 
-- **A:** `ws` can be raised with a pnpm override inside the same major version. `zod` cannot be forced from 3 to 4 under `web3-validator` without risk; wait for Circle's SDK, or test an override on its own.
+- **A:** `ws` can be raised with a pnpm override inside the same major version. The other two: wait for Circle and Auth.js.
 - **B:** raise with the next Prisma release, or by override.
-- **C:** wait for Auth.js. Do not start to rely on passkey attestation before that.
 - **No WebSocket transport** until `ws` is updated.
 
-**Checked again on 2026-12-25 for sign-in, wallet and payment,** at commit `2bd0fe3`, with the development dependencies too (the two workers are bundled, so `--prod` alone does not see all of their packages). The list is the same: 4 high, 1 low.
+**Checked again on 2026-12-25 for sign-in, wallet and payment,** at commit `2bd0fe3`, with the development dependencies too (the two workers are bundled, so `--prod` alone does not see all of their packages). The list was then 4 high, 1 low; the wallet has changed since (ADR-009).
 
 | Path | What was looked at | Result |
 |---|---|---|
 | Payment worker, OCR and forecast worker | The packages inside the built files | None of the four high ones is in them |
 | Owner's wallet and Treasury (web) | `ws` and `web3` are in the server files, brought by Circle's SDK and `viem` | Not used: the SDK takes one error class (`ResponseError`) from `web3`; all chain access is HTTPS; nothing opens or serves a WebSocket |
-| Sign-in with a passkey | `@simplewebauthn/server` 9 | Low: no manufacturer certificate is asked for |
 | Database | `effect`, `mysql2` | Only in Prisma's command line, not in a running service |
 
 ## GitHub Actions

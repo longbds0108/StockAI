@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
 /**
  * M2 end to end. All sales here are SYNTHETIC (generated in this file, labelled as such in the test names),
@@ -11,8 +12,7 @@ const ymd = (daysFromToday: number) => new Date(Date.now() + daysFromToday * 86_
 async function newStore(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`fc-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Dự báo E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();

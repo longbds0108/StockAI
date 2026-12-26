@@ -41,7 +41,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // Dev server: the local-only magic-link helper is visible only outside production.
+      // Dev server: the local-only sign-in code is visible only outside production.
       command: `pnpm exec next dev -p ${PORT}`,
       // "live", not "ready": Playwright starts the servers before global setup applies the migrations
       url: `http://localhost:${PORT}/api/health/live`,

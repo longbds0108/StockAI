@@ -6,7 +6,7 @@ Date: 2026-12-25. What the product does not do, or does only in part. Maintenanc
 
 - **Nothing runs on Arc Testnet.** The contract is not deployed, no executor exists, no testnet transaction has been made. Payments were tested with the real contracts on a chain on one computer, with Circle's services simulated.
 - **Arc's own USDC** was used only in a read-only simulation of the vault on the real network. Test chains use a stand-in, because USDC on Arc is also the network's coin and moves through code of its nodes.
-- **Real passkey wallets**: creating one with Circle, signing with a real phone or computer, and recovering it were not tried.
+- **Real email wallets**: creating one with Circle, receiving its code through a real mail server and confirming with it were not tried.
 - **No independent audit.** The contract has had unit, fuzz and invariant tests, static analysis and a written threat model, all by its authors.
 - **No pilot.** No store has used it; no saving of time or stock is claimed.
 
@@ -22,8 +22,9 @@ Date: 2026-12-25. What the product does not do, or does only in part. Maintenanc
 | The resolver's page needs a dispute that the buyer wrote down in the app | If the buyer does nothing at all, the resolver sees the case on the chain only, and has to decide with a tool of their own |
 | USDC can block an address | A blocked supplier cannot be paid: the release fails and the money stays locked until the resolver sends it back. A blocked vault or owner would be stuck |
 | An address, an amount and a code for each order are public for ever | Names, products and prices are not written to the chain |
-| Passkeys belong to one domain | After a change of domain, wallets are reached only with the recovery words |
-| Losing the passkey and the recovery words loses the wallet | Nobody can restore it, neither StockAI nor Circle |
+| Whoever reads the owner's mailbox can sign in and open the wallet | One door for both ([ADR-009](decisions/ADR-009-email-code-sign-in-and-wallet.md)). Use two-step verification on the mailbox. Test money only |
+| Losing the mailbox for good loses the wallet | Nobody at StockAI can restore it |
+| The owner's wallet pays its own network fees | It needs some test USDC besides the deposit |
 | The supplier needs a browser wallet with a little test USDC for fees | To confirm or ship on the chain. Confirming an order without a vault needs nothing |
 
 ## Stock, forecast, documents

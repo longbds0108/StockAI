@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mnemonicToAccount, generateMnemonic, english } from "viem/accounts";
-import type { Address, Hex } from "viem";
+import { erc20Abi, type Address, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildCalls, CEILINGS, sameCalls, type VaultAction } from "@stockai/chain";
+import { buildCalls, CEILINGS, sameCalls, USDC, type VaultAction } from "@stockai/chain";
 import { reconcileVault, syncVault } from "@stockai/chain/db";
 import { drainFundJob, ExecutorRefused, fundStep, type Executor } from "@stockai/chain/fund";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
@@ -14,8 +13,7 @@ import { getBudget } from "@/lib/server/services/budget";
 import { openDispute, resolveDispute } from "@/lib/server/services/disputes";
 import { listEscrows } from "@/lib/server/services/escrow";
 import { approveOrder, cancelOrder, closeOrder, createOrder, getOrder, submitOrder } from "@/lib/server/services/orders";
-import { confirmRecoveryDrill, confirmRecoveryKey, linkOwnerWallet, startOwnerWalletLink } from "@/lib/server/services/owner-wallet";
-import { computeModularAddress } from "@/lib/server/circle/modular";
+import { connectOwnerWallet, sendWalletCode } from "@/lib/server/services/owner-wallet";
 import { confirmQuote, createQuote, getQuote } from "@/lib/server/services/quotes";
 import { receiveGoods } from "@/lib/server/services/receipts";
 import { recordDecision, resolverLink, viewCase } from "@/lib/server/services/resolver";
@@ -24,11 +22,11 @@ import { createSupplierLink, respondSupplierLink } from "@/lib/server/services/s
 import { createWalletRequest, proveWallet, viewWalletRequest } from "@/lib/server/services/supplier-wallet";
 import { createSupplier } from "@/lib/server/services/suppliers";
 import { advanceOperation, checkOperation, getTreasury, listChainEvents, prepareOperation, reconcileTreasury, type PrepareInput } from "@/lib/server/services/treasury";
-import { makePasskey } from "./arc";
+import { circleSimulation, serveCircle, SIM_KEY, type CircleSimulation } from "./circle-sim";
 import { addMemberDirect, expectCode, makeProduct, makeStore } from "./factories";
 
-// The whole payment path on a chain on this computer: real contracts, a mock USDC, stand-ins for the smart wallet
-// and the bundler. Nothing here is evidence of Arc Testnet.
+// The whole payment path on a chain on this computer: real contracts, a mock USDC, and a simulation of
+// Circle whose wallets really send. Nothing here is evidence of Arc Testnet.
 const saved = { ...process.env };
 const DAY = 86_400_000;
 type Wallet = Awaited<ReturnType<LocalChain["wallet"]>>;
@@ -41,15 +39,24 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
   const log = () => undefined;
   const deps = () => ({ db: getDb(), client: chain.client, factory: chain.factory, executor, log });
 
-  /** The browser's part: rebuild, compare, report, sign (stand-in), report, send, ask the server for the outcome. */
-  async function sign(input: PrepareInput) {
-    const { operation, target } = await prepareOperation(access, input);
+  let sim: CircleSimulation, circle: Awaited<ReturnType<typeof serveCircle>>;
+  let auth: { userToken: string; encryptionKey: string };
+  const ask = (id: string, step: string) => advanceOperation(access, id, { step }, { userToken: auth.userToken });
+  /** Up to the moment Circle's window opens; returns what the owner is asked to confirm. */
+  async function askOwner(id: string) {
+    const { challengeId } = await ask(id, "sign");
+    await ask(id, "send");
+    return challengeId!;
+  }
+  /** The browser's part: rebuild, compare, report, confirm, ask the server for the outcome. Two-call actions go on by themselves. */
+  async function sign(input: PrepareInput): ReturnType<typeof checkOperation> {
+    const { operation, target, more } = await prepareOperation(access, input);
+    expect(operation.calls).toHaveLength(1);
     expect(sameCalls(operation.calls, buildCalls(target, operation.action))).toBe(true);
-    const userOpHash: Hex = `0x${randomUUID().replaceAll("-", "").repeat(2)}`;
-    await advanceOperation(access, operation.id, { step: "sign", userOpHash });
-    await advanceOperation(access, operation.id, { step: "send" });
-    await chain.ownerSends(walletAddress, operation.calls, userOpHash);
-    return checkOperation(access, operation.id);
+    expect(await sim.confirm(await askOwner(operation.id), auth)).toBe(true);
+    // without the owner's token the server has only the chain to look at
+    const op = await checkOperation(access, operation.id);
+    return more && op.state === "CONFIRMED" ? sign(input) : op;
   }
   const drain = async () => {
     await getDb().outboxJob.updateMany({ where: { type: "chain.fund_order", status: "PENDING" }, data: { dueAt: new Date(0) } });
@@ -80,9 +87,11 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
 
   beforeAll(async () => {
     chain = await startLocalChain(18_546);
+    sim = circleSimulation(chain);
+    circle = await serveCircle(sim);
     [executorWallet, resolver, supplierWallet] = await Promise.all([chain.wallet(), chain.wallet(), chain.wallet()]);
     Object.assign(process.env, {
-      ENABLE_ARC_TESTNET: "true", CIRCLE_CLIENT_KEY: "TEST_CLIENT_KEY:unit-test-only", ARC_RPC_URL: chain.rpcUrl,
+      ENABLE_ARC_TESTNET: "true", CIRCLE_APP_ID: randomUUID(), CIRCLE_API_KEY: SIM_KEY, CIRCLE_API_URL: circle.url, ARC_RPC_URL: chain.rpcUrl,
       ARC_FACTORY_ADDRESS: chain.factory, ARC_EXECUTOR_ADDRESS: executorWallet.account.address, ARC_RESOLVER_ADDRESS: resolver.account.address,
     });
     resetEnvCacheForTests();
@@ -108,43 +117,54 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
   }, 60_000);
   afterAll(async () => {
     chain?.stop();
-    for (const k of ["ENABLE_ARC_TESTNET", "CIRCLE_CLIENT_KEY", "ARC_RPC_URL", "ARC_FACTORY_ADDRESS", "ARC_EXECUTOR_ADDRESS", "ARC_RESOLVER_ADDRESS"]) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+    circle?.stop();
+    for (const k of ["ENABLE_ARC_TESTNET", "CIRCLE_APP_ID", "CIRCLE_API_KEY", "CIRCLE_API_URL", "ARC_RPC_URL", "ARC_FACTORY_ADDRESS", "ARC_EXECUTOR_ADDRESS", "ARC_RESOLVER_ADDRESS"]) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
     resetEnvCacheForTests();
   });
 
-  it("creates the vault from the owner's wallet, and takes no deposit before recovery was tried out", async () => {
-    const pk = makePasskey();
-    walletAddress = await computeModularAddress(pk.id, pk.publicKey);
-    const prove = async (k: ReturnType<typeof makePasskey>) => {
-      const ch = await startOwnerWalletLink(access);
-      return { credentialId: k.id, publicKey: k.publicKey, nonce: ch.nonce, expiresAt: ch.expiresAt, ...k.sign(ch.challenge) };
+  it("creates the vault from the owner's wallet, and deposits in two confirmed steps", async () => {
+    const open = async (a = access, email = owner.email!.toLowerCase()) => {
+      const c = await sendWalletCode(a, { deviceId: "device-0001" });
+      return sim.verify(c.deviceToken, c.otpToken, sim.lastCode(email)!)!;
     };
     await expectCode(prepareOperation(access, { kind: "CREATE_VAULT" }), "VAULT_REQUIRED");
-    await linkOwnerWallet(access, { address: walletAddress, ...(await prove(pk)) });
-    await chain.makeOwner(walletAddress);
-    await chain.addWalletOwner(walletAddress, { publicKey: pk.publicKey as Hex });
-    await chain.mint(walletAddress, 5_000_000n);
+    auth = await open();
+    const asked = await connectOwnerWallet(access, auth.userToken, { waiting: false });
+    if (asked.status !== "CONFIRM") throw new Error("a new email has no wallet yet");
+    await sim.confirm(asked.challengeId, auth);
+    const ready = await connectOwnerWallet(access, auth.userToken, { waiting: true });
+    if (ready.status !== "READY") throw new Error("no wallet");
+    walletAddress = ready.wallet.address as Address;
     await expectCode(prepareOperation(access, { kind: "DEPOSIT", amountMinor: "1000000" }), "VAULT_REQUIRED");
+
+    // the wallet pays its own fee: without money for it nothing is prepared
+    await chain.admin.setBalance({ address: walletAddress, value: 0n });
+    await expectCode(prepareOperation(access, { kind: "CREATE_VAULT" }), "WALLET_FEE");
+    await chain.admin.setBalance({ address: walletAddress, value: 10n ** 20n });
+    await chain.mint(walletAddress, 5_000_000n);
 
     expect(await sign({ kind: "CREATE_VAULT" })).toMatchObject({ state: "CONFIRMED", explorerUrl: null });
     await expectCode(prepareOperation(access, { kind: "CREATE_VAULT" }), "VAULT_EXISTS");
-    await expectCode(prove(makePasskey()).then(async (p) => linkOwnerWallet(access, { address: await computeModularAddress(p.credentialId, p.publicKey), ...p })), "VAULT_EXISTS");
-
-    await expectCode(prepareOperation(access, { kind: "DEPOSIT", amountMinor: "1000000" }), "RECOVERY_REQUIRED");
-    const recovery = mnemonicToAccount(generateMnemonic(english)).address;
-    await expectCode(confirmRecoveryKey(access, { recoveryAddress: recovery }), "RECOVERY_REQUIRED");
-    await chain.addWalletOwner(walletAddress, { address: recovery });
-    await confirmRecoveryKey(access, { recoveryAddress: recovery });
-    await expectCode(prepareOperation(access, { kind: "DEPOSIT", amountMinor: "1000000" }), "RECOVERY_REQUIRED");
-    // the drill needs a different passkey that the chain lists as an owner
-    const second = makePasskey();
-    await expectCode(prove(pk).then((p) => confirmRecoveryDrill(access, p)), "PASSKEY_INVALID");
-    await expectCode(prove(second).then((p) => confirmRecoveryDrill(access, p)), "PASSKEY_INVALID");
-    await chain.addWalletOwner(walletAddress, { publicKey: second.publicKey as Hex });
-    await confirmRecoveryDrill(access, await prove(second));
+    // the vault's owner never changes: the wallet of another email cannot take its place
+    const elsewhere = await makeStore("Other Arc store");
+    await getDb().store.update({ where: { id: elsewhere.store.id }, data: { mode: "ARC_TESTNET" } });
+    const other = await open(await requireStoreAccess(elsewhere.owner, elsewhere.store.id, "treasury.manage"), elsewhere.owner.email!.toLowerCase());
+    const theirs = await connectOwnerWallet(access, other.userToken, { waiting: false });
+    if (theirs.status !== "CONFIRM") throw new Error("a new email has no wallet yet");
+    await sim.confirm(theirs.challengeId, other);
+    await expectCode(connectOwnerWallet(access, other.userToken, { waiting: true }), "WALLET_ADDRESS_MISMATCH");
 
     await expectCode(prepareOperation(access, { kind: "DEPOSIT", amountMinor: "9000000" }), "CHAIN_REFUSED");
-    expect((await sign({ kind: "DEPOSIT", amountMinor: "3500000" })).state).toBe("CONFIRMED");
+    const first = await prepareOperation(access, { kind: "DEPOSIT", amountMinor: "3500000" });
+    expect(first).toMatchObject({ more: true, operation: { action: { kind: "APPROVE_DEPOSIT", amount: "3500000" } } });
+    // the token of somebody else cannot confirm it, and this ends the request
+    await expectCode(advanceOperation(access, first.operation.id, { step: "sign" }, { userToken: other.userToken }), "UPSTREAM_UNAVAILABLE");
+    expect(await getDb().chainOperation.findUnique({ where: { id: first.operation.id } })).toMatchObject({ state: "CANCELED" });
+    expect(await sign({ kind: "DEPOSIT", amountMinor: "3500000" })).toMatchObject({ state: "CONFIRMED", kind: "DEPOSIT" });
+    const steps = await getDb().chainOperation.findMany({ where: { storeId, state: "CONFIRMED", kind: { in: ["APPROVE_DEPOSIT", "DEPOSIT"] } }, select: { txHash: true } });
+    expect(new Set(steps.map((x) => x.txHash)).size).toBe(2);
+    const left = await chain.client.readContract({ address: USDC, abi: erc20Abi, functionName: "allowance", args: [walletAddress, await vault()] });
+    expect(left).toBe(0n);
     expect((await getTreasury(access)).vault?.state).toMatchObject({ freeMinor: "3500000", lockedMinor: "0", maxOrderMinor: "0" });
     // the vault's free balance is the budget now, not a number somebody typed
     expect(await getBudget(access)).toMatchObject({ source: "VAULT", availableMinor: "3500000" });
@@ -161,48 +181,86 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     const foreign = await requireStoreAccess(other.owner, other.store.id, "treasury.manage");
     await expectCode(getTreasury(foreign), "ARC_ONLY");
     const op = await getDb().chainOperation.findFirstOrThrow({ where: { storeId } });
-    await expectCode(advanceOperation(foreign, op.id, { step: "cancel" }), "NOT_FOUND");
+    await expectCode(advanceOperation(foreign, op.id, { step: "cancel" }, { userToken: auth.userToken }), "NOT_FOUND");
   });
 
-  it("a replaced or canceled request can no longer be signed or sent", async () => {
+  it("a replaced or canceled request can no longer be confirmed or sent", async () => {
     const a = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "2" })).operation;
-    const hash = `0x${"ab".repeat(32)}`;
-    await advanceOperation(access, a.id, { step: "sign", userOpHash: hash });
+    await expectCode(advanceOperation(access, a.id, { step: "sign" }), "WALLET_SESSION_EXPIRED");
+    await ask(a.id, "sign");
     const b = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "3" })).operation;
-    await expectCode(advanceOperation(access, a.id, { step: "send" }), "OPERATION_STATE");
-    // a hash belongs to one request for ever
-    await expectCode(advanceOperation(access, b.id, { step: "sign", userOpHash: hash }), "OPERATION_STATE");
-    await advanceOperation(access, b.id, { step: "cancel" });
-    await expectCode(advanceOperation(access, b.id, { step: "sign", userOpHash: `0x${"cd".repeat(32)}` }), "OPERATION_STATE");
+    await expectCode(ask(a.id, "send"), "OPERATION_STATE");
+    await ask(b.id, "cancel");
+    await expectCode(ask(b.id, "sign"), "OPERATION_STATE");
     await expect(getDb().chainOperation.update({ where: { id: b.id }, data: { payloadHash: "0".repeat(64) } })).rejects.toThrow(/cannot change/);
   });
 
   it("while a sent request has no known outcome, a second one of its kind is refused", async () => {
     const a = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "2" })).operation;
-    await advanceOperation(access, a.id, { step: "sign", userOpHash: `0x${"ef".repeat(32)}` });
-    await advanceOperation(access, a.id, { step: "send" });
+    await askOwner(a.id);
     expect((await checkOperation(access, a.id)).state).toBe("SUBMITTED");
     await expectCode(prepareOperation(access, { kind: "WITHDRAW", amountMinor: "2" }), "OPERATION_OPEN");
     // nobody has seen it for an hour: a person decides, StockAI does not guess
     await getDb().chainOperation.update({ where: { id: a.id }, data: { submittedAt: new Date(Date.now() - 2 * 3600_000) } });
     expect(await checkOperation(access, a.id)).toMatchObject({ state: "NEEDS_REVIEW", error: "NOT_SEEN" });
     await expectCode(prepareOperation(access, { kind: "WITHDRAW", amountMinor: "2" }), "OPERATION_OPEN");
-    await advanceOperation(access, a.id, { step: "dismiss" });
+    await ask(a.id, "dismiss");
     expect((await sign({ kind: "WITHDRAW", amountMinor: "500000" })).state).toBe("CONFIRMED");
   });
 
-  it("Circle says no: the request is under review, and the chain still has the last word", async () => {
-    const hash: Hex = `0x${randomUUID().replaceAll("-", "").repeat(2)}`;
-    const { operation: a } = await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "1000" });
-    await expectCode(advanceOperation(access, a.id, { step: "refused" }), "OPERATION_STATE"); // nothing was sent yet
-    await advanceOperation(access, a.id, { step: "sign", userOpHash: hash });
-    await advanceOperation(access, a.id, { step: "send" });
-    expect(await advanceOperation(access, a.id, { step: "refused" })).toMatchObject({ state: "NEEDS_REVIEW", error: "REFUSED_BY_PROVIDER" });
+  it("the window was closed: Circle says whether anything was confirmed, and the chain still has the last word", async () => {
+    const withdraw = async () => (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "1000" })).operation;
+    const a = await withdraw();
+    await expectCode(ask(a.id, "refused"), "OPERATION_STATE"); // nothing was asked yet
+    await askOwner(a.id);
+    expect(await ask(a.id, "refused")).toMatchObject({ state: "CANCELED", error: "NOT_APPROVED", txHash: null });
+
+    // nobody can ask Circle, because the wallet is closed: a person has to look, and nothing new starts meanwhile
+    const b = await withdraw();
+    const challenge = await askOwner(b.id);
+    expect(await advanceOperation(access, b.id, { step: "refused" })).toMatchObject({ state: "NEEDS_REVIEW", error: "REFUSED_BY_PROVIDER" });
     await expectCode(prepareOperation(access, { kind: "WITHDRAW", amountMinor: "1000" }), "OPERATION_OPEN");
-    // it was sent after all
-    await chain.ownerSends(walletAddress, a.calls, hash);
-    expect((await checkOperation(access, a.id)).state).toBe("CONFIRMED");
-    await sign({ kind: "DEPOSIT", amountMinor: "1000" });
+    // it was confirmed after all
+    await sim.confirm(challenge, auth);
+    expect((await checkOperation(access, b.id)).state).toBe("CONFIRMED");
+
+    // confirmed, and the answer got lost: it stays open and is found
+    const c = await withdraw();
+    await sim.confirm(await askOwner(c.id), auth);
+    expect(await ask(c.id, "refused")).toMatchObject({ state: "SUBMITTED", txHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+    expect((await checkOperation(access, c.id)).state).toBe("CONFIRMED");
+    await sign({ kind: "DEPOSIT", amountMinor: "2000" });
+  });
+
+  it("two equal requests are proved by two different transactions", async () => {
+    const seen = [];
+    for (let i = 0; i < 2; i++) seen.push((await sign({ kind: "WITHDRAW", amountMinor: "7" })).txHash);
+    expect(new Set(seen).size).toBe(2);
+    const third = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "7" })).operation;
+    await askOwner(third.id);
+    expect((await checkOperation(access, third.id)).state).toBe("SUBMITTED"); // the two earlier ones do not count
+    await ask(third.id, "refused");
+    await sign({ kind: "DEPOSIT", amountMinor: "14" });
+  });
+
+  it("Circle's word alone never confirms, and a call that fails on the chain is reported as failed", async () => {
+    // Circle gives up before sending: nothing to wait for
+    const a = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: "5" })).operation;
+    sim.failBeforeSending(await askOwner(a.id));
+    expect(await checkOperation(access, a.id, auth.userToken)).toMatchObject({ state: "FAILED", error: "REFUSED_BY_PROVIDER", txHash: null });
+
+    // prepared while there was enough, sent after the money was gone: Circle calls it complete, the chain says reverted
+    const free = BigInt((await getTreasury(access)).vault!.state!.freeMinor);
+    const b = (await prepareOperation(access, { kind: "WITHDRAW", amountMinor: free.toString() })).operation;
+    const challenge = await askOwner(b.id);
+    await getDb().chainOperation.update({ where: { id: b.id }, data: { state: "NEEDS_REVIEW", lastError: "NOT_SEEN" } });
+    await chain.admin.impersonateAccount({ address: walletAddress });
+    const [call] = buildCalls({ vault: await vault(), factory: chain.factory }, { kind: "WITHDRAW", amount: "1" });
+    const gone = await chain.admin.request({ method: "eth_sendTransaction", params: [{ from: walletAddress, to: call!.to, data: call!.data }] } as never);
+    await chain.client.waitForTransactionReceipt({ hash: gone as Hex });
+    await sim.confirm(challenge, auth);
+    expect(await checkOperation(access, b.id, auth.userToken)).toMatchObject({ state: "FAILED", error: "REVERTED" });
+    await sign({ kind: "DEPOSIT", amountMinor: "1" });
   });
 
   it("the supplier proves the payout wallet with a signature through a one-time link", async () => {
