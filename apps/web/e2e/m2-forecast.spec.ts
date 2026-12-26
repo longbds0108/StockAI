@@ -16,7 +16,7 @@ async function newStore(page: Page) {
   await page.getByLabel("Tên cửa hàng").fill("Dự báo E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   return { storeId, origin: new URL(page.url()).origin };
 }

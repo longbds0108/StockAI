@@ -1,156 +1,91 @@
 "use client";
 
-import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { ErrorBox } from "./shared";
+import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
+import { useI18n } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/core";
+import { ErrorBox, Labeled } from "./shared";
 
-export type OrderFlags = {
-  submit: boolean;
-  approve: boolean;
-  reject: boolean;
-  cancel: boolean;
-  dispatch: boolean;
-  review: boolean;
-  resumeReview: boolean;
-  close: boolean;
-  revise: boolean;
-};
+type Act = { label: MessageKey; done: MessageKey; path: string; version?: boolean; /** asked for before the step, and kept in the history */ reason?: "required" | "optional"; hint?: MessageKey; danger?: boolean };
+const ACTS = {
+  submit: { label: "orders.submitToTheStoreOwner", done: "orders.submittedForApproval", path: "submit", version: true },
+  approve: { label: "orders.approveThisOrder", done: "orders.orderApproved", path: "approve" },
+  dispatch: { label: "orders.theSupplierHasDispatchedIt", done: "orders.markedAsOnTheWay", path: "dispatch" },
+  resume: { label: "orders.reopenReceiving", done: "orders.receivingReopened", path: "resume", version: true },
+  reject: { label: "orders.decline", done: "orders.orderDeclined", path: "reject", reason: "required" },
+  cancel: { label: "orders.cancelOrder", done: "orders.orderCanceled", path: "cancel", version: true, reason: "required", danger: true },
+  revise: { label: "order.revise", done: "order.revised", path: "revise", version: true, reason: "required", hint: "order.reviseHint" },
+  review: { label: "orders.putUnderReview", done: "orders.theOrderIsUnderReviewNo", path: "review", version: true, reason: "required", hint: "order.reviewHint" },
+  close: { label: "order.complete", done: "orders.orderClosedTheMissingQuantityWas", path: "close", reason: "optional", hint: "order.completeHint" },
+} as const satisfies Record<string, Act>;
+export type OrderAct = keyof typeof ACTS;
+
+export type OrderRef = { storeId: string; orderId: string; version: number; revision: number; contentHash: string; draft: boolean };
 
 /**
- * Owner and staff transitions. The owner approves exactly the content they read: the server hash is echoed back,
- * and a changed order is refused (APPROVAL_STALE). Every write uses its own Idempotency-Key.
+ * One step of an order. The owner approves exactly the content they read: the server's hash is echoed back, and a
+ * changed order is refused (APPROVAL_STALE). An owner's own draft is sent and approved with one press; the server still
+ * records both steps, and nothing is approved when the hash after sending is not the one on the screen.
  */
-export function OrderActions({
-  storeId,
-  orderId,
-  version,
-  revision,
-  contentHash,
-  flags,
-}: {
-  storeId: string;
-  orderId: string;
-  version: number;
-  revision: number;
-  contentHash: string;
-  flags: OrderFlags;
-}) {
+export function OrderStep({ order: o, act, tone = "ghost", small }: { order: OrderRef; act: OrderAct; tone?: "primary" | "ghost"; small?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const idem = useIdempotencyKey();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
+  const a: Act = ACTS[act];
+  const base = `/api/v1/stores/${o.storeId}/orders/${o.orderId}`;
 
-  async function run(action: string, method: "POST", url: string, body: unknown, ifMatch?: number, done = t("orders.orderUpdated")) {
-    setBusy(action);
+  const send = <T,>(path: string, body: unknown, ifMatch?: number) => apiWrite<T>("POST", `${base}/${path}`, body, { key: idem.keyFor(`${path}:${o.version}:${JSON.stringify(body)}`), ifMatch });
+
+  async function run() {
+    setBusy(true);
     setError(null);
-    const r = await apiWrite(method, url, body, { key: idem.keyFor(`${action}:${JSON.stringify(body)}`), ifMatch });
-    setBusy(null);
-    if (!r.ok) return setError(r.error);
+    const fail = (e: ApiError) => { setBusy(false); setError(e); router.refresh(); };
+    if (act === "approve") {
+      if (o.draft) {
+        const sent = await send<{ contentHash: string }>("submit", {}, o.version);
+        if (!sent.ok) return fail(sent.error);
+        if (sent.data.contentHash !== o.contentHash) return fail({ code: "APPROVAL_STALE", message: "" });
+      }
+      const r = await send("approve", { revision: o.revision, approvedHash: o.contentHash });
+      if (!r.ok) return fail(r.error);
+    } else {
+      const why = reason.trim();
+      const r = await send(a.path, a.reason === "required" ? { reason: why } : a.reason === "optional" ? { note: why || null } : {}, a.version ? o.version : undefined);
+      if (!r.ok) return fail(r.error);
+    }
+    setBusy(false);
     idem.reset();
+    setAsking(false);
     setReason("");
-    toast(done);
+    toast(t(a.done));
     router.refresh();
   }
 
-  const base = `/api/v1/stores/${storeId}/orders/${orderId}`;
-  const anything = flags.submit || flags.approve || flags.reject || flags.cancel || flags.dispatch || flags.review || flags.resumeReview || flags.close || flags.revise;
-  if (!anything) return null;
-
   return (
-    <div className="space-y-4">
-      <ErrorBox error={error} />
-      <div className="flex flex-wrap gap-2">
-        {flags.submit ? (
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("submit", "POST", `${base}/submit`, {}, version, t("orders.submittedForApproval"))}>
-            {busy === "submit" ? t("common.sending") : t("orders.submitToTheStoreOwner")}
-          </button>
-        ) : null}
-        {flags.approve ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy !== null}
-            onClick={() => run("approve", "POST", `${base}/approve`, { revision, approvedHash: contentHash }, undefined, t("orders.orderApproved"))}
-          >
-            {busy === "approve" ? t("orders.approving") : t("orders.approveThisOrder")}
-          </button>
-        ) : null}
-        {flags.dispatch ? (
-          <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={() => run("dispatch", "POST", `${base}/dispatch`, {}, undefined, t("orders.markedAsOnTheWay"))}>
-            {t("orders.theSupplierHasDispatchedIt")}
-          </button>
-        ) : null}
-        {flags.resumeReview ? (
-          <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => run("resume", "POST", `${base}/resume`, {}, version, t("orders.receivingReopened"))}>
-            {t("orders.reopenReceiving")}
-          </button>
-        ) : null}
-      </div>
-
-      {flags.reject || flags.cancel || flags.close || flags.review || flags.revise ? (
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div>
-            <label htmlFor="o-reason" className="label">
-              {t("orders.reasonRequiredToDeclineCancelOr")}
-            </label>
-            <input id="o-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+    <>
+      <button type="button" className={`btn btn-${tone} ${small ? "btn-sm" : ""}`} disabled={busy} onClick={() => (a.reason ? setAsking(true) : void run())}>
+        {busy && !a.reason ? t("common.working") : t(a.label)}
+      </button>
+      {!a.reason && error && <div className="w-full"><ErrorBox error={error} /></div>}
+      {a.reason && (
+        <ConfirmDialog open={asking} title={t(a.label)} confirmLabel={t(a.label)} tone={a.danger ? "danger" : "primary"} pending={busy} disabled={a.reason === "required" && reason.trim().length < 3} onConfirm={() => void run()} onCancel={() => { setAsking(false); setError(null); }}>
+          <div className="space-y-3">
+            {a.hint && <p>{t(a.hint)}</p>}
+            <ErrorBox error={error} />
+            <Labeled id={`o-reason-${act}`} label={t(a.reason === "required" ? "order.reason" : "order.reasonOptional")}>
+              <input id={`o-reason-${act}`} className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Labeled>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {flags.reject ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("reject", "POST", `${base}/reject`, { reason: reason.trim() }, undefined, t("orders.orderDeclined"))}
-              >
-                {t("orders.decline")}
-              </button>
-            ) : null}
-            {flags.cancel ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("cancel", "POST", `${base}/cancel`, { reason: reason.trim() }, version, t("orders.orderCanceled"))}
-              >
-                {t("orders.cancelOrder")}
-              </button>
-            ) : null}
-            {flags.revise ? (
-              <button type="button" className="btn btn-ghost" title={t("order.reviseHint")} disabled={busy !== null || reason.trim().length < 3} onClick={() => run("revise", "POST", `${base}/revise`, { reason: reason.trim() }, version, t("order.revised"))}>
-                {t("order.revise")}
-              </button>
-            ) : null}
-            {flags.review ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy !== null || reason.trim().length < 3}
-                onClick={() => run("review", "POST", `${base}/review`, { reason: reason.trim() }, version, t("orders.theOrderIsUnderReviewNo"))}
-              >
-                {t("orders.putUnderReview")}
-              </button>
-            ) : null}
-            {flags.close ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy !== null}
-                onClick={() => run("close", "POST", `${base}/close`, { note: reason.trim() || null }, undefined, t("orders.orderClosedTheMissingQuantityWas"))}
-              >
-                {t("orders.closeOrderRecordWhatIsMissing")}
-              </button>
-            ) : null}
-          </div>
-          {flags.revise ? <p className="hint sm:col-span-2">{t("order.reviseHint")}</p> : null}
-        </div>
-      ) : null}
-    </div>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }

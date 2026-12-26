@@ -13,7 +13,7 @@ async function newStore(page: Page) {
   await page.getByLabel("Tên cửa hàng").fill("Tài chính E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   const origin = new URL(page.url()).origin;
   const post = async (path: string, data: unknown) => {
@@ -38,9 +38,9 @@ test("revenue, stock value and gross profit: missing data is said, then filled i
   const { storeId, origin, post, products } = await newStore(page);
 
   // an empty store: no figure is invented
-  await expect(tile(page, "Doanh thu")).toContainText("—");
-  await expect(tile(page, "Doanh thu")).toContainText("Chưa ghi bán hàng trong kỳ này");
-  await expect(tile(page, "Lợi nhuận gộp")).toContainText("—");
+  await page.goto("/app/dashboard");
+  await expect(page.locator("main").getByText("Ghi doanh số ngày kèm giá bán để xem doanh thu ở đây.")).toBeVisible();
+  for (const figure of ["Doanh thu", "Lợi nhuận gộp"]) await expect(page.locator("main").getByText(figure, { exact: true })).toHaveCount(0);
   await page.goto("/app/finance");
   await expect(page.getByText("Chưa ghi bán hàng trong kỳ này")).toBeVisible();
   await fits(page);

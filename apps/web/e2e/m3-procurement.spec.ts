@@ -17,7 +17,7 @@ async function newStore(page: Page) {
   await page.getByLabel("Tên cửa hàng").fill("Nhập hàng E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   return { storeId, origin: new URL(page.url()).origin };
 }
@@ -94,6 +94,7 @@ test("procurement (M3, SYNTHETIC): supplier without an account confirms through 
   // back in the app: the order is confirmed by the supplier (through the link, not by phone)
   await page.goto(`/app/orders/${orderId}`);
   await expect(page.getByText("Nhà cung cấp đã xác nhận").first()).toBeVisible();
+  await page.getByText("Lịch sử và xác nhận").click();
   await expect(page.getByText("Nhà cung cấp tự trả lời qua liên kết").first()).toBeVisible();
 
   // goods arrive in full: the receipt is recorded and only then the stock goes up

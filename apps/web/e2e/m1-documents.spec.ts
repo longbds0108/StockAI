@@ -11,7 +11,7 @@ async function newStoreWithCatalog(page: Page) {
   await page.getByLabel("Tên cửa hàng").fill("Chứng từ E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   const origin = new URL(page.url()).origin;
   for (const [sku, name, baseUnit, packSize] of [
@@ -119,11 +119,12 @@ test("empty store: onboarding offers three ways to start", async ({ page }) => {
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng trống");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
-  const start = page.getByRole("region", { name: "Bắt đầu" });
-  await expect(start.getByRole("link", { name: /Thêm từng sản phẩm/ })).toHaveAttribute("href", "/app/products?new=1");
-  await expect(start.getByRole("link", { name: /Nhập danh mục từ CSV/ })).toHaveAttribute("href", "/app/inventory/import");
-  await start.getByRole("link", { name: /Chụp hóa đơn nhập hàng/ }).click();
+  await expect(page).toHaveURL(/\/app\/setup/);
+  const main = page.locator("main");
+  await expect(main.getByRole("button", { name: "Thêm sản phẩm" })).toBeVisible();
+  await expect(main.getByRole("link", { name: /CSV/ })).toHaveAttribute("href", "/app/inventory/import");
+  await page.goto("/app/setup?step=START");
+  await main.getByRole("link", { name: /Chụp hóa đơn nhập hàng/ }).click();
   await expect(page).toHaveURL(/\/app\/documents$/);
   await expect(page.getByText("Chưa có chứng từ")).toBeVisible();
 });

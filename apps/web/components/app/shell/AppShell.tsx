@@ -9,7 +9,7 @@ import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react
 import { Logo, LogoMark } from "@/components/marketing/Logo";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useModalBehaviour } from "@/components/ui/Drawer";
-import { ALL_NAV, BOTTOM_NAV, NAV_GROUPS, isActive } from "./nav";
+import { BOTTOM_NAV, locate, NAV_SECTIONS, type NavSection } from "./nav";
 import { Header, type ShellStore, type ShellUser } from "./Header";
 
 type Props = {
@@ -28,7 +28,8 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawer, setDrawer] = useState(false);
-  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (!i.needsAudit || canAudit) && (!i.needsFinance || canFinance)) }));
+  const sections = NAV_SECTIONS.map((x) => ({ ...x, tabs: x.tabs.filter((i) => (!i.needsAudit || canAudit) && (!i.needsFinance || canFinance)) }));
+  const here = locate(path, sections);
 
   function toggle() {
     const next = !collapsed;
@@ -50,29 +51,13 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
             </Link>
           </div>
           <nav aria-label={t("nav.mainNavigation")} className="flex-1 overflow-y-auto px-3 pb-4">
-            {groups.map((g) => (
-              <div key={g.label}>
-                {collapsed ? <div className="mx-auto my-3 h-px w-6 bg-line-soft first:mt-1" /> : <p className="side-group">{t(g.label)}</p>}
-                <ul className="space-y-0.5">
-                  {g.items.map(({ href, label, icon: Icon }) => (
-                    <li key={href}>
-                      <Link
-                        href={href}
-                        aria-current={isActive(path, href) ? "page" : undefined}
-                        aria-label={collapsed ? t(label) : undefined}
-                        data-tip={collapsed ? t(label) : undefined}
-                        className={`side-link ${collapsed ? "justify-center px-0" : ""}`}
-                      >
-                        <Icon size={18} strokeWidth={1.8} className="shrink-0" />
-                        {!collapsed && (
-                          <span className="truncate">{t(label)}</span>
-                        )}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            <ul className="space-y-1 pt-1">
+              {sections.map((x) => (
+                <li key={x.label}>
+                  <SectionLink section={x} active={here?.section === x} collapsed={collapsed} />
+                </li>
+              ))}
+            </ul>
           </nav>
           <div className="border-t border-line-soft p-3">
             <button
@@ -89,6 +74,7 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
 
         <div className="transition-[padding] duration-200 ease-out lg:pl-[var(--sb)]">
           <Header
+            here={here}
             stores={stores}
             store={store}
             user={user}
@@ -96,18 +82,51 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
             onOpenMenu={() => setDrawer(true)}
           />
           <main id="main" className="page-in mx-auto w-full max-w-[1360px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12 lg:pt-8" key={path}>
+            {here && here.tab.href === path && here.section.tabs.length > 1 && <SectionTabs section={here.section} path={path} />}
             {children}
           </main>
         </div>
 
-        <MobileDrawer open={drawer} onClose={() => setDrawer(false)} groups={groups} path={path} storeName={store.name} />
-        <BottomNav path={path} onMenu={() => setDrawer(true)} />
+        <MobileDrawer open={drawer} onClose={() => setDrawer(false)} sections={sections} here={here?.section ?? null} storeName={store.name} />
+        <BottomNav sections={sections} here={here?.section ?? null} onMenu={() => setDrawer(true)} />
       </div>
     </ToastProvider>
   );
 }
 
-function MobileDrawer({ open, onClose, groups, path, storeName }: { open: boolean; onClose: () => void; groups: typeof NAV_GROUPS; path: string; storeName: string }) {
+/** Opens the section at its first page; the other pages are tabs there. */
+function SectionLink({ section, active, collapsed }: { section: NavSection; active: boolean; collapsed: boolean }) {
+  const { t } = useI18n();
+  const { icon: Icon } = section;
+  return (
+    <Link
+      href={section.tabs[0]!.href}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? t(section.label) : undefined}
+      data-tip={collapsed ? t(section.label) : undefined}
+      className={`side-link ${collapsed ? "justify-center px-0" : ""}`}
+    >
+      <Icon size={18} strokeWidth={1.8} className="shrink-0" />
+      {!collapsed && <span className="truncate">{t(section.label)}</span>}
+    </Link>
+  );
+}
+
+/** The pages of one section, side by side. Plain links, so they work without JavaScript. */
+function SectionTabs({ section, path }: { section: NavSection; path: string }) {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t(section.label)} className="tabs mb-5">
+      {section.tabs.map((x) => (
+        <Link key={x.href} href={x.href} aria-current={x.href === path ? "page" : undefined} className="tab">
+          {t(x.label)}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function MobileDrawer({ open, onClose, sections, here, storeName }: { open: boolean; onClose: () => void; sections: NavSection[]; here: NavSection | null; storeName: string }) {
   const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   useModalBehaviour(open, onClose, panel);
@@ -127,19 +146,21 @@ function MobileDrawer({ open, onClose, groups, path, storeName }: { open: boolea
         </div>
         <p className="truncate px-5 pt-4 text-[12px] text-subtle">{t("nav.viewing")}{" "}<span className="font-[560] text-ink">{storeName}</span></p>
         <nav aria-label={t("nav.menu")} className="flex-1 overflow-y-auto px-3 pb-6">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <p className="side-group">{t(g.label)}</p>
-              <ul className="space-y-0.5">
-                {g.items.map(({ href, label, icon: Icon }) => (
-                  <li key={href}>
-                    <Link href={href} onClick={onClose} aria-current={isActive(path, href) ? "page" : undefined} className="side-link h-11">
-                      <Icon size={18} strokeWidth={1.8} />
-                      <span>{t(label)}</span>
+          {sections.map((x) => (
+            <div key={x.label} className="py-0.5">
+              <Link href={x.tabs[0]!.href} onClick={onClose} aria-current={here === x ? "page" : undefined} className="side-link h-11">
+                <x.icon size={18} strokeWidth={1.8} />
+                <span>{t(x.label)}</span>
+              </Link>
+              {x.tabs.length > 1 && (
+                <p className="flex flex-wrap gap-x-4 pb-1 pl-11 pr-2">
+                  {x.tabs.slice(1).map((tab) => (
+                    <Link key={tab.href} href={tab.href} onClick={onClose} className="py-2 text-[13px] text-muted hover:text-ink">
+                      {t(tab.label)}
                     </Link>
-                  </li>
-                ))}
-              </ul>
+                  ))}
+                </p>
+              )}
             </div>
           ))}
         </nav>
@@ -149,20 +170,21 @@ function MobileDrawer({ open, onClose, groups, path, storeName }: { open: boolea
   );
 }
 
-function BottomNav({ path, onMenu }: { path: string; onMenu: () => void }) {
+function BottomNav({ sections, here, onMenu }: { sections: NavSection[]; here: NavSection | null; onMenu: () => void }) {
   const { t } = useI18n();
-  const items = BOTTOM_NAV.map((href) => ALL_NAV.find((i) => i.href === href)!);
+  const items = BOTTOM_NAV.map((label) => sections.find((x) => x.label === label)!);
   const cell = "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-[560] transition-colors";
   return (
     <nav aria-label={t("nav.quickNavigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <ul className="grid grid-cols-5">
-        {items.map(({ href, label, icon: Icon }) => {
-          const active = isActive(path, href);
+        {items.map((x) => {
+          const { label, icon: Icon } = x;
+          const active = here === x;
           return (
-            <li key={href}>
-              <Link href={href} aria-current={active ? "page" : undefined} className={`${cell} ${active ? "text-primary" : "text-subtle"}`}>
+            <li key={label}>
+              <Link href={x.tabs[0]!.href} aria-current={active ? "page" : undefined} className={`${cell} ${active ? "text-primary" : "text-subtle"}`}>
                 <Icon size={21} strokeWidth={active ? 2 : 1.7} />
-                {t(href === "/app/orders" ? "nav.orders" : label)}
+                {t(label)}
               </Link>
             </li>
           );

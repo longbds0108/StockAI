@@ -9,7 +9,7 @@ async function signInNewStore(page: Page, store: string) {
   await page.getByLabel("Tên cửa hàng").fill(store);
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
 }
 
 const visible = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).filter({ visible: true }).first();

@@ -13,8 +13,8 @@ import { ErrorBox, Labeled } from "./shared";
 
 type Wallet = { id: string; address: string; status: string; allowed: boolean };
 
-/** Where the supplier gets paid on Arc Testnet: proved by their signature, then allowed by the owner's. */
-export function SupplierWallets({ storeId, supplierId, wallets, signer, canRequest }: { storeId: string; supplierId: string; wallets: Wallet[]; signer: OwnerSigner | null; canRequest: boolean }) {
+/** Asks the supplier to prove their wallet: a link for one use, sent by the owner like any message. */
+export function SupplierWalletRequest({ storeId, supplierId, tone = "primary" }: { storeId: string; supplierId: string; tone?: "primary" | "ghost" }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -31,6 +31,26 @@ export function SupplierWallets({ storeId, supplierId, wallets, signer, canReque
     router.refresh();
   }
   return (
+    <div className="space-y-3">
+      <ErrorBox error={error} />
+      <p className="text-[13px] leading-relaxed text-muted">{t("swallet.requestHint")}</p>
+      <button type="button" className={`btn btn-${link ? "ghost" : tone}`} disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>
+      {link && (
+        <div className="space-y-3 rounded-xl border border-line-soft bg-white p-4">
+          <Labeled id="wallet-link" label={t("swallet.linkLabel")} hint={t("swallet.linkHint", { at: fmt.dateTime(link.expiresAt) })}>
+            <input id="wallet-link" readOnly value={link.url} className="input" onFocus={(e) => e.currentTarget.select()} />
+          </Labeled>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigator.clipboard?.writeText(link.url).then(() => toast(t("common.copied")))}>{t("treasury.copy")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where the supplier gets paid on Arc Testnet: proved by their signature, then allowed by the owner's. */
+export function SupplierWallets({ storeId, supplierId, wallets, signer, canRequest }: { storeId: string; supplierId: string; wallets: Wallet[]; signer: OwnerSigner | null; canRequest: boolean }) {
+  const { t } = useI18n();
+  return (
     <div className="space-y-4">
       <p className="text-[13px] text-muted">{t("swallet.hint")}</p>
       {wallets.length === 0 && <p className="text-[13px]">{t("swallet.none")}</p>}
@@ -45,21 +65,7 @@ export function SupplierWallets({ storeId, supplierId, wallets, signer, canReque
           </li>
         ))}
       </ul>
-      <ErrorBox error={error} />
-      {canRequest && (
-        <div className="space-y-2">
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>
-          <p className="hint">{t("swallet.requestHint")}</p>
-        </div>
-      )}
-      {link && (
-        <div className="space-y-3 rounded-xl border border-line-soft p-4">
-          <Labeled id="wallet-link" label={t("swallet.linkLabel")} hint={t("swallet.linkHint", { at: fmt.dateTime(link.expiresAt) })}>
-            <input id="wallet-link" readOnly value={link.url} className="input" onFocus={(e) => e.currentTarget.select()} />
-          </Labeled>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(link.url).then(() => toast(t("common.copied")))}>{t("treasury.copy")}</button>
-        </div>
-      )}
+      {canRequest && <SupplierWalletRequest storeId={storeId} supplierId={supplierId} tone="ghost" />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { CatalogForm, QuoteConfirmButton, QuoteDraft } from "@/components/app/pr
 import { SupplierEditForm } from "@/components/app/procurement/SupplierEditForm";
 import { SupplierWallets } from "@/components/app/procurement/SupplierWallets";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Fold } from "@/components/ui/Fold";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CHANNEL_LABEL, TRUST_LABEL } from "@/lib/i18n/procurement";
 import { ownerSigner } from "@/lib/server/chain/signer";
@@ -38,6 +39,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
   const arc = store.mode === "ARC_TESTNET" && hasPermission(access, "supplier.verifyPayout");
   const wallets = arc ? await getDb().supplierWallet.findMany({ where: { storeId: access.storeId, supplierId: s.id }, orderBy: { createdAt: "desc" }, select: { id: true, address: true, status: true, allowedOnChain: true } }) : [];
   const hasVault = arc && chainConfig() !== null && (await getDb().chainVault.count({ where: { storeId: access.storeId } })) > 0;
+  const usable = detail.quotes.find((q) => q.status === "CONFIRMED" && !q.expired);
 
   return (
     <>
@@ -47,76 +49,12 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
       <PageHeader
         title={s.name}
         subtitle={t("orders.contact", { value: t(CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel), value2: s.phone ? ` · ${s.phone}` : "", value3: `${s.zalo ? ` · Zalo ${s.zalo}` : ""}${s.email ? ` · ${s.email}` : ""}${s.country ? ` · ${new Intl.DisplayNames([locale], { type: "region" }).of(s.country)}` : ""}` })}
+        action={usable && hasPermission(access, "order.create") ? <Link href={`/app/orders/new?quote=${usable.id}`} className="btn btn-primary">{t("supplier.order")}</Link> : undefined}
         meta={s.trusted ? <span className="badge badge-success">{t("common.trusted")}</span> : undefined}
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="app-card min-w-0 p-5 lg:col-span-1">
-          <h2 className="text-[13px] font-[620] text-muted">{t("common.confidence")}</h2>
-          <p className="mt-2 text-[28px] font-[680] tabular-nums">{trust.state === "SCORED" && trust.score !== null ? `${trust.score}/100` : "—"}</p>
-          <p className="mt-1 text-[13px] text-muted">{t(TRUST_LABEL[trust.state] ?? trust.state)}</p>
-          <p className="mt-3 text-[12px] leading-relaxed text-subtle">
-            {t("orders.verifiedTransactionsAtLeastConfirmedOrders", { transactionCount: trust.transactionCount, minSample: trust.minSample })}
-          </p>
-          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">{t("orders.formula", { onTime: share(TRUST_WEIGHTS.onTime), full: share(TRUST_WEIGHTS.fullQty), done: share(TRUST_WEIGHTS.completion), kept: share(TRUST_WEIGHTS.noCancellation), min: TRUST_MIN_SAMPLE })}</p>
-        </section>
-
-        <section className="app-card min-w-0 p-5 lg:col-span-2">
-          <h2 className="mb-3 text-[15px] font-[620]">{t("orders.currentPurchasePrices")}</h2>
-          {catalog.length === 0 ? (
-            <p className="text-[13px] text-muted">{t("orders.noPurchasePricesYetEnterPrices")}</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="data-table is-stacked">
-                <thead>
-                  <tr>
-                    <th>{t("common.products")}</th>
-                    <th className="text-right">{t("common.unitPrice")}</th>
-                    <th className="text-right">{t("common.minimum")}</th>
-                    <th className="text-right">{t("common.deliveryDays")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {catalog.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        {c.productName} <span className="text-subtle">· {c.sku}</span>
-                      </td>
-                      <td data-label={t("common.unitPrice")} className="text-right tabular-nums">
-                        {fmt.money(c.unitPriceMinor, c.currency)} / {fmt.unit(c.baseUnit)}
-                      </td>
-                      <td data-label={t("common.minimum")} className="text-right">{c.moqUnits}</td>
-                      <td data-label={t("common.deliveryDays")} className="text-right">{c.leadDays}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {canManage ? (
-            <div className="mt-5 border-t border-line-soft pt-5">
-              <h3 className="mb-3 text-[14px] font-[620]">{t("orders.updateAPurchasePrice")}</h3>
-              <CatalogForm storeId={store.id} supplierId={s.id} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
-            </div>
-          ) : null}
-        </section>
-      </div>
-
-      {arc ? (
-        <section className="app-card mt-6 p-5">
-          <h2 className="mb-3 text-[15px] font-[620]">{t("swallet.title")}</h2>
-          <SupplierWallets storeId={store.id} supplierId={s.id} wallets={wallets.map((w) => ({ id: w.id, address: w.address, status: w.status, allowed: w.allowedOnChain }))} signer={hasVault ? await ownerSigner(access) : null} canRequest={chainConfig() !== null} />
-          {!hasVault ? <p className="hint mt-3">{t(chainConfig() ? "escrow.noVault" : "error.chainNotConfigured")}</p> : null}
-        </section>
-      ) : null}
-
-      {canManage ? (
-        <section className="app-card mt-6 p-5">
-          <h2 className="mb-3 text-[15px] font-[620]">{t("orders.supplierDetails")}</h2>
-          <SupplierEditForm storeId={store.id} supplier={s} />
-        </section>
-      ) : null}
-      <section className="app-card mt-6 p-5">
+      <div className="space-y-5">
+      <section className="app-card p-5 sm:p-6">
         <h2 className="mb-3 text-[15px] font-[620]">{t("common.quotes")}</h2>
         {detail.quotes.length === 0 ? (
           <EmptyState icon={ClipboardList} title={t("common.noQuotesYet")} compact>
@@ -163,8 +101,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           </div>
         )}
         {canQuote && products.length > 0 ? (
-          <div className="mt-5 border-t border-line-soft pt-5">
-            <h3 className="mb-3 text-[14px] font-[620]">{t("qread.newDraft")}</h3>
+          <details className="mt-5 border-t border-line-soft pt-5" open={!usable && !detail.quotes.some((q) => q.status === "DRAFT")}>
+            <summary className="mb-3 cursor-pointer text-[14px] font-[620]">{t("qread.newDraft")}</summary>
             <QuoteDraft
               storeId={store.id}
               supplierId={s.id}
@@ -180,9 +118,65 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
                 leadDays: c.leadDays,
               }))}
             />
-          </div>
+          </details>
         ) : null}
       </section>
+      {arc ? (
+        <section className="app-card p-5 sm:p-6">
+          <h2 className="mb-3 text-[15px] font-[620]">{t("swallet.title")}</h2>
+          <SupplierWallets storeId={store.id} supplierId={s.id} wallets={wallets.map((w) => ({ id: w.id, address: w.address, status: w.status, allowed: w.allowedOnChain }))} signer={hasVault ? await ownerSigner(access) : null} canRequest={chainConfig() !== null} />
+          {!hasVault ? <p className="hint mt-3">{chainConfig() ? <>{t("supplier.needVault")} <Link href="/app/setup?step=VAULT" className="font-[560] text-primary-deep hover:underline">{t("vaultSetup.CREATE")}</Link></> : t("error.chainNotConfigured")}</p> : null}
+        </section>
+      ) : null}
+
+      <Fold title={t("orders.currentPurchasePrices")} badge={catalog.length > 0 && <span className="badge badge-neutral">{catalog.length}</span>}>
+          {catalog.length === 0 ? (
+            <p className="text-[13px] text-muted">{t("orders.noPurchasePricesYetEnterPrices")}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table is-stacked">
+                <thead>
+                  <tr>
+                    <th>{t("common.products")}</th>
+                    <th className="text-right">{t("common.unitPrice")}</th>
+                    <th className="text-right">{t("common.minimum")}</th>
+                    <th className="text-right">{t("common.deliveryDays")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {catalog.map((c) => (
+                    <tr key={c.id}>
+                      <td>
+                        {c.productName} <span className="text-subtle">· {c.sku}</span>
+                      </td>
+                      <td data-label={t("common.unitPrice")} className="text-right tabular-nums">
+                        {fmt.money(c.unitPriceMinor, c.currency)} / {fmt.unit(c.baseUnit)}
+                      </td>
+                      <td data-label={t("common.minimum")} className="text-right">{c.moqUnits}</td>
+                      <td data-label={t("common.deliveryDays")} className="text-right">{c.leadDays}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {canManage ? (
+            <div className="mt-5 border-t border-line-soft pt-5">
+              <h3 className="mb-3 text-[14px] font-[620]">{t("orders.updateAPurchasePrice")}</h3>
+              <CatalogForm storeId={store.id} supplierId={s.id} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
+            </div>
+          ) : null}
+      </Fold>
+      {canManage ? <Fold title={t("orders.supplierDetails")}><SupplierEditForm storeId={store.id} supplier={s} /></Fold> : null}
+      <Fold title={t("supplier.reliability")} badge={<span className="badge badge-neutral">{trust.state === "SCORED" && trust.score !== null ? `${trust.score}/100` : t(TRUST_LABEL[trust.state] ?? trust.state)}</span>}>
+          <p className="mt-2 text-[28px] font-[680] tabular-nums">{trust.state === "SCORED" && trust.score !== null ? `${trust.score}/100` : "—"}</p>
+          <p className="mt-1 text-[13px] text-muted">{t(TRUST_LABEL[trust.state] ?? trust.state)}</p>
+          <p className="mt-3 text-[12px] leading-relaxed text-subtle">
+            {t("orders.verifiedTransactionsAtLeastConfirmedOrders", { transactionCount: trust.transactionCount, minSample: trust.minSample })}
+          </p>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">{t("orders.formula", { onTime: share(TRUST_WEIGHTS.onTime), full: share(TRUST_WEIGHTS.fullQty), done: share(TRUST_WEIGHTS.completion), kept: share(TRUST_WEIGHTS.noCancellation), min: TRUST_MIN_SAMPLE })}</p>
+      </Fold>
+      </div>
     </>
   );
 }

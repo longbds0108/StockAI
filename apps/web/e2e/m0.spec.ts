@@ -14,7 +14,8 @@ async function createStore(page: Page, name: string) {
   await page.getByLabel("Tên cửa hàng").fill(name);
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
+  await page.goto("/app/dashboard"); // the setup guide opens first; the overview carries the store's name
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
@@ -30,6 +31,7 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await signIn(page, email);
   await createStore(page, "Tạp hóa E2E");
 
+  await page.getByRole("link", { name: "Kho hàng", exact: true }).first().click();
   await page.getByRole("link", { name: "Sản phẩm", exact: true }).first().click();
   await expect(page.getByText("Chưa có sản phẩm")).toBeVisible();
   await page.getByRole("button", { name: "Thêm sản phẩm" }).click();

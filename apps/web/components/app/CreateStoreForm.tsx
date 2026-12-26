@@ -41,7 +41,7 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
     const sw = new FormData();
     sw.set("storeId", res.data.id);
     await fetch("/app/switch", { method: "POST", body: sw, credentials: "same-origin" });
-    router.replace("/app/dashboard");
+    router.replace("/app/setup");
     router.refresh();
   }
 

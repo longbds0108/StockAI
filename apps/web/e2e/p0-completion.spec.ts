@@ -18,7 +18,7 @@ async function toOnboarding(page: Page) {
 async function newStore(page: Page) {
   await toOnboarding(page);
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const store = (await (await page.request.get("/api/v1/stores")).json()).data[0];
   return { store, storeId: store.id as string, origin: new URL(page.url()).origin };
 }
@@ -40,7 +40,7 @@ test("every store counts in USDC; the country suggests a time zone and a person'
   await expect(field("Múi giờ")).toHaveValue("Asia/Singapore");
   await field("Múi giờ").selectOption("Asia/Tokyo");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   expect((await (await page.request.get("/api/v1/stores")).json()).data[0]).toMatchObject({ currency: "USDC", country: "SG", locale: "vi-SG", timezone: "Asia/Tokyo" });
 });
 

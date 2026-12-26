@@ -10,7 +10,7 @@ export function OrderProposals({ items }: { items: OrderProposal[] }) {
   const { t, fmt } = useI18n();
   return (
     <ul className="grid gap-3 sm:grid-cols-2" data-testid="order-proposals">
-      {items.map((p) => (
+      {items.map((p, i) => (
         <li key={p.quoteId} className="flex flex-col gap-3 rounded-xl border border-line-soft p-4 text-[13.5px]">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <b className="font-[620]">{p.supplierName}</b>
@@ -26,7 +26,7 @@ export function OrderProposals({ items }: { items: OrderProposal[] }) {
             {p.lines.length > 6 && <li className="text-subtle">{t("proposal.more", { n: p.lines.length - 6 })}</li>}
           </ul>
           {p.overBudget && <p><span className="badge badge-warning">{t("budget.overBadge")}</span></p>}
-          <Link className="btn btn-ghost btn-sm mt-auto w-fit" href={`/app/orders/new?quote=${p.quoteId}`}>{t("proposal.open")}{" "}<ArrowRight size={14} aria-hidden /></Link>
+          <Link className={`btn btn-sm mt-auto w-fit ${i === 0 ? "btn-primary" : "btn-ghost"}`} href={`/app/orders/new?quote=${p.quoteId}`}>{t("proposal.open")}{" "}<ArrowRight size={14} aria-hidden /></Link>
         </li>
       ))}
     </ul>

@@ -18,7 +18,7 @@ async function newStore(page: Page) {
   await page.getByLabel("Tên cửa hàng").fill("Nhập hàng hardening E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   return { storeId, origin: new URL(page.url()).origin };
 }
@@ -84,6 +84,7 @@ test("evidence (M3, SYNTHETIC): a photo is uploaded from the order page, recorde
   await page.goto(`/app/orders/${orderId}`);
   await expect(page.getByText("Nhà cung cấp đã xác nhận").first()).toBeVisible();
 
+  await page.getByText("Bằng chứng giao hàng", { exact: true }).click();
   await page.locator("#ev-file").setInputFiles({ name: "giao-hang.png", mimeType: "image/png", buffer: await deliveryCardPng() });
   await expect(page.getByText(/Đã chọn: giao-hang\.png/)).toBeVisible();
   await page.getByRole("button", { name: "Thêm vào hồ sơ giao hàng" }).click();
@@ -108,8 +109,13 @@ test("review (M3, SYNTHETIC): a partly received order goes under review, blocks 
 
   await page.goto(`/app/orders/${orderId}`);
   await expect(page.getByText("Đã nhận một phần").first()).toBeVisible();
-  await page.getByLabel(/Lý do \(bắt buộc khi từ chối/).fill("Hàng về thiếu, chờ NCC xác nhận");
+  await page.getByText("Lựa chọn khác").click();
   await page.getByRole("button", { name: "Đưa vào kiểm tra lại" }).click();
+  // the reason is asked for where it is needed, and nothing happens without one
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm.getByRole("button", { name: "Đưa vào kiểm tra lại" })).toBeDisabled();
+  await confirm.getByRole("textbox").fill("Hàng về thiếu, chờ NCC xác nhận");
+  await confirm.getByRole("button", { name: "Đưa vào kiểm tra lại" }).click();
   await expect(page.getByText("Cần kiểm tra lại").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Ghi nhận hàng nhập" })).toHaveCount(0);
 
@@ -141,6 +147,7 @@ test("supplier and draft (M3, SYNTHETIC): the supplier details and a draft's qua
 
   // supplier details: change the phone number in the app
   await page.goto(`/app/suppliers/${supplier.data.id}`);
+  await page.getByText("Thông tin nhà cung cấp", { exact: true }).click();
   // submit with Enter from the field: on small screens the fixed bottom bar covers the save button
   await page.getByLabel("Số điện thoại").first().fill("0900000099");
   await page.getByLabel("Số điện thoại").first().press("Enter");
@@ -148,9 +155,11 @@ test("supplier and draft (M3, SYNTHETIC): the supplier details and a draft's qua
 
   // draft order: change the quantity in the app; the revision moves on
   await page.goto(`/app/orders/${draft.data.id}`);
+  await page.getByText("Lựa chọn khác").click();
   await page.getByLabel("Số lượng Sữa thử (SYNTHETIC)").fill("8");
   await page.getByLabel("Số lượng Sữa thử (SYNTHETIC)").press("Enter");
   await expect(page.getByText("Đã lưu đơn nháp")).toBeVisible();
   await page.reload();
+  await page.getByText("Lựa chọn khác").click();
   await expect(page.getByLabel("Số lượng Sữa thử (SYNTHETIC)")).toHaveValue("8");
 });

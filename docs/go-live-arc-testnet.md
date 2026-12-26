@@ -101,12 +101,12 @@ Chủ dự án mở `http://localhost:3000` và làm theo mục 3. Xong thì l�
 
 | Lệnh | ⛔ Ai ký | Phải thấy | Két | Khóa |
 |---|---|---|---|---|
-| Uỷ quyền một đơn 0,25 | Chủ, rồi ví thực thi tự khóa | "Tiền đã khoá" | 14,25 | 0,25 |
-| Từ chối trên chuỗi | NCC | "Đã trả lại vào két" | 14,50 | 0 |
+| Giữ tiền cho đơn này, đơn 0,25 | Chủ, rồi ví thực thi tự khóa | "Tiền đã được giữ" | 14,25 | 0,25 |
+| Từ chối và trả lại tiền | NCC | "Đã trả lại vào két" | 14,50 | 0 |
 | Đóng băng | Chủ | Uỷ quyền một đơn khác: app từ chối, két đang đóng băng | 14,50 | 0 |
 | Rút tiền: 1 | Chủ | Rút được dù đang đóng băng | 13,50 | 0 |
 | Mở đóng băng | Chủ | Két hoạt động lại | 13,50 | 0 |
-| Đối chiếu với chuỗi | Không ai, chỉ đọc | "Không có khác biệt" | 13,50 | 0 |
+| Kiểm tra thanh toán | Không ai, chỉ đọc | "Khớp hoàn toàn với số liệu trên mạng" | 13,50 | 0 |
 
 ### Đợt 4. ⛔ Production: database rồi code, thanh toán vẫn tắt
 
@@ -170,17 +170,17 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 | # | Ai | Làm gì | Phải thấy | Két | Khóa |
 |---|---|---|---|---|---|
 | 1 | Chủ | Trang Ngân quỹ: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
-| 2 | Chủ | Tạo két | Địa chỉ két, có liên kết explorer | 0 | 0 |
+| 2 | Chủ | Tạo két | Địa chỉ két (mục "Chi tiết kỹ thuật và dừng khẩn cấp"), có liên kết explorer | 0 | 0 |
 | 3 | Chủ | Nạp tiền: **10**. Xác nhận **hai lần**: cho phép đúng 10, rồi nạp 10 | "Bước 1/2", "Bước 2/2" | 10 | 0 |
-| 4 | Chủ | Thử Đổi hạn mức đơn thành **2,01**: phải bị từ chối. Rồi đặt đơn **2**, ngày **4**, 30 ngày **8**, khóa **4** | Báo vượt trần cố định; sau đó hạn mức mới hiện trên trang | 10 | 0 |
+| 4 | Chủ | Đặt hạn mức: thử đơn thành **2,01**: phải bị từ chối. Rồi đặt đơn **2**, ngày **4**, 30 ngày **8**, khóa **4** | Báo vượt trần cố định; sau đó hạn mức mới hiện trên trang | 10 | 0 |
 | 5 | NCC, chủ | Yêu cầu ví, NCC ký tin nhắn, chủ gọi điện kiểm tra địa chỉ rồi bấm Cho phép | "Két cho phép" | 10 | 0 |
 | 6 | Chủ, NCC | Đơn A: 4 sản phẩm × 0,25 = **1 USDC**. Duyệt, NCC xác nhận qua liên kết | Đơn đã thống nhất | 10 | 0 |
-| 7 | Chủ | Uỷ quyền trả tiền | Đúng 1,00 USDC và đúng địa chỉ NCC | 10 | 0 |
-| 8 | Ví thực thi | Tự gọi `fundOrder`, không cần bấm gì | "Tiền đã khoá", đúng **một** lần | 9 | 1 |
-| 9 | NCC | Xác nhận trên chuỗi, Báo đã giao đi trên chuỗi | "Đang giao" | 9 | 1 |
+| 7 | Chủ | Giữ tiền cho đơn này | Đúng 1,00 USDC và đúng địa chỉ NCC | 10 | 0 |
+| 8 | Ví thực thi | Tự gọi `fundOrder`, không cần bấm gì | "Tiền đã được giữ", đúng **một** lần | 9 | 1 |
+| 9 | NCC | Nhận đơn và cam kết giao, Báo đã gửi hàng | "Đang giao" | 9 | 1 |
 | 10 | Chủ | Ghi nhận hàng nhập: 4 | Tồn kho +4. **Chưa trả tiền** | 9 | 1 |
-| 11 | Chủ | Nhận hàng và trả tiền | "Đã trả nhà cung cấp". NCC +1 | 9 | 0 |
-| 12 | Chủ | Đối chiếu với chuỗi | "Không có khác biệt" | 9 | 0 |
+| 11 | Chủ | Trả tiền cho nhà cung cấp | "Đã trả nhà cung cấp". NCC +1 | 9 | 0 |
+| 12 | Chủ | Kiểm tra thanh toán | "Khớp hoàn toàn với số liệu trên mạng" | 9 | 0 |
 
 **Tình huống xấu**, cùng ngày. Tiền hoàn lại không trả lại hạn mức ngày: 1 + 0,5 + 1 = 2,5 trong 4 USDC.
 
@@ -188,8 +188,8 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 |---|---|---|---|---|
 | 13 | Uỷ quyền một đơn **trên 2 USDC** | App từ chối trước khi ký: vượt hạn mức một đơn | 9 | 0 |
 | 14 | Uỷ quyền đơn của NCC **chưa được cho phép** | App từ chối trước khi ký | 9 | 0 |
-| 15 | Đơn B 0,5 USDC đã khóa, NCC bấm Từ chối trên chuỗi | "Đã trả lại vào két" | 9 | 0 |
-| 16 | Đơn C 1 USDC, giao thiếu 6/10: Mở tranh chấp, Đưa tranh chấp lên chuỗi, người phân xử trả NCC 0,6 | "Đã chia cho hai bên". NCC +0,6 | 8,4 | 0 |
+| 15 | Đơn B 0,5 USDC đã khóa, NCC bấm Từ chối và trả lại tiền | "Đã trả lại vào két" | 9 | 0 |
+| 16 | Đơn C 1 USDC, giao thiếu 6/10: Báo cáo vấn đề, Yêu cầu phân xử, người phân xử trả NCC 0,6 | "Đã chia cho hai bên". NCC +0,6 | 8,4 | 0 |
 | 17 | Đóng băng, rồi uỷ quyền đơn mới | App từ chối: két đang đóng băng | 8,4 | 0 |
 | 18 | Rút tiền khi đang đóng băng | Chủ vẫn rút được | theo số rút | 0 |
 

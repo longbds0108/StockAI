@@ -16,12 +16,12 @@ async function newStore(page: Page) {
   await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Singapore"); // from the device
   await page.getByLabel("Country").selectOption("SG");
   await page.getByRole("button", { name: "Create a store" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   return (await (await page.request.get("/api/v1/stores")).json()).data[0] as { id: string; currency: string; locale: string };
 }
 
 const VIETNAMESE = /[àáảãạăắằẳẵặâấầẩẫậđèẻẽẹêếềểễệìỉĩịòỏõọôốồổỗộơớờởỡợùủũụưứừửữựỳỷỹỵ]/i;
-const KEY = /\b(common|orders|forecast|documents|inventory|settings|dashboard|sales|auth|nav|assistant|audit|treasury|transactions|onboarding|supplierLink|region|fx|import|finance|budget|chain|wallet|recovery|tx|escrow|swallet|order|bw|sw|se|sup|rs|dispute|error|qread|privacy)\.[a-z][A-Za-z0-9]{3,}\b/;
+const KEY = /\b(common|orders|forecast|documents|inventory|settings|dashboard|sales|auth|nav|assistant|audit|treasury|transactions|onboarding|supplierLink|region|fx|import|finance|budget|chain|wallet|recovery|tx|escrow|swallet|order|bw|sw|se|sup|rs|dispute|error|qread|privacy|guide|todo|setup|vaultSetup|ready|report|buy|suggest|supplier|proposal|demo)\.[a-z][A-Za-z0-9]{3,}\b/;
 
 test("a USDC store in English: product, foreign supplier, quote from a message, order, every page translated", async ({ page }) => {
   test.setTimeout(240_000);
@@ -49,6 +49,7 @@ test("a USDC store in English: product, foreign supplier, quote from a message, 
   await page.getByRole("link", { name: "Osaka Tea (SYNTHETIC)" }).first().click();
 
   // a purchase price and a quote read from the supplier's message: USDC only, and a price in yen is not taken over
+  await page.getByText("Current purchase prices", { exact: true }).click();
   await page.getByLabel("Purchase price (USDC per unit)").fill("0.5");
   await page.getByRole("button", { name: "Save price" }).click();
   await expect(page.getByText(/0\.50 USDC \/ bottle/)).toBeVisible();
@@ -74,7 +75,7 @@ test("a USDC store in English: product, foreign supplier, quote from a message, 
   // no page shows a message key or Vietnamese text
   const product = (await (await page.request.get(`/api/v1/stores/${store.id}/products`)).json()).data[0].id as string;
   const supplier = (await (await page.request.get(`/api/v1/stores/${store.id}/suppliers`)).json()).data[0].id as string;
-  const pages = [`suppliers/${supplier}`, "dashboard", "inventory", `inventory/${product}`, "inventory/import", "products", `products/${product}`, "sales", "finance", "finance?tab=stock", "finance?tab=missing", "finance?tab=budget", "suppliers", "quotes", "orders", "incoming", "disputes", "documents", "forecast", "forecast/recommendations", "forecast/risk", `forecast/${product}`, "agent", "treasury", "transactions", "audit", "settings", "settings?tab=team", "settings?tab=security", "settings?tab=privacy"];
+  const pages = [`suppliers/${supplier}`, "dashboard", "setup", "setup?step=PRODUCTS", "setup?step=BUDGET", "setup?step=START", "orders/new", "inventory", `inventory/${product}`, "inventory/import", "products", `products/${product}`, "sales", "finance", "finance?tab=stock", "finance?tab=missing", "finance?tab=budget", "suppliers", "quotes", "orders", "incoming", "disputes", "documents", "forecast", "forecast/recommendations", "forecast/risk", `forecast/${product}`, "agent", "treasury", "transactions", "audit", "settings", "settings?tab=team", "settings?tab=security", "settings?tab=privacy"];
   // English country names with accents (São Tomé, Côte d’Ivoire) come from the browser and are correct
   const countries = await page.evaluate((codes) => codes.map((c) => new Intl.DisplayNames("en-SG", { type: "region" }).of(c) ?? c), [...COUNTRY_CODES]);
   for (const url of [order, ...pages.map((p) => `/app/${p}`)]) {

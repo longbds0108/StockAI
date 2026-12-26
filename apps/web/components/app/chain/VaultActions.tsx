@@ -43,12 +43,16 @@ export const Withdraw = (p: Omit<React.ComponentProps<typeof MoveMoney>, "kind">
 type Limits = { maxOrderMinor: string; maxDailyMinor: string; maxPeriodMinor: string; maxLockedMinor: string };
 export function ChangeLimits({ signer, now, ceilings }: { signer: OwnerSigner; now: Limits; ceilings: Limits }) {
   const { t, fmt } = useI18n();
+  // nothing set yet: start from what the contract allows at most, so there is something to lower; the owner reads and signs it
+  const unset = now.maxOrderMinor === "0";
+  const from = unset ? ceilings : now;
   const money = (v: string) => fmt.moneyInput(v, "USDC");
-  const [v, setV] = useState({ maxOrderMinor: money(now.maxOrderMinor), maxDailyMinor: money(now.maxDailyMinor), maxPeriodMinor: money(now.maxPeriodMinor), maxLockedMinor: money(now.maxLockedMinor) });
+  const [v, setV] = useState({ maxOrderMinor: money(from.maxOrderMinor), maxDailyMinor: money(from.maxDailyMinor), maxPeriodMinor: money(from.maxPeriodMinor), maxLockedMinor: money(from.maxLockedMinor) });
   const minor = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fmt.parseMoney(x, "USDC")])) as Record<keyof Limits, string | null>;
   const field = (k: keyof Limits, label: string) => <AmountInput id={`limit-${k}`} label={t(label)} hint={`≤ ${fmt.money(ceilings[k], "USDC")}`} value={v[k]} onValue={(x) => setV((old) => ({ ...old, [k]: x }))} />;
   return (
-    <OwnerAction signer={signer} label={t("treasury.changeLimits")} icon={<SlidersHorizontal size={16} />} valid={Object.values(minor).every((x) => x !== null && x !== "0")} request={() => ({ kind: "SET_POLICY", ...minor })}>
+    <OwnerAction signer={signer} label={t(unset ? "treasury.setLimits" : "treasury.changeLimits")} tone={unset ? "primary" : "ghost"} icon={<SlidersHorizontal size={16} />} valid={Object.values(minor).every((x) => x !== null && x !== "0")} request={() => ({ kind: "SET_POLICY", ...minor })}>
+      {unset && <p className="hint">{t("treasury.limitsSuggested")}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {field("maxOrderMinor", "wallet.perOrder")}
         {field("maxDailyMinor", "wallet.perDay")}
@@ -70,12 +74,12 @@ export function SwitchWorker({ signer }: { signer: OwnerSigner }) {
 }
 
 /** The vault pays a supplier only after the owner checked the address with them and signed for it. */
-export function SupplierWalletSwitch({ signer, wallet }: { signer: OwnerSigner; wallet: { id: string; address: string; status: string; allowed: boolean } }) {
+export function SupplierWalletSwitch({ signer, wallet, tone }: { signer: OwnerSigner; tone?: "primary"; wallet: { id: string; address: string; status: string; allowed: boolean } }) {
   const { t } = useI18n();
   const [checked, setChecked] = useState(false);
   if (wallet.allowed) return <OwnerAction signer={signer} label={t("treasury.remove")} request={() => ({ kind: "SET_SUPPLIER", supplierWalletId: wallet.id, allowed: false })} />;
   return (
-    <OwnerAction signer={signer} label={t("treasury.allow")} disabled={wallet.status !== "VERIFIED"} valid={checked} request={() => ({ kind: "SET_SUPPLIER", supplierWalletId: wallet.id, allowed: true, confirmedByPhone: checked })}>
+    <OwnerAction signer={signer} label={t("treasury.allow")} tone={tone} disabled={wallet.status !== "VERIFIED"} valid={checked} request={() => ({ kind: "SET_SUPPLIER", supplierWalletId: wallet.id, allowed: true, confirmedByPhone: checked })}>
       <p className="break-all rounded-lg bg-canvas px-4 py-3 font-mono text-[13px]">{wallet.address}</p>
       <label className="flex items-start gap-3 text-[14px]">
         <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={checked} onChange={(e) => setChecked(e.target.checked)} />

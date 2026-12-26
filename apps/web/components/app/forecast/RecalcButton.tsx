@@ -63,7 +63,7 @@ export function RecalcButton({ storeId, active, label }: { storeId: string; acti
   const working = run !== null && run.status !== "DONE" && run.status !== "FAILED";
   return (
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
-      <button type="button" className="btn btn-primary btn-sm" onClick={start} disabled={busy || working}>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={start} disabled={busy || working}>
         <RefreshCw size={16} className={working ? "animate-spin" : undefined} aria-hidden />
         {working ? t("forecast.calculating") : (label ?? t("forecast.recalculateForecast"))}
       </button>

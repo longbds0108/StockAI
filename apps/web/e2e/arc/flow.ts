@@ -82,7 +82,7 @@ export async function newArcStore(page: Page, name: string) {
   await page.getByLabel("Tên cửa hàng").fill(name);
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const store = (await (await page.request.get("/api/v1/stores")).json()).data[0] as { id: string; mode: string; currency: string };
   expect(store).toMatchObject({ mode: "ARC_TESTNET", currency: "USDC" });
   const origin = new URL(page.url()).origin;
@@ -108,18 +108,18 @@ export async function sign(page: Page, button: string, opts: { form?: () => Prom
   if (opts.review) await expect(dialog.getByRole("region", { name: /Kiểm tra/ })).toContainText(opts.review, { ignoreCase: true });
   for (const step of opts.twice ? ["Bước 1/2", "Bước 2/2"] : [null]) {
     if (step) await expect(dialog.getByText(step)).toBeVisible({ timeout: 45_000 });
-    await dialog.getByRole("button", { name: "Xác nhận với Circle", exact: true }).click();
+    await dialog.getByRole("button", { name: "Xác nhận bằng ví của tôi", exact: true }).click();
     await confirmAtCircle(page);
   }
-  await expect(page.getByText("Đã xác nhận trên chuỗi.").first()).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Đã xong và đã được kiểm chứng.").first()).toBeVisible({ timeout: 45_000 });
   // the page has already moved on when the button that was pressed no longer applies; otherwise the result stays open
   await dialog.getByRole("button", { name: "Đóng", exact: true }).last().click({ timeout: 3_000 }).catch(() => undefined);
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Đã xác nhận trên chuỗi.")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText("Đã xong và đã được kiểm chứng.")).toHaveCount(0, { timeout: 15_000 });
 }
 
 /** The wallet, opened with a code from the email, then the vault. Returns the wallet's address. */
-export async function openTreasury(page: Page): Promise<Hex> {
+export async function openTreasury(page: Page, amount: bigint): Promise<Hex> {
   await page.goto("/app/treasury");
   const open = page.getByRole("button", { name: "Mở ví bằng mã email" });
   const w = circleWindow(page);
@@ -141,7 +141,12 @@ export async function openTreasury(page: Page): Promise<Hex> {
   await expect(card.getByText("Đã tạo", { exact: true })).toBeVisible({ timeout: 45_000 });
   const address = (await card.locator("code").first().innerText()) as Hex;
 
+  // an empty wallet is told where to get test USDC before anything else
+  await expect(page.getByRole("link", { name: /USDC thử nghiệm/ })).toHaveAttribute("href", "https://faucet.circle.com/");
+  await mint(address, amount);
+  await page.reload();
   await sign(page, "Tạo két");
+  await page.getByText("Chi tiết kỹ thuật và dừng khẩn cấp").click();
   await expect(page.getByText("Địa chỉ két")).toBeVisible();
   return address;
 }
@@ -171,7 +176,6 @@ export async function waitForState(page: Page, label: string) {
 /** from a draft to "supplier confirmed", with the owner and the supplier on their own pages; returns the supplier's link */
 export async function agreeOrder(page: Page, supplier: Page, orderId: string) {
   await page.goto(`/app/orders/${orderId}`);
-  await page.getByRole("button", { name: "Gửi chủ cửa hàng duyệt" }).click();
   await page.getByRole("button", { name: "Duyệt đơn này" }).click();
   await page.getByRole("button", { name: "Tạo liên kết xác nhận" }).click();
   const link = await page.locator("#link-url").inputValue();
@@ -192,11 +196,19 @@ export async function draftOrder(api: Api, supplierId: string, sku: string, qty:
 }
 
 export const setLimits = (page: Page, order: string, day: string, period: string, locked: string) =>
-  sign(page, "Đổi hạn mức", {
+  sign(page, "Đặt hạn mức", {
     form: async () => {
       for (const [k, v] of Object.entries({ maxOrderMinor: order, maxDailyMinor: day, maxPeriodMinor: period, maxLockedMinor: locked })) await page.locator(`#limit-${k}`).fill(v);
     },
   });
+
+/** Asks the server directly, past the page: what the page no longer offers must still be refused. Returns the vault's reason. */
+export async function refusal(page: Page, storeId: string, data: Record<string, unknown>): Promise<string> {
+  const r = await page.request.post(`/api/v1/stores/${storeId}/treasury/prepare`, { headers: { origin: new URL(page.url()).origin, "idempotency-key": randomUUID() }, data });
+  const { error } = await r.json();
+  expect(error?.code).toBe("CHAIN_REFUSED");
+  return error.details.reason;
+}
 
 /** Opens a link afresh. Only the part after "#" tells such links apart, and that alone does not load a page again. */
 export const openLink = async (page: Page, url: string) => {

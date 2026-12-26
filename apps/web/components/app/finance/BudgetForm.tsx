@@ -43,7 +43,7 @@ export function BudgetForm({ storeId, budget }: { storeId: string; budget: { ava
 
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}><PiggyBank size={15} />{t("budget.edit")}</button>
+      <button type="button" className={`btn btn-sm btn-${budget.source === null ? "primary" : "ghost"}`} onClick={() => setOpen(true)}><PiggyBank size={15} />{t("budget.edit")}</button>
       <Drawer open={open} onClose={() => setOpen(false)} title={t("budget.edit")}>
         <Form onSubmit={onSubmit} noValidate className="space-y-5 pb-6">
           {error && <p role="alert" className="alert-error">{error}</p>}

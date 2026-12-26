@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/app/procurement/shared";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { orderTodos } from "@/lib/server/services/next-actions";
 import { listOrders } from "@/lib/server/services/orders";
 
 export const generateMetadata = pageTitle("orders.purchaseOrdersPageTitle");
@@ -15,7 +16,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.read");
-  const orders = await listOrders(access, { status: sp.status, supplierId: sp.supplierId, limit: 100 });
+  const [orders, todos] = await Promise.all([listOrders(access, { status: sp.status, supplierId: sp.supplierId, limit: 100 }), orderTodos(access)]);
+  const mine = new Map(todos.mine.map((x) => [x.orderId, x]));
+  const waiting = new Map(todos.waiting.map((x) => [x.orderId, x]));
   const canCreate = hasPermission(access, "order.create");
 
   return (
@@ -27,7 +30,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       />
       <section className="app-card overflow-hidden">
         {orders.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={t("orders.noPurchaseOrdersYet")} compact>
+          <EmptyState icon={ClipboardList} title={t("orders.noPurchaseOrdersYet")} compact action={canCreate ? <Link href="/app/orders/new" className="btn btn-primary btn-sm">{t("common.createPurchaseOrder")}</Link> : undefined}>
             {t("orders.createAnOrderFromAConfirmed")}
           </EmptyState>
         ) : (
@@ -38,6 +41,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <th>{t("orders.orderNo")}</th>
                   <th>{t("common.supplier")}</th>
                   <th>{t("common.status")}</th>
+                  <th>{t("orders.nextStep")}</th>
                   <th>{t("orders.payTitle")}</th>
                   <th>{t("common.expectedDeliveryDate")}</th>
                   <th className="text-right">{t("orders.total")}</th>
@@ -55,6 +59,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <td data-label={t("common.supplier")}>{o.supplierName}</td>
                     <td data-label={t("common.status")}>
                       <OrderStatusBadge status={o.status} />
+                    </td>
+                    <td data-label={t("orders.nextStep")} className="text-[13px]">
+                      {mine.has(o.id) ? <span className="font-[600]">{t(`guide.${mine.get(o.id)!.task}`)}</span> : waiting.has(o.id) ? <span className="text-muted">{t(`guide.${waiting.get(o.id)!.task}`)}</span> : "—"}
                     </td>
                     <td data-label={t("orders.payTitle")}>
                       {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED", "CANCELED"].includes(o.status) ? (

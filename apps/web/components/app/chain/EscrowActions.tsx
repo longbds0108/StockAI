@@ -16,6 +16,7 @@ export function AuthorizeOrder({ signer, orderId, number, again }: P & { again: 
   const [inspectionDays, setInspectionDays] = useState("3");
   return (
     <OwnerAction signer={signer} order={number} tone="primary" icon={<FileSignature size={16} />} label={t(again ? "escrow.authorizeAgain" : "escrow.authorize")} request={() => ({ kind: "AUTHORIZE_ORDER", orderId, confirmHours: Number(confirmHours), inspectionDays: Number(inspectionDays) })}>
+      <p className="text-[13.5px] leading-relaxed text-muted">{t("escrow.formHint")}</p>
       <div>
         <label htmlFor="escrow-confirm" className="label">{t("escrow.confirmHours")}</label>
         <select id="escrow-confirm" className="input" value={confirmHours} onChange={(e) => setConfirmHours(e.target.value)}>
@@ -33,13 +34,13 @@ export function AuthorizeOrder({ signer, orderId, number, again }: P & { again: 
 }
 
 const PLAIN = {
-  REVOKE_ORDER: { label: "escrow.revoke", tone: "ghost" }, ACCEPT_RECEIPT: { label: "escrow.accept", tone: "primary" }, REFUND_EXPIRED: { label: "escrow.refund", tone: "primary" }, ESCALATE_OVERDUE: { label: "escrow.escalate", tone: "danger" },
-  OPEN_DISPUTE: { label: "escrow.dispute", tone: "danger" }, PROPOSE_CANCEL: { label: "escrow.proposeCancel", tone: "ghost" }, ACCEPT_CANCEL: { label: "escrow.acceptCancel", tone: "primary" },
+  REVOKE_ORDER: { label: "escrow.revoke", tone: "ghost" }, ACCEPT_RECEIPT: { label: "escrow.accept", tone: "primary" }, REFUND_EXPIRED: { label: "escrow.refund", tone: "primary" }, ESCALATE_OVERDUE: { label: "escrow.escalate", tone: "primary" },
+  OPEN_DISPUTE: { label: "escrow.dispute", tone: "primary" }, PROPOSE_CANCEL: { label: "escrow.proposeCancel", tone: "ghost" }, ACCEPT_CANCEL: { label: "escrow.acceptCancel", tone: "primary" },
 } as const;
-export function EscrowStep({ signer, orderId, number, kind, disabled, warning }: P & { kind: keyof typeof PLAIN; disabled?: boolean; warning?: string }) {
+export function EscrowStep({ signer, orderId, number, kind, tone, warning }: P & { kind: keyof typeof PLAIN; tone?: "primary" | "ghost"; warning?: string }) {
   const { t } = useI18n();
   const p = PLAIN[kind];
-  return <OwnerAction signer={signer} order={number} tone={p.tone} label={t(p.label)} disabled={disabled} note={warning} request={() => ({ kind, orderId })} />;
+  return <OwnerAction signer={signer} order={number} tone={tone ?? p.tone} label={t(p.label)} note={warning} request={() => ({ kind, orderId })} />;
 }
 
 export function ProposeSplit({ signer, orderId, number, totalMinor }: P & { totalMinor: string }) {

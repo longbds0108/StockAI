@@ -3,6 +3,7 @@ import { getI18n, getRegion, pageTitle } from "@/lib/i18n/server";
 import { LanguageSwitch } from "@/components/app/RegionFields";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/marketing/Logo";
+import { OpenDemo } from "@/components/app/setup/OpenDemo";
 import { CreateStoreForm } from "@/components/app/CreateStoreForm";
 import { getActor } from "@/lib/server/auth/actor";
 import { getEnv } from "@/lib/server/env";
@@ -34,6 +35,13 @@ export default async function OnboardingPage() {
           </p>
           <CreateStoreForm arcEnabled={getEnv().ENABLE_ARC_TESTNET} />
         </div>
+        <section aria-label={t("demo.try")} className="app-card mt-5 flex flex-col gap-3 p-6 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[15px] font-[620]">{t("demo.try")}</h2>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{t("demo.tryWhy")}</p>
+          </div>
+          <OpenDemo />
+        </section>
         {stores.length > 0 && (
           <a href="/app/dashboard" className="mt-5 block text-center text-[14px] text-muted hover:text-ink">
             {t("onboarding.backToMyStore")}

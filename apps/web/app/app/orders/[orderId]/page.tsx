@@ -1,19 +1,20 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
-import { ArrowLeft, PackageCheck } from "lucide-react";
-import { EscrowPanel } from "@/components/app/chain/EscrowPanel";
-import { OrderActions } from "@/components/app/procurement/OrderActions";
-import { OpenDisputeForm } from "@/components/app/procurement/OrderIssuePanel";
+import { ArrowLeft } from "lucide-react";
+import { TransactionDetails } from "@/components/app/chain/TransactionDetails";
+import { OrderNow } from "@/components/app/procurement/OrderNow";
 import { EvidencePanel } from "@/components/app/procurement/EvidencePanel";
-import { DraftOrderEditForm } from "@/components/app/procurement/DraftOrderEditForm";
-import { OwnerAnswerForm, SupplierLinkPanel } from "@/components/app/procurement/OrderSupplierPanel";
 import { PaymentPanel } from "@/components/app/procurement/PaymentPanel";
 import { OrderStatusBadge } from "@/components/app/procurement/shared";
+import { Fold } from "@/components/ui/Fold";
+import { Stepper } from "@/components/ui/Stepper";
+import { ESCROW_LABEL, ESCROW_TONE } from "@/lib/i18n/chain";
 import { CONFIRM_SOURCE_LABEL, DISPUTE_REASON_LABEL, DISPUTE_STATUS_LABEL, ORDER_EVENT_LABEL } from "@/lib/i18n/procurement";
-import { ownerSigner } from "@/lib/server/chain/signer";
 import { getAppContext } from "@/lib/server/active-store";
+import { nextTask, stagesDone, stagesOf, type Stage } from "@/lib/server/procurement/guide";
 import { orNotFound } from "@/lib/server/procurement/not-found";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { guideOf } from "@/lib/server/services/next-actions";
 import { getOrder } from "@/lib/server/services/orders";
 import { storeToday } from "@/lib/server/services/sales";
 
@@ -26,9 +27,21 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
   const access = await requireStoreAccess(actor, store.id, "order.read");
   const o = await orNotFound(getOrder(access, orderId));
   const a = o.actions;
-  const hasLive = o.links.some((l) => l.active);
   const mayPay = hasPermission(access, "payment.record");
-  const pendingOpen = o.lines.some((l) => l.qtyOpen > 0);
+  const g = guideOf(o, new Date().getTime());
+  const task = nextTask(g);
+  const state = o.escrow?.state?.name ?? null;
+  const ended = o.status === "REJECTED" || o.status === "CANCELED";
+  const seen = (...names: string[]) => o.escrow?.evidence.findLast((v) => names.includes(v.name))?.at ?? null;
+  const shippedAt = seen("OrderShipped") ?? o.events.findLast((e) => e.action === "dispatch")?.at ?? null;
+  const done = stagesDone(g, { approved: o.approvedAt !== null, shipped: shippedAt !== null, paid: o.paymentEntries.length > 0 && g.paymentSettled });
+  const stages = stagesOf(g.arc);
+  // a reported problem is about the goods, wherever the money stands
+  const current = ended ? undefined : o.disputed ? "RECEIVED" : stages.find((s) => !done[s]);
+  const when: Record<Stage, string | null> = {
+    CREATED: o.createdAt, APPROVED: o.approvedAt, CONFIRMED: o.supplierConfirmedAt, SECURED: seen("OrderFunded"), DELIVERY: shippedAt ?? o.receipts[0]?.receivedAt ?? null,
+    RECEIVED: o.receipts.at(-1)?.receivedAt ?? null, PAID: g.arc ? seen("OrderSettled", "OrderPartiallySettled", "DisputeResolved") : (o.paymentEntries.at(-1)?.at ?? null), COMPLETED: o.closedAt,
+  };
 
   return (
     <>
@@ -39,6 +52,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <OrderStatusBadge status={o.status} />
+            {state ? <span className={`badge badge-${ESCROW_TONE[state]}`} data-testid="escrow-state">{t(ESCROW_LABEL[state]!)}</span> : null}
             {o.disputed ? <span className="badge badge-danger">{t("orders.inDispute")}</span> : null}
           </div>
           <h1 className="text-[26px] font-[680] tracking-[-0.03em]">{t("common.order", { number: o.number })}</h1>
@@ -46,31 +60,24 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
             {t("orders.created", { name: o.supplier.name, createdAt: fmt.dateTime(o.createdAt) })}
           </p>
         </div>
-        {a.receive && pendingOpen ? (
-          <Link href={`/app/orders/${o.id}/receive`} className="btn btn-primary btn-sm">
-            <PackageCheck size={16} aria-hidden />{" "}{t("common.receiveGoods")}
-          </Link>
-        ) : null}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="app-card p-4">
-          <p className="text-[12px] text-muted">{t("orders.totalAmount")}</p>
-          <p className="mt-1 text-[20px] font-[660] tabular-nums">{fmt.money(o.totalMinor, o.currency)}</p>
-          <p className="mt-1 text-[12px] text-subtle">{t("orders.goodsDelivery", { subtotalVnd: fmt.money(o.subtotalMinor, o.currency), shippingFeeVnd: fmt.money(o.shippingFeeMinor, o.currency) })}</p>
-        </div>
-        <div className="app-card p-4">
-          <p className="text-[12px] text-muted">{t("common.expectedDeliveryDate")}</p>
-          <p className="mt-1 text-[20px] font-[660]">{fmt.day(o.expectedDeliveryDate)}</p>
-        </div>
-        <div className="app-card p-4">
-          <p className="text-[12px] text-muted">{t("common.deliveryDeadline")}</p>
-          <p className="mt-1 text-[20px] font-[660]">{fmt.dateTime(o.deliveryDeadline)}</p>
-          {o.deliveryOverdue ? <p className="mt-1 text-[12px] font-[580] text-danger">{t("orders.theDeadlineHasPassedAndThere")}</p> : null}
+        <div className="sm:text-right">
+          <p className="num text-[24px] font-[660]">{fmt.money(o.totalMinor, o.currency)}</p>
+          <p className="text-[12.5px] text-subtle">{t("orders.goodsDelivery", { subtotalVnd: fmt.money(o.subtotalMinor, o.currency), shippingFeeVnd: fmt.money(o.shippingFeeMinor, o.currency) })}</p>
         </div>
       </div>
 
-      <section className="app-card mt-6 overflow-hidden">
+      <div className="space-y-5">
+        <div className="app-card px-5 py-4 sm:px-6">
+          <Stepper label={t("guide.timeline")} items={stages.map((s) => ({ key: s, label: t(`guide.stage.${s}`), done: done[s] && s !== current, now: s === current, note: done[s] && when[s] ? fmt.dateTime(when[s]) : undefined }))} />
+        </div>
+
+        <OrderNow access={access} order={o} guide={g} task={task} storeName={store.name} email={actor.email ?? "—"} />
+
+        <section className="app-card overflow-hidden" aria-label={t("order.goods")}>
+          <div className="card-head flex-wrap">
+            <h2 className="card-title">{t("order.goods")}</h2>
+            <p className="text-[12.5px] text-muted">{t("common.expectedDeliveryDate")}: <b className="font-[600] text-ink">{fmt.day(o.expectedDeliveryDate)}</b>{o.deliveryOverdue && <span className="ml-2 font-[580] text-danger">{t("orders.theDeadlineHasPassedAndThere")}</span>}</p>
+          </div>
         <div className="overflow-x-auto">
           <table className="data-table is-stacked">
             <thead>
@@ -105,7 +112,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
         </div>
       </section>
 
-      {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) && (o.status !== "CANCELED" || o.paymentEntries.length > 0) ? (
+        <div id="payment" className="scroll-mt-28 empty:hidden [&>section]:mt-0">
+        {o.payment && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) && (o.status !== "CANCELED" || o.paymentEntries.length > 0) ? (
         <PaymentPanel
           key={o.version}
           storeId={store.id}
@@ -123,48 +131,34 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
           showBlock={a.close}
         />
       ) : null}
+        </div>
 
-      {o.escrow && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) ? <EscrowPanel order={o} e={o.escrow} signer={await ownerSigner(access)} storeId={store.id} now={new Date().getTime()} /> : null}
+        {o.escrow && !["DRAFT", "PENDING_APPROVAL", "REJECTED"].includes(o.status) && (
+          <Fold id="transaction" title={t("order.transaction")} open={o.escrow.operations.some((x) => x.state === "NEEDS_REVIEW")}><TransactionDetails e={o.escrow} storeId={store.id} /></Fold>
+        )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="app-card space-y-5 p-5">
-          <h2 className="text-[15px] font-[620]">{t("orders.nextStep")}</h2>
-          {o.status === "APPROVED" && o.confirmations.at(-1)?.decision === "CHANGE_REQUESTED" && o.confirmations.at(-1)?.revision === o.revision ? (
-            <p role="status" className="rounded-lg bg-primary-light px-4 py-3 text-[13px]">{t("order.changeOpen")}</p>
-          ) : null}
-          {a.edit ? (
-            <div className="space-y-3 border-b border-line-soft pb-5">
-              <h3 className="text-[14px] font-[620]">{t("orders.editDraftOrder")}</h3>
-              <p className="text-[12.5px] text-muted">{t("orders.youCanEditOnlyWhileThe")}</p>
-              <DraftOrderEditForm storeId={store.id} orderId={o.id} version={o.version} note={o.note} lines={o.lines} />
-            </div>
-          ) : null}
-          <OrderActions
-            storeId={store.id}
-            orderId={o.id}
-            version={o.version}
-            revision={o.revision}
-            contentHash={o.contentHash}
-            flags={{ submit: a.submit, approve: a.approve, reject: a.reject, cancel: a.cancel, dispatch: a.dispatch, review: a.review, resumeReview: a.resumeReview, close: a.close, revise: a.revise }}
-          />
-          {a.createSupplierLink || o.canLinkForEscrow ? (
-            <div className="border-t border-line-soft pt-5">
-              <h3 className="mb-1 text-[14px] font-[620]">{t("orders.confirmWithTheSupplier")}</h3>
-              <p className="mb-4 text-[12.5px] text-muted">{t("orders.sendAPrivateLinkByZalo")}</p>
-              <SupplierLinkPanel storeId={store.id} orderId={o.id} hasLiveLink={hasLive} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${store.name} · ${o.number}`} flags={{ create: a.createSupplierLink || o.canLinkForEscrow, revoke: a.createSupplierLink || o.canLinkForEscrow }} />
-            </div>
-          ) : null}
-          {a.recordSupplierAnswer ? (
-            <div className="border-t border-line-soft pt-5">
-              <h3 className="mb-1 text-[14px] font-[620]">{t("orders.recordAnAnswerByPhoneOr")}</h3>
-              <p className="mb-4 text-[12.5px] text-muted">{t("orders.whenTheSupplierAnswersOutsideThe")}</p>
-              <OwnerAnswerForm storeId={store.id} orderId={o.id} />
-            </div>
-          ) : null}
-        </section>
+        {!["DRAFT", "PENDING_APPROVAL"].includes(o.status) && (
+          <Fold title={t("orders.deliveryEvidence")} badge={o.proofs.length > 0 && <span className="badge badge-neutral">{o.proofs.length}</span>}>
+            <EvidencePanel storeId={store.id} orderId={o.id} proofs={o.proofs} canRecord={a.receive || a.openDispute} />
+          </Fold>
+        )}
 
-        <section className="app-card space-y-5 p-5">
-          <h2 className="text-[15px] font-[620]">{t("orders.historyAndConfirmations")}</h2>
+        <Fold title={t("orders.historyAndConfirmations")}>
+          <div className="space-y-5">
+          {o.disputes.length > 0 ? (
+            <ul className="space-y-2 text-[13px]">
+              {o.disputes.map((d) => (
+                <li key={d.id} className="rounded-lg bg-canvas/60 px-3 py-2">
+                  {t("orders.dispute", { value: t(DISPUTE_REASON_LABEL[d.reason] ?? d.reason), value2: t(DISPUTE_STATUS_LABEL[d.status] ?? d.status) })}
+                  {d.evidenceHash ? (
+                    <span className="block font-mono text-[11.5px] text-subtle">
+                      {t("orders.evidenceAtOpeningItemsHashCaptured", { evidenceCount: d.evidenceCount, value: d.evidenceHash.slice(0, 16), evidenceSnapshotAt: fmt.dateTime(d.evidenceSnapshotAt) })}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {o.confirmations.length > 0 ? (
             <ul className="space-y-2 text-[13px]">
               {o.confirmations.map((c) => (
@@ -206,32 +200,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ or
               </ul>
             </div>
           ) : null}
-          <div className="border-t border-line-soft pt-4">
-            <h3 className="mb-3 text-[14px] font-[620]">{t("orders.deliveryEvidence")}</h3>
-            <EvidencePanel storeId={store.id} orderId={o.id} proofs={o.proofs} canRecord={a.receive || a.openDispute} />
           </div>
-          {o.disputes.length > 0 ? (
-            <ul className="space-y-2 text-[13px]">
-              {o.disputes.map((d) => (
-                <li key={d.id} className="rounded-lg bg-canvas/60 px-3 py-2">
-                  {t("orders.dispute", { value: t(DISPUTE_REASON_LABEL[d.reason] ?? d.reason), value2: t(DISPUTE_STATUS_LABEL[d.status] ?? d.status) })}
-                  {d.evidenceHash ? (
-                    <span className="block font-mono text-[11.5px] text-subtle">
-                      {t("orders.evidenceAtOpeningItemsHashCaptured", { evidenceCount: d.evidenceCount, value: d.evidenceHash.slice(0, 16), evidenceSnapshotAt: fmt.dateTime(d.evidenceSnapshotAt) })}
-                    </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {a.openDispute ? (
-            <div className="space-y-4 border-t border-line-soft pt-5">
-              <h3 className="text-[14px] font-[620]">{t("common.openADispute")}</h3>
-              <p className="text-[12.5px] text-muted">{t("orders.aDisputeIsOnlyARecord")}</p>
-              <OpenDisputeForm storeId={store.id} orderId={o.id} />
-            </div>
-          ) : null}
-        </section>
+        </Fold>
       </div>
     </>
   );

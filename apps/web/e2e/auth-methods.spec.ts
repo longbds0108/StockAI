@@ -39,7 +39,7 @@ test("the code signs in, once, and the same email comes back to the same account
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng OTP");
   await page.getByLabel("Quốc gia").selectOption("VN");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   await page.goto("/app/settings?tab=security");
   await expect(page.getByText("Mã qua email")).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();

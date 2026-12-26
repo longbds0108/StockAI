@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AlertTriangle, Boxes, ClipboardCheck, LineChart, PackageX, ShieldAlert } from "lucide-react";
 import { DaysBars } from "@/components/app/forecast/Charts";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
-import { ForecastTabs } from "@/components/app/forecast/ForecastTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -46,7 +45,6 @@ export default async function ForecastPage() {
         action={canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined}
       />
 
-      <ForecastTabs active="overview" />
 
       {f.store.isSynthetic && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-line px-4 py-3 text-[13px]">

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
-import { addBrowserWallet, agreeOrder, fits, mint, newArcStore, openLink, openTreasury, orderState, plusDays, proveSupplierWallet, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
+import { addBrowserWallet, agreeOrder, fits, newArcStore, openLink, openTreasury, orderState, plusDays, proveSupplierWallet, refusal, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
 import { SUPPLIER } from "./keys";
 
 /**
@@ -12,7 +12,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
   const other = await browser.newContext();
   const supplierWallet = await addBrowserWallet(other, SUPPLIER.key);
   const supplier = await other.newPage();
-  const { api } = await newArcStore(page, "Golden E2E (SYNTHETIC)"); // 1, 2
+  const { api, storeId } = await newArcStore(page, "Golden E2E (SYNTHETIC)"); // 1, 2
 
   const ids: Record<string, string> = {};
   await test.step("3–6: products, invoice, reviewed figures, stock", async () => {
@@ -83,7 +83,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await expect(proposal).toContainText("NCC Giá Tốt (SYNTHETIC)");
     await shot(page, "01-assistant-proposal");
     expect(await api("GET", "orders")).toHaveLength(0); // the assistant created nothing
-    await proposal.getByRole("link", { name: "Xem lại và tạo đơn nháp" }).click();
+    await proposal.getByRole("link", { name: "Xem lại và đặt hàng" }).click();
     const input = page.getByLabel("Số lượng Coca-Cola lon 330ml");
     await expect(input).toHaveValue(/^[1-9]\d*$/);
     await page.getByRole("button", { name: "Tạo đơn nháp" }).click();
@@ -100,9 +100,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
   });
 
   await test.step("14–17: wallet by email code, vault, deposit, limits", async () => {
-    const wallet = await openTreasury(page);
-    await mint(wallet, 5_000_000n);
-    await page.reload();
+    const wallet = await openTreasury(page, 5_000_000n);
     await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("3"), review: "3,00 USDC", twice: true });
     await expect(page.getByText("3,00 USDC").first()).toBeVisible();
     expect(await usdcOf(wallet)).toBe(2_000_000n);
@@ -113,7 +111,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     const dialog = page.getByRole("dialog");
     await page.locator("#vault-withdraw").fill("1");
     await dialog.getByRole("button", { name: "Tiếp tục" }).click();
-    await dialog.getByRole("button", { name: "Xác nhận với Circle", exact: true }).click();
+    await dialog.getByRole("button", { name: "Xác nhận bằng ví của tôi", exact: true }).click();
     await page.frameLocator("#sdkIframe").getByRole("button", { name: "Close window" }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
     expect(await usdcOf(wallet)).toBe(2_000_000n);
@@ -124,37 +122,40 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
 
   await test.step("18: the supplier's wallet", () => proveSupplierWallet(page, supplier, supplierId, supplierWallet));
 
-  await test.step("19: over the limit nothing is signed; within it the owner authorizes", async () => {
+  await test.step("19: over the limit nothing is signed; the limit is changed right there, then the owner authorizes", async () => {
     await page.goto(`/app/orders/${orderId}`);
-    await page.getByRole("button", { name: "Uỷ quyền trả tiền" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Tiếp tục" }).click();
-    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Số tiền vượt hạn mức một đơn.");
-    await page.goto("/app/treasury");
+    const ready = page.getByTestId("pay-readiness");
+    await expect(ready).toContainText("Hạn mức một đơn của bạn là 0,01 USDC");
+    await expect(page.getByRole("button", { name: "Giữ tiền cho đơn này" })).toHaveCount(0);
+    expect(await refusal(page, storeId, { kind: "AUTHORIZE_ORDER", orderId })).toBe("OrderCapExceeded");
+    await shot(page, "03-order-over-limit");
     await sign(page, "Đổi hạn mức", { form: () => page.locator("#limit-maxOrderMinor").fill("1,5") });
-    await page.goto(`/app/orders/${orderId}`);
-    await sign(page, "Uỷ quyền trả tiền", { form: async () => {}, review: supplierWallet });
+    await sign(page, "Giữ tiền cho đơn này", { form: async () => {}, review: supplierWallet });
   });
 
   await test.step("20–21: the payment worker locks the money, once", async () => {
-    await waitForState(page, "Tiền đã khoá");
-    await expect(page.getByTestId("escrow-evidence").getByText("Khoá tiền ký quỹ")).toHaveCount(1);
+    await waitForState(page, "Tiền đã được giữ");
+    await page.getByText("Chi tiết giao dịch").click();
+    await expect(page.getByTestId("escrow-evidence").getByText("Giữ USDC cho đơn")).toHaveCount(1);
     await shot(page, "03-order-funded");
   });
 
   await test.step("22: the supplier confirms and ships on the chain", async () => {
     await openLink(supplier, link);
-    await expect(orderState(supplier)).toHaveText("Tiền đã khoá");
-    await supplier.getByRole("button", { name: "Xác nhận trên chuỗi" }).click();
-    await expect(orderState(supplier)).toHaveText("Nhà cung cấp đã xác nhận", { timeout: 30_000 });
+    await expect(orderState(supplier)).toHaveText("Tiền đã được giữ");
+    await supplier.getByRole("button", { name: "Nhận đơn và cam kết giao" }).click();
+    await expect(orderState(supplier)).toHaveText("Nhà cung cấp đã nhận", { timeout: 30_000 });
     await supplier.getByLabel("Mã vận đơn hoặc số phiếu giao").fill("VD-SYN-1");
-    await supplier.getByRole("button", { name: "Báo đã giao đi trên chuỗi" }).click();
+    await supplier.getByRole("button", { name: "Báo đã gửi hàng" }).click();
     await expect(orderState(supplier)).toHaveText("Đang giao", { timeout: 30_000 });
     await shot(supplier, "04-supplier-shipped");
   });
 
   await test.step("23–24: goods counted in, stock moves once, nothing is paid by that alone", async () => {
     await waitForState(page, "Đang giao");
-    await expect(page.getByRole("button", { name: "Nhận hàng và trả tiền" })).toBeDisabled();
+    // paying is not offered before the goods are counted, and the way to count them is
+    await expect(page.getByRole("button", { name: "Trả tiền cho nhà cung cấp" })).toHaveCount(0);
+    await expect(page.getByTestId("order-now").getByRole("link", { name: "Ghi nhận hàng nhập" })).toBeVisible();
     await page.goto(`/app/orders/${orderId}/receive`);
     await page.getByLabel("Số phiếu giao hàng").fill("PGH-GOLDEN-1");
     await page.getByRole("button", { name: "Ghi nhận hàng nhập" }).click();
@@ -164,7 +165,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
   });
 
   await test.step("25–27: the owner releases the payment; chain and database agree", async () => {
-    await sign(page, "Nhận hàng và trả tiền", { review: supplierWallet });
+    await sign(page, "Trả tiền cho nhà cung cấp", { review: supplierWallet });
     await expect(orderState(page)).toHaveText("Đã trả nhà cung cấp");
     expect(await usdcOf(supplierWallet)).toBe(total);
     expect(await onHand()).toBe(8 + qty);
@@ -172,8 +173,8 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await expect(page.getByTestId("escrow-evidence").getByRole("link")).toHaveCount(0);
     await shot(page, "05-order-paid");
     await page.goto("/app/treasury");
-    await page.getByRole("button", { name: "Đối chiếu với chuỗi" }).click();
-    await expect(page.getByText(/Không có khác biệt tại khối/)).toBeVisible();
+    await page.getByRole("button", { name: "Kiểm tra thanh toán" }).click();
+    await expect(page.getByText(/Khớp hoàn toàn với/)).toBeVisible();
     await page.goto("/app/transactions");
     await expect(page.getByRole("region", { name: /./ }).filter({ hasText: "Đã trả nhà cung cấp" }).first()).toBeVisible();
     await expect(page.getByText("Trả tiền nhà cung cấp").first()).toBeVisible();
