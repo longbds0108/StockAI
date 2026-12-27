@@ -85,6 +85,10 @@
   transform: translate(var(--look-x, 0), var(--look-y, 0));
   transition: transform 180ms ease-out;
 }
+/* at the edge it looks into the page, so that both eyes are in sight */
+.mascot[data-still] .face {
+  transform: translate(-7px, 0);
+}
 .lids,
 .left,
 .right {

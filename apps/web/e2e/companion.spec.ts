@@ -113,6 +113,15 @@ test("can be folded away, hidden, and brought back", async ({ page }) => {
   await panel.getByRole("button", { name: "Thu gọn vào cạnh màn hình" }).click();
   await page.reload();
   await expect(bot).toHaveAttribute("data-spot", "aside");
+  // at the edge both eyes stay in sight
+  await page.mouse.move(100, 200);
+  await expect(async () => {
+    const width = await page.evaluate(() => window.innerWidth);
+    for (const eye of await bot.locator("path").all()) {
+      const b = (await eye.boundingBox())!;
+      expect(b.x + b.width).toBeLessThan(width);
+    }
+  }).toPass({ timeout: 5000 });
   await ball.click();
   await panel.getByRole("button", { name: "Ẩn trên mọi trang" }).click();
   await expect(bot).toHaveCount(0);

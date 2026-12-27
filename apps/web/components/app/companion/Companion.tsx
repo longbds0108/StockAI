@@ -22,8 +22,8 @@ const HOME = "/app/dashboard";
 /** the assistant's own page: the chat there takes the place of the panel */
 const CHAT_PAGE = "/app/agent";
 const GREETED_KEY = "stockai.companion.greeted";
-/** px that stay in sight when it steps aside */
-const PEEK = 24;
+/** the part of the ball that stays in sight: when it steps aside by itself, and when it was folded away. Both eyes always show. */
+const PEEK = { aside: 0.8, folded: 0.64 };
 const ENTER_MS = 640;
 const HOLD_MS = 2100;
 const DOCK_MS = 900;
@@ -121,7 +121,7 @@ function Companion({ store, mode, folded, mood, tell, listen }: InnerProps) {
   const placeFor = useCallback(
     (where: "corner" | "aside" | "panel" | "centre"): Place => {
       const c = corner();
-      if (where === "aside") return { ...c, x: window.innerWidth - PEEK + (c.scale * BALL) / 2 };
+      if (where === "aside") return { ...c, x: window.innerWidth + c.scale * BALL * (0.5 - PEEK[folded ? "folded" : "aside"]) };
       if (where === "panel" && panel.current && slot.current) {
         // layout values: the panel may still be sliding in
         const s = slot.current;
@@ -133,7 +133,7 @@ function Companion({ store, mode, folded, mood, tell, listen }: InnerProps) {
       }
       return c;
     },
-    [corner],
+    [corner, folded],
   );
   const css = useCallback((p: Place) => {
     const a = anchor.current!;
