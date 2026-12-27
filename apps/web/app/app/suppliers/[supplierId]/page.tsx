@@ -48,7 +48,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
       </Link>
       <PageHeader
         title={s.name}
-        subtitle={t("orders.contact", { value: t(CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel), value2: s.phone ? ` · ${s.phone}` : "", value3: `${s.zalo ? ` · Zalo ${s.zalo}` : ""}${s.email ? ` · ${s.email}` : ""}${s.country ? ` · ${new Intl.DisplayNames([locale], { type: "region" }).of(s.country)}` : ""}` })}
+        subtitle={t("orders.contact", { value: t(CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel), value2: s.phone ? ` · ${s.phone}` : "", value3: `${s.zalo ? ` · ${t("common.messagingApp")}: ${s.zalo}` : ""}${s.email ? ` · ${s.email}` : ""}${s.country ? ` · ${new Intl.DisplayNames([locale], { type: "region" }).of(s.country)}` : ""}` })}
         action={usable && hasPermission(access, "order.create") ? <Link href={`/app/orders/new?quote=${usable.id}`} className="btn btn-primary">{t("supplier.order")}</Link> : undefined}
         meta={s.trusted ? <span className="badge badge-success">{t("common.trusted")}</span> : undefined}
       />

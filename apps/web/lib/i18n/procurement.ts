@@ -57,7 +57,7 @@ export const TRUST_LABEL: Record<string, string> = {
   INSUFFICIENT_EVIDENCE: "orders.notEnoughDataForAScore",
 };
 
-export const CHANNEL_LABEL: Record<string, string> = { PHONE: "common.phoneCall", ZALO: "common.zalo", EMAIL: "common.email" };
+export const CHANNEL_LABEL: Record<string, string> = { PHONE: "common.phoneCall", /** any messaging app; the stored name is from when it was Zalo only */ ZALO: "common.messagingApp", EMAIL: "common.email" };
 
 /** payments recorded by hand (spec 6.2); none of these says that a bank confirmed anything */
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {

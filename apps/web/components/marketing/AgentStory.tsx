@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sparkles } from "lucide-react";
 
-type Step = { name: string; count: string; title: string; text: string; visual: ReactNode };
+type Step = { name: string; count: string; title: string; visual: ReactNode };
 
 /** The steps scroll past; on a wide screen their picture stays in view and changes with them. */
 export function AgentStory({ steps }: { steps: Step[] }) {
@@ -25,19 +25,18 @@ export function AgentStory({ steps }: { steps: Step[] }) {
     <div className="mt-8 grid lg:mt-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-20">
       <ol ref={list} className="story-rail relative space-y-9 lg:space-y-0" style={{ "--at": (active + 1) / steps.length } as React.CSSProperties}>
         {steps.map((s, i) => (
-          <li key={s.name} data-step={i} className="relative lg:flex lg:min-h-[52vh] lg:flex-col lg:justify-center lg:pl-16">
+          <li key={s.name} data-step={i} className="relative lg:flex lg:min-h-[44vh] lg:flex-col lg:justify-center lg:pl-16">
             <span
               aria-hidden
               className={`absolute top-1/2 left-0 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[14px] font-semibold transition-colors duration-300 lg:inline-flex ${i <= active ? "bg-primary-deep text-white" : "bg-white text-muted ring-1 ring-line"}`}
             >
               {i + 1}
             </span>
-            <p className="text-[14px] text-muted">{s.count}</p>
+            <p className="text-[14px] text-muted lg:hidden">{s.count}</p>
             <h3 className="mt-1">
               <span className="block text-[32px] leading-[1.1] font-bold tracking-[-0.03em] text-primary-deep lg:text-[48px]">{s.name}</span>
               <span className="mt-2 block text-[20px] leading-[1.3] font-semibold">{s.title}</span>
             </h3>
-            <p className="mt-2 max-w-[30rem] text-[16px] leading-[1.6] text-muted">{s.text}</p>
             <div className="tile mt-4 lg:hidden">{s.visual}</div>
           </li>
         ))}

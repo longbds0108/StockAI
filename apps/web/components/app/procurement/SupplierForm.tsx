@@ -63,11 +63,11 @@ export function SupplierForm({ storeId }: { storeId: string }) {
           <Labeled id="s-channel" label={t("common.preferredContactChannel")}>
             <select id="s-channel" name="preferredChannel" defaultValue="PHONE" className="input">
               <option value="PHONE">{t("common.phoneCall")}</option>
-              <option value="ZALO">{t("common.zalo")}</option>
+              <option value="ZALO">{t("common.messagingApp")}</option>
               <option value="EMAIL">{t("common.email")}</option>
             </select>
           </Labeled>
-          <Labeled id="s-zalo" label={t("common.zalo")} hint={t("orders.zaloNumberOrDisplayNameMay")}>
+          <Labeled id="s-zalo" label={t("common.messagingApp")} hint={t("orders.messagingAppHint")}>
             <input id="s-zalo" name="zalo" maxLength={30} className="input" />
           </Labeled>
           <Labeled id="s-email" label={t("common.email")}>

@@ -21,7 +21,7 @@ Phần 2 dùng một cửa hàng đã có két và đã cho phép ví nhà cung 
 | 0:45 | **Xem hàng sắp hết**: bấm **Mở** | Mặt hàng nào sắp hết, còn bán được mấy ngày, nên nhập bao nhiêu |
 | 1:30 | Quay lại Tổng quan. Ở mục **Đặt hàng từ nhà cung cấp mẫu**, bấm **Mở** | Số lượng điền sẵn, hai nhà cung cấp được so giá, tổng tiền được đối chiếu với ngân sách |
 | 2:15 | Bấm **Tạo và duyệt đơn** | Trang đơn hàng, với thanh các bước và một việc cần làm |
-| 2:45 | Mở **Ghi nhận qua điện thoại hoặc Zalo**, ghi "Đã gọi, đồng ý", bấm **Ghi nhận câu trả lời** | Đơn chuyển sang bước giữ tiền. Dừng ở đây |
+| 2:45 | Mở **Ghi nhận qua điện thoại hoặc tin nhắn**, ghi "Đã gọi, đồng ý", bấm **Ghi nhận câu trả lời** | Đơn chuyển sang bước giữ tiền. Dừng ở đây |
 | 3:30 | Bấm **Về …** trên dải màu vàng | Trở lại cửa hàng của bạn |
 
 ## Phần 2. Một đơn thật với USDC thử nghiệm

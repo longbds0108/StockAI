@@ -69,6 +69,12 @@ test("setup guide: store, products, budget; leaving half-way comes back to the m
   await now.getByRole("button", { name: "Tạo liên kết xác nhận" }).click();
   await expect(now.getByText("gửi tin nhắn này cho nhà cung cấp")).toBeVisible();
   await expect(now.getByRole("button", { name: "Sao chép tin nhắn" })).toBeVisible();
+  // any app will do: the message with the link opens in the person's own one
+  for (const [name, start] of [["WhatsApp", "https://wa.me/"], ["Telegram", "https://t.me/share/url?url=http"]] as const) {
+    const href = (await now.getByRole("link", { name }).getAttribute("href"))!;
+    expect(href.startsWith(start)).toBe(true);
+    expect(new URL(href).searchParams.get("text")).toContain("Xác nhận đơn tại: http");
+  }
   await expect(now.getByLabel("Nội dung tin nhắn")).toContainText("Trà thử (SYNTHETIC): 10");
   await page.reload();
   await expect(now).toContainText("Liên kết cũ sẽ hết hiệu lực");

@@ -77,7 +77,7 @@ export function SupplierEditForm({ storeId, supplier }: { storeId: string; suppl
       <Labeled id="se-phone" label={t("common.phoneNumber")}>
         <input id="se-phone" name="phone" maxLength={30} defaultValue={supplier.phone ?? ""} className="input" />
       </Labeled>
-      <Labeled id="se-zalo" label={t("common.zalo")}>
+      <Labeled id="se-zalo" label={t("common.messagingApp")} hint={t("orders.messagingAppHint")}>
         <input id="se-zalo" name="zalo" maxLength={30} defaultValue={supplier.zalo ?? ""} className="input" />
       </Labeled>
       <Labeled id="se-email" label={t("common.email")}>

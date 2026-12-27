@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Copy, Link2, Mail, MessageCircle, MessageSquare, Send } from "lucide-react";
 import { COLA, DELIVERED, FRIDAY, HISTORY, ORDER, RECEIPT, sampleFormats, SUPPLIER_A } from "@/lib/landing/sample";
 import { type Photo as Source, PHOTOS } from "@/lib/landing/photos";
 import { getI18n } from "@/lib/i18n/server";
@@ -8,6 +9,8 @@ import { ShelfTag } from "./ShelfTag";
 export async function DailyWork() {
   const { t, language } = await getI18n();
   const f = sampleFormats(language);
+  // the ways SendText offers in the app
+  const ways = [["WhatsApp", MessageCircle], ["Telegram", Send], [t("common.email"), Mail], ["SMS", MessageSquare], [t("landing.send.copy"), Copy]] as const;
   return (
     <section className="section container-page">
       <h2 className="title mx-auto max-w-[22ch] text-center">{t("landing.dailyTitle")}</h2>
@@ -52,13 +55,27 @@ export async function DailyWork() {
         </Job>
 
         <Job title={t("landing.sendTitle")} text={t("landing.sendText")} photo={PHOTOS.trolley} alt={t("landing.altSend")}>
-          <h4 className="text-[14px] font-semibold">
-            {t("landing.zalo.title", { supplier: t(SUPPLIER_A.name) })}
-            <span className="block text-[12px] font-normal text-muted">{t("landing.zalo.state")}</span>
-          </h4>
-          <p className="mt-3 rounded-xl rounded-bl-sm bg-blush px-4 py-3 text-[14px] leading-[1.6]">
-            {t("landing.zalo.text", { code: ORDER.code, item: t(ORDER.item), packs: COLA.packs, size: COLA.packSize, units: COLA.units, total: f.money(SUPPLIER_A.total), day: f.weekdayLong(FRIDAY) })}
-          </p>
+          <div className="max-w-[24rem] rounded-xl rounded-bl-sm bg-blush p-4 text-[14px] leading-[1.6]">
+            <p className="text-balance">{t("landing.send.message", { code: ORDER.code })}</p>
+            <div className="mt-3 flex items-center gap-3 rounded-lg bg-white p-3">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-deep text-white" aria-hidden>
+                <Link2 size={18} />
+              </span>
+              <p className="leading-[1.4] font-semibold">
+                {t("landing.send.card")}
+                <span className="block text-[12px] font-normal text-muted">{t("landing.send.summary", { units: COLA.units, total: f.money(SUPPLIER_A.total), day: f.weekdayLong(FRIDAY) })}</span>
+              </p>
+            </div>
+          </div>
+          <ul className="mt-4 flex flex-wrap gap-2 text-[14px] font-medium" aria-label={t("landing.send.ways")}>
+            {ways.map(([name, Icon]) => (
+              <li key={name} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1.5">
+                <Icon size={15} className="text-primary-deep" aria-hidden />
+                {name}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-[12px] text-muted">{t("landing.send.state")}</p>
         </Job>
       </div>
     </section>

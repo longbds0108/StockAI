@@ -24,7 +24,7 @@ export async function Hero() {
       <h1 className="rise mx-auto max-w-[18ch] text-[40px] leading-[1.05] font-bold tracking-[-0.04em] text-balance lg:text-[72px] lg:leading-[1.02]" style={delay(60)}>
         {t("landing.heroTitle")}
       </h1>
-      <p className="rise mx-auto mt-5 max-w-[34rem] text-[16px] leading-[1.6] text-body lg:mt-6 lg:text-[20px]" style={delay(120)}>
+      <p className="rise mx-auto mt-5 max-w-[34rem] text-balance text-[16px] leading-[1.6] text-body lg:mt-6 lg:text-[20px]" style={delay(120)}>
         {t("landing.heroText")}
       </p>
       <div className="rise mt-6 flex flex-wrap justify-center gap-3 lg:mt-8" style={delay(180)}>

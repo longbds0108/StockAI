@@ -4,18 +4,16 @@ import { AgentStory } from "./AgentStory";
 
 /** Coca-Cola from a low shelf to an order that waits for approval. Drawn on the server; only the scrolling runs in the browser. */
 export async function AgentSection() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
+  const { t } = await getI18n();
   const steps = [
-    { name: t("landing.detect"), title: t("landing.detectTitle"), text: t("landing.detectText", { perDay: COLA.perDay, onHand: COLA.onHand, days: f.number(COLA.daysLeft) }), visual: <Detect /> },
-    { name: t("landing.calculate"), title: t("landing.calculateTitle"), text: t("landing.calculateText"), visual: <Calculate /> },
-    { name: t("landing.compare"), title: t("landing.compareTitle"), text: t("landing.compareText"), visual: <Compare /> },
-    { name: t("landing.approve"), title: t("landing.approveTitle"), text: t("landing.approveText"), visual: <Approve /> },
+    { name: t("landing.detect"), title: t("landing.detectTitle"), visual: <Detect /> },
+    { name: t("landing.calculate"), title: t("landing.calculateTitle"), visual: <Calculate /> },
+    { name: t("landing.compare"), title: t("landing.compareTitle"), visual: <Compare /> },
+    { name: t("landing.approve"), title: t("landing.approveTitle"), visual: <Approve /> },
   ].map((s, i, all) => ({ ...s, count: t("landing.step", { n: i + 1, total: all.length }) }));
   return (
     <section className="section container-page" id="how-it-works">
       <h2 className="title mx-auto max-w-[22ch] text-center">{t("landing.flowTitle")}</h2>
-      <p className="mx-auto mt-4 max-w-[36rem] text-center text-[16px] leading-[1.6] text-muted lg:text-[20px]">{t("landing.flowText")}</p>
       <AgentStory steps={steps} />
     </section>
   );

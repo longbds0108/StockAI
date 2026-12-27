@@ -95,7 +95,7 @@ export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subj
 }
 
 /**
- * The owner records what the supplier said on the phone or Zalo. It is stored as OWNER_PHONE,
+ * The owner records what the supplier said on the phone or in a message. It is stored as OWNER_PHONE,
  * separate from an answer the supplier gave through the link.
  */
 export function OwnerAnswerForm({ storeId, orderId }: { storeId: string; orderId: string }) {
