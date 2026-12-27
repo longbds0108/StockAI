@@ -13,7 +13,7 @@ Dành cho chủ dự án. Chỉ dùng **USDC thử nghiệm**, chuỗi 5042002. 
 | Mạng | Arc **Testnet**, chain ID `5042002`, RPC `https://rpc.testnet.arc.io` |
 | USDC | `0x3600000000000000000000000000000000000000`, 6 chữ số thập phân |
 | Hợp đồng gốc `MerchantVaultFactory` | `0x0bd45A90a94d8D5B68cccc637E07D739571Cb2c1`, đã deploy, phí 0,469821 USDC |
-| Tên miền | Demo biệt lập: `localhost`. Bản công khai sau đó: `stockai-bay.vercel.app` |
+| Tên miền | Demo biệt lập: `localhost`. Bản công khai: `stockai.fun` (từ 27/12/2026; địa chỉ cũ `stockai-bay.vercel.app` chuyển sang đây) |
 | Tranh chấp không ai quyết | Tiền của đơn bị khóa vô thời hạn. Chủ dự án chấp nhận **chỉ cho testnet**, không chấp nhận cho mainnet hay tài sản thật |
 
 ### Hạn mức có hai lớp

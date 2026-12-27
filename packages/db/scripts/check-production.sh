@@ -114,7 +114,7 @@ file="$evidence_dir/$(date +%Y%m%d-%H%M%S)-read-only-check.txt"
 echo "Bằng chứng (không có dữ liệu khách hàng hay mật khẩu): $file"
 if grep -q '^bug_product|' "$tmp/out"; then
   say "" "--- Phần dưới đây chỉ dành cho bạn, không cần gửi cho ai ---" "Script KHÔNG tự sửa. Mở từng sản phẩm, đếm hàng thật rồi bấm “Kiểm kê”:"
-  sed -n 's#^bug_product|\([^ ]*\) \(.*\)$#  https://stockai-bay.vercel.app/app/inventory/\1  (có thể lệch, thử cộng \2)#p' "$tmp/out"
+  sed -n 's#^bug_product|\([^ ]*\) \(.*\)$#  https://stockai.fun/app/inventory/\1  (có thể lệch, thử cộng \2)#p' "$tmp/out"
   say "--- Hết phần chỉ dành cho bạn ---"
 fi
 if [ "$bad" = 0 ]; then say "" "XONG. Tất cả đều đạt. Không có gì bị thay đổi."; else stop "$bad mục chưa đạt. Không có gì bị thay đổi. Hãy gửi lại các dòng ĐẠT/LỖI/TIN ở trên."; fi

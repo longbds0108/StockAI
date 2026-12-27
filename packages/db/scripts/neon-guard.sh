@@ -8,7 +8,7 @@ test_mode="${SETUP_NEON_TEST:-}" # the scripts' own test: a local server
 evidence_dir="$repo/.data/migration-evidence" # ignored by Git
 # a local rehearsal must never count as the proof that --production asks for
 [ -z "$test_mode" ] || evidence_dir="$repo/.data/migration-evidence-test"
-health_url="https://stockai-bay.vercel.app/api/health/ready"
+health_url="https://stockai.fun/api/health/ready"
 stop() { echo "DỪNG: $1" >&2; exit 1; }
 sql() { PSQLRC=/dev/null psql -X -v ON_ERROR_STOP=1 -Atqc "$1"; }
 # connection strings and host names never reach the screen or a log

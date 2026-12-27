@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng StockAI
 
-Trang web: https://stockai-bay.vercel.app. Mỗi trang đều có một nút chính cho việc cần làm tiếp theo, nên bạn chỉ cần đọc trang này một lần.
+Trang web: https://stockai.fun. Mỗi trang đều có một nút chính cho việc cần làm tiếp theo, nên bạn chỉ cần đọc trang này một lần.
 
 **StockAI là bản thử nghiệm.** Thanh toán chỉ dùng USDC thử nghiệm trên Arc Testnet, không có giá trị ngoài đời. Đừng gửi USDC thật vào ví hay két. Hợp đồng giữ tiền **chưa được bên độc lập kiểm toán**.
 
