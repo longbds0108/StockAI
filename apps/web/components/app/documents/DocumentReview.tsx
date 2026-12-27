@@ -7,8 +7,7 @@ import { AlertTriangle, CheckCircle2, PackageCheck, Plus, Save, Trash2 } from "l
 import { suggestUnitsPerUnit, type ProductCandidate } from "@stockai/domain";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { currencyInfo, fromMinor, LEGACY_CURRENCY, toMinor } from "@stockai/shared";
-import { CurrencyOptions } from "@/components/app/RegionFields";
+import { DEFAULT_CURRENCY, LEGACY_CURRENCY } from "@stockai/shared";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 import { confidenceTier } from "@/lib/i18n/labels";
 import type { DocumentDto } from "@/lib/server/services/documents";
@@ -76,14 +75,15 @@ export function DocumentReview({
   const [supplierName, setSupplier] = useState(d.supplierName ?? "");
   const [invoiceNumber, setNumber] = useState(d.invoiceNumber ?? "");
   const [documentDate, setDate] = useState(d.documentDate ?? "");
-  const [currency, setCurrency] = useState<string>(d.currency ?? LEGACY_CURRENCY);
-  // Amounts are kept as typed. In a currency without decimals only the digits count ("180.000" is 180000);
-  // otherwise the text is read in the reader's number format and an unclear one blocks the confirmation.
-  const whole = currencyInfo(currency).minorDigits === 0;
-  const typed = (v: string) => (whole ? digits(v) : v.replace(/[^\d.,\s]/g, ""));
-  const minorOf = (text: string): string => (whole ? digits(text) : text.trim() === "" ? "" : (fmt.parseMoney(text, currency) ?? ""));
+  const currency = DEFAULT_CURRENCY;
+  /** drafts from before ADR-005 name no currency and are in dong */
+  const printed: string = d.currency ?? LEGACY_CURRENCY;
+  // Amounts are typed in USDC, in the reader's number format; an unclear one blocks the confirmation.
+  // Figures printed in another currency are not filled in: 180,000 dong must never be read as 180,000 USDC.
+  const typed = (v: string) => v.replace(/[^\d.,\s]/g, "");
+  const minorOf = (text: string): string => (text.trim() === "" ? "" : (fmt.parseMoney(text, currency) ?? ""));
   const unclear = (text: string) => text.trim() !== "" && minorOf(text) === "";
-  const initial = (minor: string | null | undefined) => (!minor ? "" : whole ? minor : fmt.moneyInput(minor, currency));
+  const initial = (minor: string | null | undefined) => (!minor || printed !== currency ? "" : fmt.moneyInput(minor, currency));
   const [totalText, setTotal] = useState(() => initial(d.totalMinor));
   const [shippingText, setShipping] = useState(() => initial(d.shippingFeeMinor));
   const totalMinor = minorOf(totalText);
@@ -139,23 +139,6 @@ export function DocumentReview({
     ...included.flatMap((l) => lineProblems(l).map((m) => `${l.rawName}: ${m}`)),
   ];
 
-  /** The same printed figures read in another currency: 12.50 EUR becomes 12.50 USD, not a converted amount. */
-  function changeCurrency(next: string) {
-    const move = (text: string) => {
-      const minor = minorOf(text);
-      if (minor === "") return "";
-      try {
-        const moved = toMinor(fromMinor(BigInt(minor), currency, true), next).toString();
-        return currencyInfo(next).minorDigits === 0 ? moved : fmt.moneyInput(moved, next);
-      } catch {
-        return ""; // has decimals the new currency does not have: the person types it again
-      }
-    };
-    setCurrency(next);
-    setTotal(move(totalText));
-    setShipping(move(shippingText));
-    setLines((ls) => ls.map((l) => ({ ...l, unitCost: move(l.unitCost), lineTotal: move(l.lineTotal) })));
-  }
   const sum = included.reduce((s, l) => s + (Number(minorOf(l.lineTotal)) || 0), 0) + (Number(shippingFeeMinor) || 0);
   const totalMismatch = totalMinor !== "" && included.length > 0 && Math.abs(sum - Number(totalMinor)) > Math.max(1, Number(totalMinor) * 0.01);
   const receipt = included
@@ -228,7 +211,7 @@ export function DocumentReview({
   }
 
   const symbol = fmt.symbol(currency);
-  const amountMode = whole ? "numeric" : "decimal";
+  const amountMode = "decimal";
   const tier = draft.provider === "manual" ? null : confidenceTier(draft.confidence);
 
   return (
@@ -253,13 +236,10 @@ export function DocumentReview({
           </div>
           <Field id="d-total" label={t("documents.totalToPay", { currency: symbol })} value={totalText} onChange={(v) => setTotal(typed(v))} inputMode={amountMode} hint={totalMinor ? fmt.money(totalMinor, currency) : undefined} />
           <Field id="d-ship" label={t("common.shippingFee", { currency: symbol })} value={shippingText} onChange={(v) => setShipping(typed(v))} inputMode={amountMode} />
-          <div>
-            <label htmlFor="d-currency" className="label">{t("region.invoiceCurrency")}</label>
-            <select id="d-currency" className="input" value={currency} onChange={(e) => changeCurrency(e.target.value)}>
-              <CurrencyOptions />
-            </select>
-          </div>
         </div>
+        {printed !== currency && (
+          <p role="note" className="alert-info mt-3">{t("documents.otherCurrency", { currency: printed })}</p>
+        )}
         {draft.warnings.filter((w) => w !== "TOTAL_MISMATCH").length > 0 && (
           <ul className="mt-3 space-y-1 text-[12.5px] text-muted">
             {draft.warnings

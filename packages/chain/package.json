@@ -1,0 +1,30 @@
+{
+  "name": "@stockai/chain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./states": "./src/states.ts",
+    "./db": "./src/db.ts",
+    "./testing": "./src/testing.ts",
+    "./constants": "./src/constants.ts",
+    "./fund": "./src/fund.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "proof": "tsx scripts/proof.ts"
+  },
+  "dependencies": {
+    "@stockai/db": "workspace:*",
+    "@stockai/shared": "workspace:*",
+    "viem": "2.55.11"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

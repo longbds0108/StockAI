@@ -1,0 +1,387 @@
+/* The page that takes the sign-in code. Colours, radii and type come from the app's tokens in globals.css.
+   Everything that moves is transform or opacity; the stage has a fixed height, so nothing around it shifts. */
+.wrap {
+  position: relative;
+}
+/* two soft lights behind the glass, in the colour of the page's own streaks */
+.wrap::before,
+.wrap::after {
+  content: "";
+  position: absolute;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  opacity: 0.38;
+  filter: blur(38px);
+  transition: background-color 600ms var(--ease);
+}
+.wrap::before {
+  top: -9%;
+  left: -8%;
+}
+.wrap::after {
+  right: -8%;
+  bottom: -7%;
+}
+.card {
+  position: relative;
+  z-index: 1;
+  padding: 1.75rem 1.25rem 1.5rem;
+  border-radius: 20px;
+  border: 1px solid rgb(255 255 255 / 0.85);
+  background: rgb(255 255 255 / 0.66);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: 0 0 0 1px rgb(16 24 40 / 0.05), 0 30px 60px -30px rgb(16 24 40 / 0.25);
+  text-align: center;
+}
+@media (min-width: 640px) {
+  .card {
+    padding: 2rem 2rem 1.75rem;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card {
+    background: #fff;
+  }
+}
+
+/* two states in one place: the taller one sets the height */
+.swap {
+  display: grid;
+}
+.swap > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition: opacity 320ms var(--ease), transform 420ms var(--ease), visibility 0s;
+}
+.swap > [data-off] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease), visibility 0s 200ms;
+}
+.badge {
+  width: 3rem;
+  height: 3rem;
+  margin-inline: auto;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--color-primary);
+  background: var(--color-blush);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 14%, transparent);
+  transition: background-color 400ms var(--ease), color 400ms var(--ease), box-shadow 400ms var(--ease);
+}
+
+/* ---------- the six boxes ---------- */
+.stage {
+  position: relative;
+  height: 172px;
+  margin-top: 0.5rem;
+  container-type: inline-size;
+}
+.shaker,
+.orbit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.input {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 56px;
+  margin-top: -28px;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px; /* stops iOS zoom on focus */
+  outline: none;
+  cursor: text;
+}
+.input::selection {
+  background: transparent;
+  color: transparent;
+}
+.input:-webkit-autofill {
+  -webkit-text-fill-color: transparent;
+  transition: background-color 99999s;
+}
+.cell,
+.seal,
+.ring {
+  --gap: clamp(6px, 2.6cqw, 10px);
+  --size: min(48px, (100cqw - 5 * var(--gap)) / 6);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 12px;
+}
+.cell {
+  --edge: color-mix(in srgb, var(--color-subtle) 45%, var(--color-line));
+  overflow: hidden;
+  background: var(--edge);
+  transform: translate3d(calc(var(--row) * (var(--size) + var(--gap))), 0, 0);
+  transition:
+    transform 640ms cubic-bezier(0.3, 1.15, 0.4, 1) calc(var(--i) * 26ms),
+    opacity 200ms linear,
+    background-color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+.cell[data-filled] {
+  --edge: var(--color-primary-soft);
+}
+.cell[data-active] {
+  --edge: var(--color-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+.face {
+  position: absolute;
+  inset: 1.5px;
+  display: grid;
+  place-items: center;
+  border-radius: 10.5px;
+  background: #fff;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.digit {
+  animation: digit-in 180ms var(--ease);
+  transition: opacity 260ms var(--ease);
+}
+.caret {
+  width: 1.5px;
+  height: 1.25rem;
+  border-radius: 1px;
+  background: var(--color-primary);
+  animation: caret 1.1s steps(1) infinite;
+}
+/* the light that runs around each border: a larger disc turning behind the face */
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  opacity: 0;
+  background: conic-gradient(transparent 0 58%, var(--color-glow) 72%, var(--color-primary) 92%, transparent);
+  transition: opacity 300ms var(--ease);
+}
+
+/* 2 and 3: out of the row into a regular hexagon, which turns around the middle of the stage */
+.root[data-phase="verifying"] .cell {
+  --radius: calc(var(--size) * 1.16);
+  transform: translate3d(calc(var(--hx) * var(--radius)), calc(var(--hy) * var(--radius)), 0) scale(0.84);
+}
+.root[data-phase="verifying"] .cell::before {
+  opacity: 1;
+  animation: turn 1.3s linear infinite;
+}
+/* the first turn speeds up evenly to exactly the speed of the endless one */
+.root[data-phase="verifying"] .orbit {
+  animation:
+    orbit-start 800ms cubic-bezier(0.3333, 0, 0.6667, 0.3333) 160ms both,
+    orbit 2.4s linear 960ms infinite;
+}
+
+/* 4: together in the middle, digits gone, one box left */
+.root[data-phase="merging"] .cell {
+  --edge: var(--color-primary-soft);
+  transform: scale(0.96);
+  transition: transform 520ms cubic-bezier(0.5, 0, 0.2, 1), opacity 160ms linear 400ms, background-color 300ms var(--ease);
+}
+.root[data-phase="merging"] .cell:not(:first-child),
+.root[data-phase="done"] .cell {
+  opacity: 0;
+}
+.root[data-phase="done"] .cell {
+  transform: scale(0.96);
+}
+.root[data-phase="merging"] .digit,
+.root[data-phase="done"] .digit {
+  opacity: 0;
+}
+
+/* 5: the tick, and light spreading from the middle */
+.seal {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--color-success);
+  opacity: 0;
+  transform: scale(0.96);
+}
+.root[data-phase="done"] .seal {
+  opacity: 1;
+  transform: none;
+  animation: seal 460ms var(--ease);
+}
+.seal path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.root[data-phase="done"] .seal path {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 340ms var(--ease) 140ms;
+}
+.ring {
+  border: 2px solid var(--color-success);
+  opacity: 0;
+}
+.root[data-phase="done"] .ring {
+  animation: ring 1000ms cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+.root[data-phase="done"] .ring + .ring {
+  animation-delay: 180ms;
+}
+.root[data-phase="done"] .badge {
+  color: var(--color-success);
+  background: var(--color-success-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-success) 18%, transparent);
+}
+.root[data-phase="done"].wrap::before,
+.root[data-phase="done"].wrap::after {
+  background: color-mix(in srgb, var(--color-success) 55%, #fff);
+}
+.root[data-phase="done"] .button {
+  background: var(--color-success);
+}
+
+/* refused: back in the row, then a short shake */
+.root[data-phase="refused"] .cell,
+.root[data-failed] .cell:not([data-active]) {
+  --edge: var(--color-danger);
+}
+.root[data-phase="refused"] .shaker {
+  animation: shake 380ms ease-in-out 480ms;
+}
+
+.message {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% + 34px);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--color-muted);
+  animation: message-in 240ms var(--ease);
+}
+.message[role="alert"] {
+  color: var(--color-danger-ink);
+}
+.button {
+  height: 2.75rem !important;
+}
+.links {
+  transition: opacity 240ms var(--ease);
+}
+.links[inert] {
+  opacity: 0;
+}
+.link {
+  border-radius: 4px;
+  font-weight: 580;
+  color: var(--color-primary-deep);
+  text-underline-offset: 4px;
+}
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.link:disabled {
+  color: var(--color-muted);
+  font-weight: 450;
+  cursor: default;
+}
+
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes orbit-start {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(60deg);
+  }
+}
+@keyframes orbit {
+  from {
+    transform: rotate(60deg);
+  }
+  to {
+    transform: rotate(420deg);
+  }
+}
+@keyframes seal {
+  from {
+    transform: scale(0.96);
+  }
+  45% {
+    transform: scale(1.14);
+  }
+}
+@keyframes ring {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.1);
+  }
+}
+@keyframes shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+/* without motion: the boxes stay where they are, and colour and text tell the same story */
+@media (prefers-reduced-motion: reduce) {
+  .wrap *,
+  .wrap *::before {
+    animation: none !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+  .root[data-phase] .cell {
+    transform: translate3d(calc(var(--row) * (var(--size) + var(--gap))), 0, 0);
+  }
+  .root[data-phase="verifying"] .cell {
+    --edge: var(--color-primary);
+  }
+}

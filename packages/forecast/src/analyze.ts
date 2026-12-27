@@ -1,13 +1,14 @@
 import { fromMinor, LEGACY_CURRENCY } from "@stockai/shared";
 import { addDays, dayRange, type YMD } from "./dates";
+import { inferSales, INFER, type InferredPeriod, type StockHistory } from "./infer";
 import { METHOD_LABEL, specKey, type MethodSpec, type Obs } from "./methods";
-import { assessQuality } from "./quality";
+import { assessQuality, QUALITY_WEIGHTS } from "./quality";
 import { replenishment, noStockReplenishment, FLAG_TEXT, type ReplenishOut, type RiskCode } from "./replenish";
-import { selectMethod, forecastFor, SELECTION, type Confidence, type Selection } from "./select";
-import { buildSeries, observations, type SalesRow, type SeriesQuality } from "./series";
+import { selectMethod, forecastFor, MIN_BACKTEST_DAYS, SELECTION, type Confidence, type Selection } from "./select";
+import { buildSeries, inferredObservations, observations, type SalesRow, type SeriesQuality } from "./series";
 
 /** Every number the engine uses. Stored with each run so results can be explained and reproduced. */
-export const ALGORITHM_VERSION = "m2.1.0";
+export const ALGORITHM_VERSION = "m2.3.0";
 export const PARAMS = {
   algorithmVersion: ALGORITHM_VERSION,
   lookbackDays: 365,
@@ -18,9 +19,15 @@ export const PARAMS = {
   sigmaWindowDays: 60,
   serviceZ: 1.645,
   overstockDays: 60,
+  /** a count is old after this many days; products that sell at least fastDailyMean a day use the store setting (default 48 h) */
   staleCountDays: 14,
+  staleCountHoursFast: 48,
+  fastDailyMean: 1,
+  quality: QUALITY_WEIGHTS,
   deadStockMinDays: 30,
   coldStartMinDays: 7,
+  /** sales estimated from stock counts (see infer.ts) */
+  infer: INFER,
 } as const;
 
 export type ProductInput = {
@@ -35,6 +42,11 @@ export type ProductInput = {
   leadDays: number;
   reviewDays: number;
   moq: number | null;
+  /** owner's stock limits; undefined or null = none */
+  minQty?: number | null;
+  maxQty?: number | null;
+  /** store setting: hours after which the count of a fast product is old */
+  staleCountHours?: number;
   /** null when the product has never been counted (no stock row) */
   onHand: number | null;
   lastCountedAt: YMD | null;
@@ -47,6 +59,8 @@ export type ProductInput = {
   /** all sales rows for this product in the lookback window (any source) */
   rows: SalesRow[];
   asOf: YMD;
+  /** stock counts and goods movements, for sales nobody recorded; undefined = none read */
+  stockHistory?: StockHistory;
   /** ledger cross-check: SALE batches compared with their manual daily-sales entries */
   ledger: { checked: number; mismatched: number };
 };
@@ -76,7 +90,7 @@ export type ProductResult = {
     horizons: Record<"7" | "14" | "30", { total: number; low: number | null; high: number | null }> | null;
   };
   backtest: Record<string, unknown> | null;
-  quality: { series: SeriesQuality; score: number; label: string; anomalies: { code: string; text: string }[] };
+  quality: { series: SeriesQuality; score: number; label: string; components: Record<string, number>; anomalies: { code: string; text: string }[]; /** one line per pair of stock counts, oldest first */ inferred: InferredPeriod[] };
   replenishment: ReplenishOut;
   explanation: { reasons: string[]; dataUsed: string[]; computedAt: string };
 };
@@ -93,8 +107,19 @@ function stdev(xs: number[]): number | null {
 export function analyzeProduct(p: ProductInput): ProductResult {
   const closedThrough = addDays(p.asOf, -1); // today is still open: it is not fitted or counted as missing
   const lookbackStart = addDays(p.asOf, -PARAMS.lookbackDays);
-  const { days, quality: series } = buildSeries(p.rows, lookbackStart, closedThrough);
+  // recorded sales alone: they decide the method and its confidence, whatever the counts say
+  const recorded = buildSeries(p.rows.filter((r) => r.source !== "INFERRED"), lookbackStart, closedThrough);
+  const recordedObs = observations(recorded.days);
+  const usual = recordedObs.length >= PARAMS.coldStartMinDays ? recordedObs.slice(-INFER.windowDays).reduce((s, o) => s + o.y, 0) / Math.min(recordedObs.length, INFER.windowDays) : p.estimatedDailySales;
+  const inferred = p.stockHistory ? inferSales({ history: p.stockHistory, rows: p.rows, usual }) : { rows: [], periods: [] };
+  const { days, quality: series } = buildSeries([...p.rows.filter((r) => r.source !== "INFERRED"), ...inferred.rows], lookbackStart, closedThrough);
   const obs: Obs[] = observations(days);
+  // Inferred days stand in only while the recent recorded days are too few to be checked against the past
+  const windowStart = addDays(closedThrough, -(INFER.windowDays - 1));
+  const recentObs = obs.filter((o) => o.date >= windowStart);
+  const recentInferred = inferredObservations(days).filter((o) => o.date >= windowStart);
+  const enough = obs.length === 0 && p.estimatedDailySales === null ? 1 : INFER.minDaysOverEstimate;
+  const useInferred = recentObs.length < MIN_BACKTEST_DAYS && recentInferred.length >= enough;
 
   // ---- which forecast applies
   let selection: Selection | null = null;
@@ -102,8 +127,12 @@ export function analyzeProduct(p: ProductInput): ProductResult {
   let outcome: Outcome;
   let confidence: ProductResult["confidence"];
   let method: string;
-  if (obs.length > 0) {
-    selection = selectMethod({ obs, lastDate: closedThrough, coverage: series.coverage, stockoutShare: series.stockoutShare, params: PARAMS.selection });
+  if (useInferred) {
+    outcome = "FORECAST";
+    confidence = "LOW";
+    method = "INFERRED_MEAN";
+  } else if (obs.length > 0) {
+    selection = selectMethod({ obs, lastDate: closedThrough, coverage: recorded.quality.coverage, stockoutShare: series.stockoutShare, params: PARAMS.selection });
     spec = selection.spec;
     outcome = "FORECAST";
     confidence = selection.confidence;
@@ -122,7 +151,11 @@ export function analyzeProduct(p: ProductInput): ProductResult {
   const startDate = addDays(p.asOf, 1);
   const dates = dayRange(startDate, addDays(p.asOf, 30));
   let daily: number[] | null = null;
-  if (outcome === "FORECAST") daily = spec ? forecastFor(spec, obs, p.asOf, 30) : null;
+  if (useInferred) {
+    const used = [...recentObs, ...recentInferred];
+    const level = used.reduce((s, o) => s + o.y, 0) / used.length;
+    daily = dates.map(() => level);
+  } else if (outcome === "FORECAST") daily = spec ? forecastFor(spec, obs, p.asOf, 30) : null;
   else if (outcome === "COLD_START") daily = dates.map(() => p.estimatedDailySales!);
 
   const res = selection?.residualQuantiles ?? null;
@@ -143,8 +176,11 @@ export function analyzeProduct(p: ProductInput): ProductResult {
   const recent60Start = addDays(closedThrough, -(PARAMS.sigmaWindowDays - 1));
   const last60 = obs.filter((o) => o.date >= recent60Start);
   const sigma = stdev(last60.map((o) => o.y));
-  const recent60 = { observedDays: last60.length, qty: last60.reduce((a, o) => a + o.y, 0) };
+  // goods that left the shelf without a recorded sale still show that a product is not dead stock; σ stays recorded only
+  const moved60 = [...last60, ...inferredObservations(days).filter((o) => o.date >= recent60Start)];
+  const recent60 = { observedDays: moved60.length, qty: moved60.reduce((a, o) => a + o.y, 0) };
 
+  const staleCountDays = mu !== null && mu >= PARAMS.fastDailyMean ? Math.max(1, Math.ceil((p.staleCountHours ?? PARAMS.staleCountHoursFast) / 24)) : PARAMS.staleCountDays;
   const replen: ReplenishOut =
     p.onHand === null
       ? noStockReplenishment(p.leadDays, p.reviewDays)
@@ -158,25 +194,35 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     userSafetyStock: p.safetyStock,
     moq: p.moq,
     packSize: p.packSize,
+    minQty: p.minQty,
+    maxQty: p.maxQty,
+    staleCountDays,
     unitCostMinor: p.unitCostMinor,
     onOrder: p.onOrder,
     lastCountedAt: p.lastCountedAt,
     recent60,
   });
 
-  const quality = assessQuality({ days, series, onHand: p.onHand ?? 0, lastCountedAt: p.lastCountedAt, asOf: p.asOf, ledger: p.ledger });
+  const quality = assessQuality({ days, series, onHand: p.onHand ?? 0, lastCountedAt: p.lastCountedAt, asOf: p.asOf, ledger: p.ledger, periods: inferred.periods, staleCountDays });
 
   // ---- explanation (Vietnamese, rule-generated)
   const reasons: string[] = [];
   const dataUsed: string[] = [];
-  if (outcome === "FORECAST" && selection) {
+  if (useInferred) {
+    reasons.push(`Dùng trung bình ${recentObs.length + recentInferred.length} ngày gần đây, trong đó ${recentInferred.length} ngày là lượng bán suy ra từ kiểm kê, không phải số bán đã ghi. Độ tin cậy thấp.`);
+    reasons.push(`Dự báo trung bình ${round3(mu!)} ${p.baseUnit}/ngày trong 30 ngày tới.`);
+    if (p.estimatedDailySales !== null) {
+      reasons.push(`Bạn đã nhập ước lượng ${p.estimatedDailySales} ${p.baseUnit}/ngày; dự báo dùng lượng bán suy ra từ kiểm kê, không dùng ước lượng này.`);
+    }
+    if (recentObs.length > 0) dataUsed.push(`Số bán đã ghi nhận: ${recentObs.length} ngày gần đây`);
+  } else if (outcome === "FORECAST" && selection) {
     reasons.push(...selection.reasons);
     reasons.push(`Dự báo trung bình ${round3(mu!)} ${p.baseUnit}/ngày trong 30 ngày tới.`);
     if (p.estimatedDailySales !== null) {
       reasons.push(`Bạn đã nhập ước lượng ${p.estimatedDailySales} ${p.baseUnit}/ngày; dự báo dùng số bán đã ghi nhận, không dùng ước lượng này.`);
     }
     if (selection.chosen) {
-      dataUsed.push(`Số bán đã ghi nhận: ${obs.length} ngày (${Object.entries(series.bySource).filter(([, n]) => n > 0).map(([s, n]) => `${s} ${n}`).join(", ")})`);
+      dataUsed.push(`Số bán đã ghi nhận: ${obs.length} ngày (${Object.entries(series.bySource).filter(([s, n]) => n > 0 && s !== "INFERRED").map(([s, n]) => `${s} ${n}`).join(", ")})`);
     }
   } else if (outcome === "COLD_START") {
     reasons.push(`Chưa có ngày bán nào được ghi nhận. Dùng ước lượng ${p.estimatedDailySales} ${p.baseUnit}/ngày bạn nhập, độ tin cậy thấp.`);
@@ -184,6 +230,7 @@ export function analyzeProduct(p: ProductInput): ProductResult {
   } else {
     reasons.push("Chưa có số bán nào và chưa có ước lượng. Ghi số bán vài ngày hoặc nhập ước lượng bán/ngày để có dự báo.");
   }
+  if (series.inferredDays > 0) dataUsed.push(`Lượng bán suy ra từ kiểm kê: ${series.inferredDays} ngày, tổng ${inferredObservations(days).reduce((s, o) => s + o.y, 0)} ${p.baseUnit}${useInferred ? "" : ", chỉ để đối chiếu"}`);
   if (series.missingDays > 0) {
     reasons.push(`${series.missingDays} ngày không có số bán được ghi nhận. Các ngày này không được tính là ngày bán 0.`);
   }
@@ -197,7 +244,10 @@ export function analyzeProduct(p: ProductInput): ProductResult {
     dataUsed.push(`Tồn kho: ${p.onHand} ${p.baseUnit}${p.lastCountedAt ? ` (kiểm kê ${p.lastCountedAt})` : " (chưa kiểm kê)"}`);
   }
   dataUsed.push(`Lead time ${p.leadDays} ngày, chu kỳ nhập ${p.reviewDays} ngày, tồn an toàn ${p.safetyStock} ${p.baseUnit}${p.moq ? `, MOQ ${p.moq}` : ""}`);
-  if (replen.reorderPoint !== null) {
+  if (p.minQty != null || p.maxQty != null) dataUsed.push(`Mức tồn tối thiểu ${p.minQty ?? "không đặt"}, tối đa ${p.maxQty ?? "không đặt"}`);
+  if (replen.reorderPoint !== null && replen.flags.includes("MIN_STOCK")) {
+    reasons.push(`Điểm đặt hàng ${replen.reorderPoint} ${p.baseUnit} theo mức tồn tối thiểu bạn đặt.`);
+  } else if (replen.reorderPoint !== null) {
     reasons.push(`Điểm đặt hàng ${replen.reorderPoint} ${p.baseUnit} = nhu cầu trong ${p.leadDays} ngày giao hàng + tồn an toàn ${replen.safetyStock}.`);
   }
   if (replen.orderRecommended) {
@@ -249,7 +299,7 @@ export function analyzeProduct(p: ProductInput): ProductResult {
           intervalMethod: res ? "residual quantiles 10%–90% from backtest" : null,
         }
       : null,
-    quality: { series, score: quality.score, label: quality.label, anomalies: quality.anomalies },
+    quality: { series, score: quality.score, label: quality.label, components: quality.components, anomalies: quality.anomalies, inferred: inferred.periods.slice(-INFER.keepPeriods) },
     replenishment: replen,
     explanation: { reasons, dataUsed, computedAt: new Date().toISOString() },
   };

@@ -11,6 +11,8 @@ import { dayRange, type YMD } from "./dates";
  * - STOCKOUT days were recorded but the shelf was empty, so demand is censored: kept for display, never used for fitting.
  * - Stock received (RECEIPT movements) is never a sales number. Ledger SALE movements are not a demand source either:
  *   they duplicate the manual daily sales they came from (checked separately, see quality.ts).
+ * - An INFERRED day (estimated from stock counts, see infer.ts) is never a recorded sale: it has its own status, ranks
+ *   below every recorded figure, and is not used for backtests, spread or anomaly checks.
  */
 export type SourceName = "MANUAL" | "POS" | "CSV" | "INFERRED";
 
@@ -23,7 +25,7 @@ export type SalesRow = {
   provenance: string;
 };
 
-export type DayStatus = "RECORDED" | "MISSING" | "STOCKOUT";
+export type DayStatus = "RECORDED" | "MISSING" | "STOCKOUT" | "INFERRED";
 export type Day = { date: YMD; status: DayStatus; qty: number | null; source: SourceName | null };
 
 export const SOURCE_RANK: Record<SourceName, number> = { MANUAL: 4, POS: 3, CSV: 2, INFERRED: 1 };
@@ -37,7 +39,9 @@ export type SeriesQuality = {
   zeroDays: number;
   stockoutDays: number;
   missingDays: number;
-  /** recorded or stockout days / window days */
+  /** days without a recorded figure that two stock counts give an estimate for, also before the first recorded day */
+  inferredDays: number;
+  /** (recorded + stockout + half of the inferred days) / window days, within the window */
   coverage: number;
   stockoutShare: number;
   bySource: Record<SourceName, number>;
@@ -66,15 +70,17 @@ export function buildSeries(rows: SalesRow[], from: YMD, to: YMD): { days: Day[]
   const days: Day[] = dayRange(from, to).map((date) => {
     const w = winners.get(date);
     if (!w) return { date, status: "MISSING", qty: null, source: null };
-    return { date, status: w.stockoutFlag ? "STOCKOUT" : "RECORDED", qty: w.qty, source: w.source };
+    return { date, status: w.source === "INFERRED" ? "INFERRED" : w.stockoutFlag ? "STOCKOUT" : "RECORDED", qty: w.qty, source: w.source };
   });
-  const firstRecorded = days.find((d) => d.status !== "MISSING")?.date ?? null;
-  const lastRecorded = [...days].reverse().find((d) => d.status !== "MISSING")?.date ?? null;
-  const windowStart = firstRecorded ?? to;
+  const isRecorded = (d: Day) => d.status === "RECORDED" || d.status === "STOCKOUT";
+  const firstRecorded = days.find(isRecorded)?.date ?? null;
+  const lastRecorded = days.findLast(isRecorded)?.date ?? null;
+  const windowStart = firstRecorded ?? days.find((d) => d.status === "INFERRED")?.date ?? to;
   const inWindow = days.filter((d) => d.date >= windowStart);
   const recorded = inWindow.filter((d) => d.status === "RECORDED");
   const stockout = inWindow.filter((d) => d.status === "STOCKOUT");
   const missing = inWindow.filter((d) => d.status === "MISSING");
+  const inferred = inWindow.filter((d) => d.status === "INFERRED");
   const windowDays = inWindow.length;
   const bySource: Record<SourceName, number> = { MANUAL: 0, POS: 0, CSV: 0, INFERRED: 0 };
   for (const d of inWindow) if (d.source) bySource[d.source] += 1;
@@ -86,7 +92,8 @@ export function buildSeries(rows: SalesRow[], from: YMD, to: YMD): { days: Day[]
     zeroDays: recorded.filter((d) => d.qty === 0).length,
     stockoutDays: stockout.length,
     missingDays: missing.length,
-    coverage: windowDays === 0 ? 0 : (recorded.length + stockout.length) / windowDays,
+    inferredDays: days.filter((d) => d.status === "INFERRED").length,
+    coverage: windowDays === 0 ? 0 : (recorded.length + stockout.length + inferred.length / 2) / windowDays,
     stockoutShare: recorded.length + stockout.length === 0 ? 0 : stockout.length / (recorded.length + stockout.length),
     bySource,
     duplicates,
@@ -95,7 +102,12 @@ export function buildSeries(rows: SalesRow[], from: YMD, to: YMD): { days: Day[]
   return { days, quality };
 }
 
-/** Observations usable for fitting: recorded, not censored by a stockout. */
+/** Observations usable for fitting: recorded, not censored by a stockout, not inferred. */
 export function observations(days: Day[]): { date: YMD; y: number }[] {
   return days.filter((d) => d.status === "RECORDED").map((d) => ({ date: d.date, y: d.qty! }));
+}
+
+/** Days estimated from stock counts. Kept apart from observations(): evenly spread figures say nothing about variation. */
+export function inferredObservations(days: Day[]): { date: YMD; y: number }[] {
+  return days.filter((d) => d.status === "INFERRED").map((d) => ({ date: d.date, y: d.qty! }));
 }

@@ -16,6 +16,7 @@ const E2E_STORAGE = path.resolve(__dirname, "../../.data/e2e-documents");
 
 export default defineConfig({
   testDir: "./e2e",
+  // these need a local chain and have their own config: playwright.arc.config.ts
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
@@ -34,13 +35,13 @@ export default defineConfig({
     ...(process.env.CI ? {} : { channel: "chrome" }),
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], locale: "vi-VN" }, testIgnore: "global.spec.ts" },
-    { name: "mobile", use: { ...devices["Pixel 7"], locale: "vi-VN" }, testIgnore: "global.spec.ts" },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "arc/**"] },
+    { name: "mobile", use: { ...devices["Pixel 7"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "arc/**"] },
     { name: "global", use: { ...devices["Desktop Chrome"], locale: "en-US", timezoneId: "Asia/Singapore", storageState: { cookies: [], origins: [] } }, testMatch: "global.spec.ts" },
   ],
   webServer: [
     {
-      // Dev server: the local-only magic-link helper is visible only outside production.
+      // Dev server: the local-only sign-in code is visible only outside production.
       command: `pnpm exec next dev -p ${PORT}`,
       // "live", not "ready": Playwright starts the servers before global setup applies the migrations
       url: `http://localhost:${PORT}/api/health/live`,
@@ -58,8 +59,6 @@ export default defineConfig({
         // sample answers: end-to-end tests never call the paid model
         AI_MODE: "mock",
         LLM_API_KEY: "",
-        // fixed DEMO rates: end-to-end tests never call an exchange rate service
-        FX_PROVIDER: "mock",
         STORAGE_LOCAL_DIR: E2E_STORAGE,
       },
     },

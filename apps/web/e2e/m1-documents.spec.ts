@@ -2,17 +2,16 @@ import { randomBytes, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { makeBlankPdf, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
+import { enterCode } from "./sign-in";
 
 async function newStoreWithCatalog(page: Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`doc-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Chứng từ E2E");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
   const storeId = (await (await page.request.get("/api/v1/stores")).json()).data[0].id as string;
   const origin = new URL(page.url()).origin;
   for (const [sku, name, baseUnit, packSize] of [
@@ -108,7 +107,8 @@ test("daily sales without POS deduct stock", async ({ page }) => {
   await drawer.getByLabel(/Coca-Cola lon 330ml/).fill("7");
   await drawer.getByRole("button", { name: "Ghi số bán (1 sản phẩm)" }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByText("Ghi tay").filter({ visible: true }).first()).toBeVisible();
+  // the new line in the list says where the number came from
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "COCA-330" }).getByText("Nhập tay", { exact: true })).toBeVisible();
   await page.goto(`/app/inventory/${coca.productId}`);
   await expect(page.getByText("23", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 });
@@ -116,17 +116,16 @@ test("daily sales without POS deduct stock", async ({ page }) => {
 test("empty store: onboarding offers three ways to start", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`onb-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill("Cửa hàng trống");
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
-  const start = page.getByRole("region", { name: "Bắt đầu" });
-  await expect(start.getByRole("link", { name: /Thêm từng sản phẩm/ })).toHaveAttribute("href", "/app/products?new=1");
-  await expect(start.getByRole("link", { name: /Nhập danh mục từ CSV/ })).toHaveAttribute("href", "/app/inventory/import");
-  await start.getByRole("link", { name: /Chụp hóa đơn nhập hàng/ }).click();
+  await expect(page).toHaveURL(/\/app\/setup/);
+  const main = page.locator("main");
+  await expect(main.getByRole("button", { name: "Thêm sản phẩm" })).toBeVisible();
+  await expect(main.getByRole("link", { name: /CSV/ })).toHaveAttribute("href", "/app/inventory/import");
+  await page.goto("/app/setup?step=START");
+  await main.getByRole("link", { name: /Chụp hóa đơn nhập hàng/ }).click();
   await expect(page).toHaveURL(/\/app\/documents$/);
   await expect(page.getByText("Chưa có chứng từ")).toBeVisible();
 });

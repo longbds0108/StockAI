@@ -1,6 +1,7 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { AlertTriangle, Banknote, Boxes, ChartColumn, CheckCircle2, Coins, PackageX, Percent, ShoppingCart, TrendingUp } from "lucide-react";
+import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { FillPriceButton, RefundButton, SetCostButton, SyncCostsButton } from "@/components/app/finance/FinanceForms";
 import { mainAndRest, moneyList, percent } from "@/components/app/finance/MoneyText";
 import { RevenueTrend } from "@/components/app/finance/RevenueTrend";
@@ -20,6 +21,7 @@ const TABS = [
   { key: "revenue", label: "finance.revenueAndProfit" },
   { key: "stock", label: "dashboard.stockValue" },
   { key: "missing", label: "finance.missingData" },
+  { key: "budget", label: "budget.title" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 const PERIOD_LABEL: Record<(typeof PERIODS)[number], string> = { today: "finance.today", "7d": "finance.last7Days", "30d": "finance.last30Days", month: "finance.thisMonth" };
@@ -59,7 +61,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <Link key={x.key} href={`/app/finance?tab=${x.key}&${query}`} aria-current={x.key === tab ? "page" : undefined}>{t(x.label)}</Link>
         ))}
       </nav>
-      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
+      <div className={`mb-5 flex-col gap-3 lg:flex-row lg:items-center ${tab === "budget" ? "hidden" : "flex"}`}>
         <nav aria-label={t("finance.period")} className="segmented max-w-full self-start overflow-x-auto">
           {PERIODS.map((p) => (
             <Link key={p} href={`/app/finance?tab=${tab}&period=${p}`} aria-current={named === p ? "page" : undefined}>{t(PERIOD_LABEL[p])}</Link>
@@ -78,6 +80,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === "revenue" && <RevenueTab access={access} period={period} query={query} />}
       {tab === "stock" && <StockTab access={access} period={period} />}
       {tab === "missing" && <MissingTab access={access} period={period} />}
+      {tab === "budget" && <div className="max-w-2xl"><BudgetCard access={access} /></div>}
     </>
   );
 }

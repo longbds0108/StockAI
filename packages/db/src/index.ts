@@ -5,6 +5,7 @@ export { Prisma, PrismaClient } from "./generated/prisma/client";
 export type * from "./generated/prisma/client";
 export { ActorType, IdempotencyStatus, Role, StoreCategory, StoreMode } from "./generated/prisma/enums";
 
+export * from "./reconcile";
 export { describeUrl, isPooledUrl, migrationUrl, type DbEnv } from "./urls";
 
 export type Db = PrismaClient;

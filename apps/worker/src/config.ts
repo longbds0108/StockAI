@@ -10,10 +10,10 @@ import { createStorage, STORAGE_ENV_NAMES, storageConfigProblems, type StorageEn
 export const FORBIDDEN_SECRETS = [
   "CIRCLE_API_KEY",
   "CIRCLE_ENTITY_SECRET",
-  "CIRCLE_CLIENT_KEY",
   "AUTH_SECRET",
   "GOOGLE_CLIENT_SECRET",
   "RESEND_API_KEY",
+  "GMAIL_APP_PASSWORD",
   "LLM_API_KEY",
   "DIRECT_URL", // the migration role's connection: it can change the schema
 ] as const;
@@ -27,6 +27,7 @@ const ALLOWED = [
   "FORECAST_SCHEDULER",
   "FORECAST_JOB_STALE_MS",
   "OCR_JOB_STALE_MS",
+  "RECONCILE_JOB_STALE_MS",
   "WORKER_JOBS",
   "WORKER_CONCURRENCY",
   "WORKER_POLL_MS",
@@ -49,7 +50,7 @@ export function loadLocalEnv(file: string, env: NodeJS.ProcessEnv = process.env)
 export type WorkerConfig = {
   databaseUrl: string;
   storage: StorageEnv;
-  jobs: { ocr: boolean; forecast: boolean };
+  jobs: { ocr: boolean; forecast: boolean; reconcile: boolean };
   /** OCR jobs at the same time; each one has its own Tesseract engine (see docs/evidence/M3.1.md for its memory) */
   ocrConcurrency: number;
   pollMs: number;
@@ -77,9 +78,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     if (extra.length > 0) problems.push(`remove from this service: ${extra.join(", ")} (the worker must not hold them)`);
     if (env.STORAGE_DRIVER !== "r2") problems.push("STORAGE_DRIVER must be r2 on a hosted worker (it does not share a disk with the web app)");
   }
-  const names = (env.WORKER_JOBS || "ocr,forecast").split(",").map((s) => s.trim());
-  const jobs = { ocr: names.includes("ocr"), forecast: names.includes("forecast") };
-  if (names.some((n) => n !== "ocr" && n !== "forecast")) problems.push("WORKER_JOBS may contain ocr and forecast only");
+  const names = (env.WORKER_JOBS || "ocr,forecast,reconcile").split(",").map((s) => s.trim());
+  const jobs = { ocr: names.includes("ocr"), forecast: names.includes("forecast"), reconcile: names.includes("reconcile") };
+  if (names.some((n) => !(n in jobs))) problems.push("WORKER_JOBS may contain ocr, forecast and reconcile only");
   if (problems.length > 0) throw new Error(`Invalid worker configuration: ${problems.join("; ")}`);
 
   const pollMs = int(env.WORKER_POLL_MS, 2000, 50, 60_000);

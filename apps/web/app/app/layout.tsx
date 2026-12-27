@@ -1,7 +1,5 @@
-import { after } from "next/server";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n, getRegion } from "@/lib/i18n/server";
-import { refreshRatesIfNeeded } from "@/lib/server/fx/engine";
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app/shell/AppShell";
 import { getAppContext } from "@/lib/server/active-store";
@@ -18,7 +16,6 @@ async function doSignOut() {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { t, language } = await getI18n();
   // today's exchange rates, fetched after the page was sent and at most once an hour
-  after(() => refreshRatesIfNeeded());
   const { actor, stores, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const collapsed = (await cookies()).get("stockai_sidebar")?.value === "1";

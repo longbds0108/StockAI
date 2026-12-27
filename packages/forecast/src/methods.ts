@@ -16,7 +16,7 @@ export type MethodSpec =
 
 export type Obs = { date: YMD; y: number };
 
-export const METHOD_LABEL: Record<MethodSpec["id"] | "USER_ESTIMATE" | "NONE", string> = {
+export const METHOD_LABEL: Record<MethodSpec["id"] | "INFERRED_MEAN" | "USER_ESTIMATE" | "NONE", string> = {
   NAIVE: "Naive (lấy số bán gần nhất)",
   SMA: "Trung bình trượt",
   WMA: "Trung bình trượt có trọng số",
@@ -24,6 +24,7 @@ export const METHOD_LABEL: Record<MethodSpec["id"] | "USER_ESTIMATE" | "NONE", s
   CROSTON: "Croston (nhu cầu gián đoạn)",
   SBA: "SBA (Croston hiệu chỉnh)",
   SEASONAL_SMA: "Theo thứ trong tuần",
+  INFERRED_MEAN: "Trung bình suy ra từ kiểm kê",
   USER_ESTIMATE: "Ước lượng bán/ngày bạn nhập",
   NONE: "Chưa có phương pháp",
 };

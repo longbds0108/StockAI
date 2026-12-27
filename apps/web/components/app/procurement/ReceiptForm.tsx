@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { zonedTime } from "@stockai/shared";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
@@ -17,7 +18,7 @@ export type ReceiptLineView = { id: string; productName: string; baseUnit: strin
  * If a confirmed invoice already added the goods to stock, the server asks for an explicit acknowledgement
  * (INVOICE_ALREADY_IN_STOCK) instead of counting them a second time.
  */
-export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orderId: string; lines: ReceiptLineView[] }) {
+export function ReceiptForm({ storeId, orderId, lines, startRef }: { storeId: string; orderId: string; /** the store's own number for this delivery, used unless the supplier's note has one */ startRef: string; lines: ReceiptLineView[] }) {
   const { t, fmt, timezone } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -28,7 +29,8 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
     Object.fromEntries(lines.map((l) => [l.id, { good: String(l.qtyOpen), damaged: "0", wrong: "0", excess: "0" }])),
   );
   const [stockedByInvoice, setStockedByInvoice] = useState(false);
-  const [ref, setRef] = useState("");
+  const [ref, setRef] = useState(startRef);
+  const [problems, setProblems] = useState(false);
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
 
@@ -73,27 +75,14 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
           </label>
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Labeled id="r-ref" label={t("orders.deliveryNoteNumber")}>
-          <input id="r-ref" required minLength={2} maxLength={60} value={ref} onChange={(e) => setRef(e.target.value)} className="input" />
-        </Labeled>
-        <Labeled id="r-when" label={t("orders.deliveryDateOptional")}>
-          <input id="r-when" type="date" value={when} onChange={(e) => setWhen(e.target.value)} className="input" />
-        </Labeled>
-        <Labeled id="r-note" label={t("common.note")}>
-          <input id="r-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="input" />
-        </Labeled>
-      </div>
       <div className="overflow-x-auto">
-        <table className="data-table">
+        <table className="data-table is-stacked">
           <thead>
             <tr>
               <th>{t("common.products")}</th>
               <th className="text-right">{t("common.outstanding")}</th>
               <th className="text-right">{t("orders.goodIntoStock")}</th>
-              <th className="text-right">{t("orders.damaged")}</th>
-              <th className="text-right">{t("orders.wrongItem")}</th>
-              <th className="text-right">{t("orders.overTheOrderNotIntoStock")}</th>
+              {problems && <><th className="text-right">{t("orders.damaged")}</th><th className="text-right">{t("orders.wrongItem")}</th><th className="text-right">{t("orders.overTheOrderNotIntoStock")}</th></>}
             </tr>
           </thead>
           <tbody>
@@ -102,9 +91,9 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
                 <td>
                   {l.productName} <span className="text-subtle">· {fmt.unit(l.baseUnit)}</span>
                 </td>
-                <td className="text-right tabular-nums">{l.qtyOpen}</td>
-                {(["good", "damaged", "wrong", "excess"] as const).map((k) => (
-                  <td key={k} className="text-right">
+                <td data-label={t("common.outstanding")} className="text-right tabular-nums">{l.qtyOpen}</td>
+                {(problems ? (["good", "damaged", "wrong", "excess"] as const) : (["good"] as const)).map((k) => (
+                  <td data-label={k === "good" ? t("orders.goodIntoStock") : k === "damaged" ? t("orders.damaged") : k === "wrong" ? t("orders.wrongItem") : t("orders.overTheOrderNotIntoStock")} key={k} className="text-right">
                     <input
                       aria-label={`${k === "good" ? t("orders.good") : k === "damaged" ? t("orders.damaged") : k === "wrong" ? t("orders.wrongItem") : t("orders.overTheOrder")} ${l.productName}`}
                       inputMode="numeric"
@@ -118,6 +107,18 @@ export function ReceiptForm({ storeId, orderId, lines }: { storeId: string; orde
             ))}
           </tbody>
         </table>
+      </div>
+      {!problems && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setProblems(true)}><TriangleAlert size={15} />{t("receive.problems")}</button>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Labeled id="r-ref" label={t("orders.deliveryNoteNumber")} hint={t("receive.refHint")}>
+          <input id="r-ref" required minLength={2} maxLength={60} value={ref} onChange={(e) => setRef(e.target.value)} className="input" />
+        </Labeled>
+        <Labeled id="r-when" label={t("orders.deliveryDateOptional")}>
+          <input id="r-when" type="date" value={when} onChange={(e) => setWhen(e.target.value)} className="input" />
+        </Labeled>
+        <Labeled id="r-note" label={t("orders.noteOptional")}>
+          <input id="r-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="input" />
+        </Labeled>
       </div>
       <button type="submit" disabled={busy} className="btn btn-primary w-full sm:w-auto">
         {busy ? t("orders.recording") : t("common.receiveGoods")}

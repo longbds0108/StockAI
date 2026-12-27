@@ -14,14 +14,14 @@ type Candidate = {
   moqUnits: number;
   leadDays: number;
   landedTotalMinor: string;
-  estimate: { currency: string; minor: string; asOf: string; stale: boolean; assumesPeg: boolean; synthetic: boolean } | null;
+  score: { total: number; cost: number; lead: number; reliability: number | null; partial: boolean };
   eligible: boolean;
   reason: string;
   expiresAt: string;
   rank: number;
   supplierTrust: { state: string; score: number | null; transactionCount: number };
 };
-type Result = { productId: string; productName: string; sku: string; baseUnit: string; qty: number; comparison: "EXACT" | "ESTIMATED" | "NOT_COMPARABLE"; candidates: Candidate[] };
+type Result = { productId: string; productName: string; sku: string; baseUnit: string; qty: number; candidates: Candidate[] };
 
 /** Compares confirmed quotes for chosen products. Quotes under the minimum order quantity are shown, marked, and never ranked first. */
 export function CompareForm({ storeId, products }: { storeId: string; products: Product[] }) {
@@ -98,13 +98,6 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
             <h3 className="mb-3 text-[15px] font-[620]">
               {r.productName} <span className="text-subtle">· {r.qty} {fmt.unit(r.baseUnit)}</span>
             </h3>
-            {r.comparison === "EXACT" ? null : (
-              <p role="note" className="mb-3 text-[12.5px] text-muted">
-                {t(r.comparison === "ESTIMATED" ? "fx.comparisonEstimated" : "fx.comparisonNotPossible")}
-                {r.candidates.some((c) => c.estimate?.assumesPeg) ? ` ${t("fx.pegNote")}` : ""}
-                {r.candidates.some((c) => c.estimate?.synthetic) ? " DEMO." : ""}
-              </p>
-            )}
             {r.candidates.length === 0 ? (
               <p className="text-[13px] text-muted">{t("orders.thereAreNoConfirmedQuotesFor2")}</p>
             ) : (
@@ -115,6 +108,7 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
                       <th>{t("common.supplier")}</th>
                       <th className="text-right">{t("common.unitPrice")}</th>
                       <th className="text-right">{t("orders.totalWithDelivery")}</th>
+                      <th className="text-right">{t("orders.score")}</th>
                       <th>{t("orders.condition")}</th>
                       <th className="text-right">{t("orders.deliveryDays")}</th>
                       <th>{t("orders.reliability")}</th>
@@ -126,12 +120,13 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
                       <tr key={`${c.supplierName}-${c.rank}-${c.unitPriceMinor}`}>
                         <td>
                           {c.supplierName}
-                          {c.rank === 1 && c.eligible && r.comparison !== "NOT_COMPARABLE" ? <span className="badge badge-success ml-2">{t("common.suggested")}</span> : null}
+                          {c.rank === 1 && c.eligible ? <span className="badge badge-success ml-2">{t("common.suggested")}</span> : null}
                         </td>
                         <td className="text-right tabular-nums">{fmt.money(c.unitPriceMinor, c.currency)}</td>
-                        <td className="text-right tabular-nums">
-                          {fmt.money(c.landedTotalMinor, c.currency)}
-                          {c.estimate ? <span className="block text-[12px] text-subtle">≈ {fmt.money(c.estimate.minor, c.estimate.currency)}</span> : null}
+                        <td className="text-right tabular-nums">{fmt.money(c.landedTotalMinor, c.currency)}</td>
+                        <td className="text-right">
+                          <span className="font-[600] tabular-nums">{fmt.number(c.score.total)}</span>
+                          <span className="block text-[12px] text-subtle">{t(c.score.partial ? "orders.scorePartsPartial" : "orders.scoreParts", { cost: fmt.number(c.score.cost), lead: fmt.number(c.score.lead), reliability: c.score.reliability ?? 0 })}</span>
                         </td>
                         <td>{c.eligible ? t("orders.minimumQuantityReached") : <span className="badge badge-warning">{c.reason}</span>}</td>
                         <td className="text-right">{t("common.days", { leadDays: c.leadDays })}</td>
@@ -147,6 +142,7 @@ export function CompareForm({ storeId, products }: { storeId: string; products: 
                 </table>
               </div>
             )}
+            {r.candidates.length > 0 && <p className="mt-2 text-[12.5px] text-muted">{t("orders.scoreExplained")}</p>}
           </section>
         ))
       )}

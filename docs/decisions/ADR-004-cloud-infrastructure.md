@@ -54,7 +54,7 @@ The web app and the worker never call each other. The web app writes a job row i
 
 ### 5. Sign-in
 - `AUTH_URL` is always `APP_URL`, so callbacks and links never depend on the request's host.
-- Email sign-in works through Resend's HTTP API when `EMAIL_PROVIDER=resend`. Without a provider the form is disabled and says so. No other provider is implemented.
+- Email sign-in works through Resend's HTTP API when `EMAIL_PROVIDER=resend`. Without a provider the form is disabled and says so. Since 2026-12-26 a Gmail account works too ([ADR-009](ADR-009-email-code-sign-in-and-wallet.md)).
 - `APP_ENV=production` means the VND store app. It does not enable a mainnet; there is no such setting.
 
 ## Alternatives not chosen

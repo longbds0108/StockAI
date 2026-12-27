@@ -28,13 +28,13 @@ async function shop() {
   const product = await makeProduct(owner, store.id, { packSize: 1 });
   const access = await requireStoreAccess(owner, store.id, "inventory.move");
   const move = (type: "OPENING" | "RECEIPT" | "SALE", qty: number, minor?: number) =>
-    inv.recordMovement(access, { productId: product.id, type, qty, ...(minor ? { amount: { minor: String(minor), currency: "VND" } } : {}) } as never);
+    inv.recordMovement(access, { productId: product.id, type, qty, ...(minor ? { amount: { minor: String(minor), currency: "USDC" } } : {}) } as never);
   const item = () => inv.getInventoryItem(access, product.id);
   const count = async (countedQty: number) => inv.recordCount(access, { productId: product.id, countedQty, expectedVersion: (await item()).version });
   const correct = (id: string) => inv.correctMovement(access, id, "typed by mistake");
   const today = resolvePeriod({ period: "today" }, "Asia/Ho_Chi_Minh");
   const sell = (qty: number) =>
-    sales.recordDailySales(access, { date: sales.storeToday("Asia/Ho_Chi_Minh"), deductStock: true, lines: [{ productId: product.id, qty, unitPriceMinor: "20000", currency: "VND" }] });
+    sales.recordDailySales(access, { date: sales.storeToday("Asia/Ho_Chi_Minh"), deductStock: true, lines: [{ productId: product.id, qty, unitPriceMinor: "20000", currency: "USDC" }] });
   /** Everything a refused correction must leave alone. */
   const everything = async () => {
     const db = getDb();
@@ -84,7 +84,7 @@ describe("correcting a movement that was counted since", () => {
     await s.move("OPENING", 30, 300_000);
     const wrong = await s.move("RECEIPT", 48, 576_000);
     await s.count(54);
-    expect((await s.everything()).purchases.totals).toEqual([{ currency: "VND", minor: "576000" }]);
+    expect((await s.everything()).purchases.totals).toEqual([{ currency: "USDC", minor: "576000" }]);
     const countLine = await getDb().inventoryMovement.findFirstOrThrow({ where: { productId: s.product.id, type: "COUNT_ADJUSTMENT" } });
 
     await s.correct(countLine.id);
@@ -123,8 +123,8 @@ describe("correcting a movement that was counted since", () => {
     await requestForecastRun(await requireStoreAccess(s.owner, s.store.id, "forecast.run"));
     await drainForecastJobs({ db: getDb() }, 200);
     const before = await s.everything();
-    expect(before.revenue.totals).toMatchObject([{ currency: "VND", revenueMinor: "60000", cogsMinor: "33692", grossProfitMinor: "26308" }]);
-    expect(before.purchases.totals).toEqual([{ currency: "VND", minor: "576000" }]);
+    expect(before.revenue.totals).toMatchObject([{ currency: "USDC", revenueMinor: "60000", cogsMinor: "33692", grossProfitMinor: "26308" }]);
+    expect(before.purchases.totals).toEqual([{ currency: "USDC", minor: "576000" }]);
     expect(before.forecasts.length).toBeGreaterThan(0);
     expect(before.jobs.length).toBeGreaterThan(0);
 

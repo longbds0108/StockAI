@@ -13,6 +13,8 @@ export type ForecastSettings = {
   safetyStock: number;
   moq: number | null;
   reviewDays: number;
+  minQty: number | null;
+  maxQty: number | null;
 };
 
 /**
@@ -28,6 +30,8 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
     safetyStock: String(settings.safetyStock),
     moq: settings.moq === null ? "" : String(settings.moq),
     reviewDays: String(settings.reviewDays),
+    minQty: settings.minQty === null ? "" : String(settings.minQty),
+    maxQty: settings.maxQty === null ? "" : String(settings.maxQty),
   });
   const [version, setVersion] = useState(settings.version);
   const [pending, setPending] = useState(false);
@@ -40,6 +44,8 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
     safetyStock: toInt(vals.safetyStock),
     moq: vals.moq.trim() === "" ? null : toInt(vals.moq),
     reviewDays: toInt(vals.reviewDays),
+    minQty: vals.minQty.trim() === "" ? null : toInt(vals.minQty),
+    maxQty: vals.maxQty.trim() === "" ? null : toInt(vals.maxQty),
   };
   const fe = fieldErrors(error ?? undefined);
 
@@ -86,6 +92,14 @@ export function ProductSettingsForm({ storeId, settings }: { storeId: string; se
       <label className="flex flex-col gap-1 text-[13px]">
         <span className="text-muted">{t("forecast.orderingCycleDays")}</span>
         <input className={field} inputMode="numeric" value={vals.reviewDays} onChange={(e) => setVals({ ...vals, reviewDays: e.target.value })} aria-invalid={!!fe.reviewDays} />
+      </label>
+      <label className="flex flex-col gap-1 text-[13px]">
+        <span className="text-muted">{t("forecast.minStockField")}</span>
+        <input className={field} inputMode="numeric" value={vals.minQty} onChange={(e) => setVals({ ...vals, minQty: e.target.value })} aria-invalid={!!fe.minQty} />
+      </label>
+      <label className="flex flex-col gap-1 text-[13px]">
+        <span className="text-muted">{t("forecast.maxStockField")}</span>
+        <input className={field} inputMode="numeric" value={vals.maxQty} onChange={(e) => setVals({ ...vals, maxQty: e.target.value })} aria-invalid={!!fe.maxQty} />
       </label>
       <div className="col-span-2 flex flex-wrap items-center gap-3 sm:col-span-4">
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>{pending ? t("common.saving") : t("forecast.saveSettings")}</button>

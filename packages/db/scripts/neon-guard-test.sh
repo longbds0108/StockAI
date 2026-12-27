@@ -12,7 +12,7 @@ secret="npg_""NotARealPassword9" # made up; split so that secret scanners stay q
 clean() {
   [ -z "$beat" ] || kill "$beat" 2>/dev/null || true
   for d in guard_test guard_base_test guard_empty_test; do psql "$server/postgres" -qc "DROP DATABASE IF EXISTS $d WITH (FORCE)" 2>/dev/null || true; done
-  psql "$server/postgres" -qc "DROP ROLE IF EXISTS stockai_web" -c "DROP ROLE IF EXISTS stockai_worker" 2>/dev/null || true
+  psql "$server/postgres" -qc "DROP ROLE IF EXISTS stockai_web" -c "DROP ROLE IF EXISTS stockai_worker" -c "DROP ROLE IF EXISTS stockai_payments" 2>/dev/null || true
   rm -rf "${tmp:?}"
 }
 trap clean EXIT
@@ -88,6 +88,24 @@ check "running it again is safe, YES in capitals too" 0 "Không có migration m�
 reset; heart
 check "--production with proof and the word is accepted" 0 "Dữ liệu trước và sau giống nhau" up production "$db" --production
 still
+pay() { n=$((n + 1)); local out code=0; out="$(printf '%s\n%s\n' "$db" "$2" | SETUP_NEON_TEST=1 bash "$copy/scripts/setup-payments.sh" 2>&1)" || code=1
+  if [ "$code" = "$3" ] && grep -q "$4" <<<"$out" && ! grep -q "$secret" <<<"$out"; then echo "ok    $1"; else fail=$((fail + 1)); echo "FAIL  $1"; sed "s/$secret/***/g; s/^/      /" <<<"$out"; fi; }
+pay "the payment role is created only after typing yes" no 1 "chưa thay đổi gì"
+pay "the payment role gets its tables and nothing else" yes 0 "Quyền đúng"
+pay "running it again is safe" yes 0 "Quyền đúng"
+# deleting one store at its owner's request
+one="$(psql "$server/guard_test" -Atc "SELECT id FROM stores WHERE name = 'SYNTHETIC 1'")"; mkdir "$tmp/backups"
+stores() { psql "$server/guard_test" -Atc "SELECT count(*) FROM stores"; }
+del() { n=$((n + 1)); local out code=0; out="$(printf '%s\n%s\n' "$db" "$2" | SETUP_NEON_TEST=1 bash "$copy/scripts/delete-store.sh" "$one" "$tmp/backups" 2>&1)" || code=1
+  if [ "$code" = "$3" ] && grep -q "$4" <<<"$out" && [ "$(stores)" = "$5" ] && ! grep -q "$secret" <<<"$out"; then echo "ok    $1"; else fail=$((fail + 1)); echo "FAIL  $1"; sed "s/$secret/***/g; s/^/      /" <<<"$out"; fi; }
+del "a wrong name deletes nothing" "SYNTHETIC 2" 1 "chưa thay đổi gì" 5
+psql "$server/guard_test" -qc "INSERT INTO chain_vaults (id, store_id, chain_id, address, factory, owner, executor, resolver, deployment_tx, deploy_block, next_block) VALUES (gen_random_uuid(), '$one', 5042002, '0x' || repeat('1', 40), '0x' || repeat('2', 40), '0x' || repeat('3', 40), '0x' || repeat('4', 40), '0x' || repeat('5', 40), '0x' || repeat('0', 64), 1, 1)"
+del "a store whose vault balance is not known is refused" "SYNTHETIC 1" 1 "còn tiền hoặc chưa đọc được" 5
+psql "$server/guard_test" -qc "UPDATE chain_vaults SET state = '{\"balance\": \"1\"}'"
+del "a store with money in its vault is refused" "SYNTHETIC 1" 1 "còn tiền hoặc chưa đọc được" 5
+psql "$server/guard_test" -qc "UPDATE chain_vaults SET state = '{\"balance\": \"0\"}'"
+del "the exact name deletes this store only, after a backup" "SYNTHETIC 1" 0 "XONG" 4
+n=$((n + 1)); if [ "$(ls "$tmp/backups" | wc -l | tr -d ' ')" = 1 ] && [ "$(psql "$server/guard_test" -Atc "SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D'")" = 0 ]; then echo "ok    one backup was made and every history trigger is on again"; else fail=$((fail + 1)); echo "FAIL  backup or triggers"; fi
 for bad in 'DROP TABLE "sessions";' 'UPDATE "stores" SET "name" = '"'x'"';' 'ALTER TABLE "stores" DROP COLUMN "name";' 'DELETE FROM "stores";' 'TRUNCATE "stores" CASCADE;'; do
   reset; mkdir "$copy/prisma/migrations/29990101000000_bad"; echo "$bad" > "$copy/prisma/migrations/29990101000000_bad/migration.sql"
   check "refused: $bad" 1 "sửa hoặc xóa dữ liệu" up yes "$db"

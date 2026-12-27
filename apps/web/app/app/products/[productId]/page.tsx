@@ -8,9 +8,15 @@ import { ProductForm } from "@/components/app/ProductForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { getProductForecast } from "@/lib/server/services/forecast";
+import { getInventoryItem } from "@/lib/server/services/inventory";
 import { getProduct } from "@/lib/server/services/products";
+import { RISK_LABEL, RISK_TONE } from "@/lib/i18n/forecast";
+import { STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
 
 export const generateMetadata = pageTitle("common.productsPageTitle");
+
+const STOCK_TONE = { UNKNOWN: "badge-neutral", OUT: "badge-danger", LOW: "badge-warning", OK: "badge-success" } as const;
 
 export default async function ProductPage({ params }: { params: Promise<{ productId: string }> }) {
   const { t, fmt } = await getI18n();
@@ -22,6 +28,12 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
     throw e;
   });
   const canEdit = hasPermission(access, "product.update");
+  const [stock, forecast] = await Promise.all([
+    hasPermission(access, "inventory.read") ? getInventoryItem(access, productId) : null,
+    hasPermission(access, "forecast.read") ? getProductForecast(access, productId) : null,
+  ]);
+  // without a stock figure the engine asks for one instead of suggesting a quantity
+  const suggestion = forecast?.run && forecast.result && forecast.result.outcome !== "NEEDS_INPUT" && forecast.result.onHand !== null ? forecast.result : null;
 
   return (
     <>
@@ -52,23 +64,42 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
         </section>
 
         <aside className="space-y-5">
-          <section className="app-card">
-            <div className="card-head">
-              <h2 className="card-title">{t("products.stock")}</h2>
-              <span className="badge badge-neutral">{t("common.neverCounted")}</span>
-            </div>
-            <EmptyState icon={Package} title={t("common.noStockFigure")} compact>
-              {t("products.stockIsRecordedByCountsAnd")}
-            </EmptyState>
-          </section>
-          <section className="app-card">
-            <div className="card-head">
-              <h2 className="card-title">{t("common.reorderSuggestions")}</h2>
-            </div>
-            <EmptyState icon={PackagePlus} title={t("common.noSuggestionsYet")} compact>
-              {t("products.stockFiguresAreNeededToWork")}
-            </EmptyState>
-          </section>
+          {stock && (
+            <section className="app-card" aria-label={t("products.stock")}>
+              <div className="card-head">
+                <h2 className="card-title">{t("products.stock")}</h2>
+                <span className={`badge badge-dot ${STOCK_TONE[stock.status]}`}>{t(STOCK_STATUS_LABEL[stock.status])}</span>
+              </div>
+              {stock.onHand === null ? (
+                <EmptyState icon={Package} title={t("common.noStockFigure")} compact>{t("products.countToStart")}</EmptyState>
+              ) : (
+                <div className="px-5 pt-4">
+                  <p className="num text-[28px] font-[650] leading-tight">{fmt.qty(stock.onHand)} <span className="text-[13px] font-normal text-muted">{fmt.unit(stock.baseUnit)}</span></p>
+                  <p className="mt-1 text-[12.5px] text-muted">{stock.lastCountedAt ? t("inventory.counted", { lastCountedAt: fmt.dateTime(stock.lastCountedAt) }) : t("common.neverCounted")}</p>
+                </div>
+              )}
+              <div className="px-5 py-4"><Link href={`/app/inventory/${product.id}`} className="btn btn-ghost btn-sm w-fit">{t("products.openStock")}</Link></div>
+            </section>
+          )}
+          {forecast && (
+            <section className="app-card" aria-label={t("common.reorderSuggestions")}>
+              <div className="card-head">
+                <h2 className="card-title">{t("common.reorderSuggestions")}</h2>
+                {suggestion && <span className={`badge badge-${RISK_TONE[suggestion.risk]}`}>{t(RISK_LABEL[suggestion.risk] ?? suggestion.risk)}</span>}
+              </div>
+              {!suggestion ? (
+                <EmptyState icon={PackagePlus} title={t("common.noSuggestionsYet")} compact>{t("products.stockFiguresAreNeededToWork")}</EmptyState>
+              ) : (
+                <div className="px-5 pt-4">
+                  {suggestion.reorderQty > 0
+                    ? <p className="num text-[28px] font-[650] leading-tight">{fmt.qty(suggestion.reorderQty)} <span className="text-[13px] font-normal text-muted">{fmt.unit(suggestion.baseUnit)}</span></p>
+                    : <p className="text-[15px] font-[620]">{t("forecast.noNeedToOrder")}</p>}
+                  <p className="mt-1 text-[12.5px] text-muted">{t("products.suggestionAsOf", { date: fmt.day(forecast.run!.asOf) })}{forecast.stale ? ` · ${t("forecast.thereIsNewerDataSinceThe")}` : ""}</p>
+                </div>
+              )}
+              <div className="px-5 py-4"><Link href={`/app/forecast/${product.id}`} className="btn btn-ghost btn-sm w-fit">{t("products.openForecast")}</Link></div>
+            </section>
+          )}
           <section className="app-card">
             <div className="card-head">
               <h2 className="card-title flex items-center gap-2">

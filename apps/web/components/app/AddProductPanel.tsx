@@ -7,7 +7,7 @@ import { Plus } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
 import { ProductForm } from "./ProductForm";
 
-export function AddProductPanel({ storeId, defaultOpen = false, defaultBarcode }: { storeId: string; defaultOpen?: boolean; defaultBarcode?: string }) {
+export function AddProductPanel({ storeId, defaultOpen = false, defaultBarcode, tone = "primary" }: { storeId: string; tone?: "primary" | "ghost"; defaultOpen?: boolean; defaultBarcode?: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(defaultOpen);
   const router = useRouter();
@@ -27,7 +27,7 @@ export function AddProductPanel({ storeId, defaultOpen = false, defaultBarcode }
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn btn-primary">
+      <button onClick={() => setOpen(true)} className={`btn btn-${tone}`}>
         <Plus size={16} />{" "}{t("common.addProduct")}
       </button>
       <Drawer open={open} onClose={close} title={t("common.addProduct")} description={t("common.youOnlyNeedANameAn")}>

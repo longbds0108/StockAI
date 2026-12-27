@@ -13,11 +13,13 @@ type Props = {
   confirmLabel: string;
   tone?: "danger" | "primary";
   pending?: boolean;
+  /** something is still missing in the dialog */
+  disabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
-export function ConfirmDialog({ open, title, children, confirmLabel, tone = "primary", pending, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, children, confirmLabel, tone = "primary", pending, disabled, onConfirm, onCancel }: Props) {
   const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   useModalBehaviour(open, onCancel, panel);
@@ -51,7 +53,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, tone = "pri
           <button type="button" onClick={onCancel} className="btn btn-ghost">
             {t("common.cancel")}
           </button>
-          <button type="button" onClick={onConfirm} disabled={pending} className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}>
+          <button type="button" onClick={onConfirm} disabled={pending || disabled} className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}>
             {pending ? t("common.working") : confirmLabel}
           </button>
         </div>

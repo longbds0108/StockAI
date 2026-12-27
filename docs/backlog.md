@@ -1,23 +1,12 @@
 # Backlog
 
-Known limits and maintenance work that nobody is working on yet. Date: 2026-12-25. Code checked: `c07ef6e` plus the count correction described in [M3.2 evidence](evidence/M3.2-hardening.md), section 11.
+Known limits and maintenance work that nobody is working on yet. Date: 2026-12-25. Limits of the MVP as a whole: [known limitations](known-limitations.md).
 
 **P1**: do before real pilot stores rely on it. **P2**: do when the area is touched again. No known error loses data or moves money. Limit 1 can leave a wrong purchases figure; the screen says so when the reversal is refused.
 
 ## Missing P0 parts
 
-Found on 2026-12-25 by comparing the specification with the code. The evidence of M1 to M3 did not say so clearly. These come before M4.
-
-| # | Missing | Specification |
-|---|---|---|
-| P0-a | Recording a VND payment by hand. An order can be closed without saying whether it was paid | 6.2, 7 |
-| P0-b | Estimating sales from stock counts, for the forecast | 3.1 |
-| P0-c | Comparing stock with the ledger on a schedule. The function exists; only tests call it | 3.1 |
-| P0-d | A draft quote from a pasted message or an image | 6.1 |
-| P0-e | Estimated cash and purchasing budget | 5.4, 10 |
-| P0-f | Minimum and maximum stock set by the owner | P0-04 |
-| P0-g | 30 to 60 days of SYNTHETIC sales in the demo data | 12.1 |
-| P0-h | Export and deletion of a store's data, pilot report template | 10, 13.2 |
+None is left unbuilt. What is only partly done, or could not be checked on this computer, is in [P0 traceability](evidence/P0-traceability.md) and [known limitations](known-limitations.md).
 
 ## P1
 
@@ -39,11 +28,10 @@ Found on 2026-12-25 by comparing the specification with the code. The evidence o
 | 9 | A receipt entered late does not change the cost of sales recorded before it |
 | 10 | Delivery fees, duty and tax are not part of the cost |
 | 11 | Overstock value is the whole stock of the marked products, not only the surplus |
-| 12 | A product bought in two currencies has no value until a person enters one cost |
+| 12 | A product bought in two currencies (older records and USDC) has no value until a person enters its cost in USDC |
 | 13 | Speed was measured on one development machine, not on Vercel and Neon. Write times were measured before the last locking change |
 | 14 | A revenue report over a year takes about 0.7 s with 146,000 sales |
 | 15 | A plain button pressed in the first moments after a page opens, before it is ready, does nothing; it has to be pressed again. Forms already wait (`a705fb6`). Seen once in a browser test on an overloaded machine, on "Approve this order" |
-| 16 | The foreign key name of `order_escrow_terms.supplier_wallet_id` differs from Prisma's default; no effect |
 
 ## A wrong receipt that still counts in money
 
@@ -85,22 +73,29 @@ A description only. No milestone, no code, no migration until the owner asks for
 
 ## Dependency warnings
 
-`pnpm audit --prod` on 2026-12-25: 0 critical, 4 high, 1 low. "Exploitable" means: can somebody reach the faulty code in StockAI as it is built today.
+`pnpm audit --prod` on 2026-12-26: 0 critical, 3 high, 1 moderate, 1 low. Circle's browser SDK brought 23 more through an old `firebase` (`undici`, `@grpc/grpc-js`); overrides in `pnpm-workspace.yaml` raise both inside the same major version. "Exploitable" means: can somebody reach the faulty code in StockAI as it is built today.
 
 | Group | Package | Severity | Comes from | Exploitable here? | Fixed in |
 |---|---|---|---|---|---|
-| A | `ws` 8.21.0 | High: memory exhaustion by a hostile WebSocket peer | `viem` | **No.** Chain access uses HTTP only (`http()` in `circle/modular.ts`); no WebSocket is opened or served | 8.23.0 |
-| A | `zod` 3.25.76 | High: memory exhaustion by a huge array | `@circle-fin/modular-wallets-core` → `web3` → `web3-validator` | **No path found.** The Circle SDK uses one error class of `web3`, not its validator. StockAI's own validation uses zod 4.6.7, which has the fix | 4.6.6 |
+| A | `ws` 8.21.0 | High: memory exhaustion by a hostile WebSocket peer | `viem` | **No.** Chain access uses HTTP only (`http()` in `packages/chain`); no WebSocket is opened or served | 8.23.0 |
+| A | `uuid` below 11.1.1 | Moderate: a missing check when a buffer is passed to v3, v5 or v6 | `@circle-fin/w3s-pw-web-sdk` | **No.** The SDK calls v4 only | 11.1.1 |
+| A | `@simplewebauthn/server` 9 | Low: a passkey can claim a false manufacturer | `@auth/prisma-adapter`, as an optional part | **No.** StockAI has no passkeys any more | 13.3.2 |
 | B | `effect` 3.20.0 | High: slow regular expression | `prisma` → `@prisma/config` | **No.** Part of the Prisma command line, which reads our own configuration on a developer's machine or in CI | 3.22.1 |
 | B | `mysql2` 3.24.4 | High: SQL injection in one MySQL mode | `prisma` | **No.** Part of the Prisma command line. StockAI uses PostgreSQL through `pg` | 3.25.0 |
-| C | `@simplewebauthn/server` 9.0.3 | Low: a passkey can claim a false manufacturer | Direct; Auth.js 5 supports only version 9 | **No.** Sign-in asks for no manufacturer certificate (`attestationType: "none"`), so nothing depends on it | 13.3.2 |
 
 No critical or high warning is exploitable today, so none blocks a release.
 
-- **A:** `ws` can be raised with a pnpm override inside the same major version. `zod` cannot be forced from 3 to 4 under `web3-validator` without risk; wait for Circle's SDK, or test an override on its own.
+- **A:** `ws` can be raised with a pnpm override inside the same major version. The other two: wait for Circle and Auth.js.
 - **B:** raise with the next Prisma release, or by override.
-- **C:** wait for Auth.js. Do not start to rely on passkey attestation before that.
-- Repeat the audit before M4 code starts. M4 uses the Circle SDK and `viem` more: **no WebSocket transport** until `ws` is updated.
+- **No WebSocket transport** until `ws` is updated.
+
+**Checked again on 2026-12-25 for sign-in, wallet and payment,** at commit `2bd0fe3`, with the development dependencies too (the two workers are bundled, so `--prod` alone does not see all of their packages). The list was then 4 high, 1 low; the wallet has changed since (ADR-009).
+
+| Path | What was looked at | Result |
+|---|---|---|
+| Payment worker, OCR and forecast worker | The packages inside the built files | None of the four high ones is in them |
+| Owner's wallet and Treasury (web) | `ws` and `web3` are in the server files, brought by Circle's SDK and `viem` | Not used: the SDK takes one error class (`ResponseError`) from `web3`; all chain access is HTTPS; nothing opens or serves a WebSocket |
+| Database | `effect`, `mysql2` | Only in Prisma's command line, not in a running service |
 
 ## GitHub Actions
 

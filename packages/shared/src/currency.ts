@@ -1,7 +1,7 @@
 /**
  * Currency registry and money in minor units (ADR-005). An amount is always a bigint in the minor unit of its own
- * currency plus the currency code: 10000 VND = 10000n "VND", 1.25 USDC = 1250000n "USDC". Never a float, and two
- * amounts in different currencies are never added. To support another currency, add one entry here.
+ * currency plus the currency code: 1.25 USDC = 1250000n "USDC". Never a float, and two amounts in different currencies
+ * are never added. New amounts are in USDC only (ADR-008); the other currencies are here to read older amounts.
  */
 export type CurrencyKind = "FIAT" | "STABLECOIN";
 export type CurrencyInfo = {
@@ -10,12 +10,10 @@ export type CurrencyInfo = {
   minorDigits: number;
   kind: CurrencyKind;
   symbol: string;
-  /** stablecoins only: the fiat currency the coin is designed to track */
-  peg?: string;
 };
 
 export const CURRENCIES = {
-  USDC: { code: "USDC", minorDigits: 6, kind: "STABLECOIN", symbol: "USDC", peg: "USD" },
+  USDC: { code: "USDC", minorDigits: 6, kind: "STABLECOIN", symbol: "USDC" },
   USD: { code: "USD", minorDigits: 2, kind: "FIAT", symbol: "$" },
   VND: { code: "VND", minorDigits: 0, kind: "FIAT", symbol: "₫" },
   EUR: { code: "EUR", minorDigits: 2, kind: "FIAT", symbol: "€" },
@@ -27,8 +25,8 @@ export const CURRENCIES = {
 export type CurrencyCode = keyof typeof CURRENCIES;
 export const CURRENCY_CODES = Object.keys(CURRENCIES) as [CurrencyCode, ...CurrencyCode[]];
 
-/** Platform default for new stores. Existing stores keep the currency they already have. */
-export const DEFAULT_CURRENCY: CurrencyCode = "USDC";
+/** The only currency new amounts may have (ADR-008). The others stay so that amounts recorded before are read correctly. */
+export const DEFAULT_CURRENCY = "USDC" as const satisfies CurrencyCode;
 /** The only settlement currency, on Arc Testnet only (6 decimals through the ERC-20 interface). */
 export const SETTLEMENT_CURRENCY: CurrencyCode = "USDC";
 /** Currency of every amount written before ADR-005. */
@@ -43,7 +41,7 @@ export function currencyInfo(code: string): CurrencyInfo {
 
 export class CurrencyError extends Error {
   constructor(
-    public readonly code: "UNSUPPORTED_CURRENCY" | "INVALID_AMOUNT" | "INVALID_RATE" | "CURRENCY_MISMATCH",
+    public readonly code: "UNSUPPORTED_CURRENCY" | "INVALID_AMOUNT",
     detail = "",
   ) {
     super(detail ? `${code}: ${detail}` : code);
@@ -130,41 +128,10 @@ export function formatMoney(minor: bigint | string | number | null | undefined, 
   return `${text(pattern.slice(0, at))}${number}${text(pattern.slice(at + 1))}`;
 }
 
-/* ---------------- rates ---------------- */
-
-const RATE_SCALE_DIGITS = 18;
-const RATE_SCALE = 10n ** BigInt(RATE_SCALE_DIGITS);
-
 /** Rounds half away from zero. */
 export function divRound(n: bigint, d: bigint): bigint {
-  if (d <= 0n) throw new CurrencyError("INVALID_RATE");
+  if (d <= 0n) throw new CurrencyError("INVALID_AMOUNT");
   const neg = n < 0n;
   const q = ((neg ? -n : n) * 2n + d) / (2n * d);
   return neg ? -q : q;
-}
-
-/** A decimal rate ("25987.812739") as an integer scaled by 10^18. */
-export function rateToScaled(rate: string): bigint {
-  const m = /^(\d{1,15})(?:\.(\d{1,18}))?$/.exec(rate.trim());
-  if (!m) throw new CurrencyError("INVALID_RATE", rate);
-  const v = BigInt(m[1]! + (m[2] ?? "").padEnd(RATE_SCALE_DIGITS, "0"));
-  if (v <= 0n) throw new CurrencyError("INVALID_RATE", rate);
-  return v;
-}
-
-export function scaledToRate(v: bigint): string {
-  const s = v.toString().padStart(RATE_SCALE_DIGITS + 1, "0");
-  const frac = s.slice(-RATE_SCALE_DIGITS).replace(/0+$/, "");
-  return `${s.slice(0, -RATE_SCALE_DIGITS)}${frac ? `.${frac}` : ""}`;
-}
-
-/** Units of `to` per one unit of `from`, from two rates against the same base. */
-export const crossRate = (basePerFrom: string, basePerTo: string): string =>
-  scaledToRate(divRound(rateToScaled(basePerTo) * RATE_SCALE, rateToScaled(basePerFrom)));
-
-/** amount(from) × rate → amount(to), in minor units, rounded half away from zero. */
-export function convertMinor(minor: bigint, from: string, to: string, rate: string): bigint {
-  const f = 10n ** BigInt(currencyInfo(from).minorDigits);
-  const t = 10n ** BigInt(currencyInfo(to).minorDigits);
-  return divRound(minor * rateToScaled(rate) * t, f * RATE_SCALE);
 }

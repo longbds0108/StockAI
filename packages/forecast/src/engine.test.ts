@@ -242,6 +242,18 @@ describe("quality", () => {
     const clean = assessQuality({ days: s.days, series: { ...s.quality, conflicts: 0 }, onHand: 5, lastCountedAt: ASOF, asOf: ASOF, ledger: { checked: 0, mismatched: 0 } });
     expect(clean.score).toBeGreaterThan(q.score);
   });
+
+  it("the score is 30% complete, 25% source, 25% counts, 20% recent (specification 5.3)", () => {
+    const s = build(history(60, () => 3));
+    const full = { days: s.days, series: s.quality, onHand: 5, lastCountedAt: ASOF, asOf: ASOF, ledger: { checked: 0, mismatched: 0 } };
+    // every day typed by hand and counted today; with a single count nothing could be compared yet, so that part is a half
+    expect(assessQuality(full)).toMatchObject({ components: { completeness: 1, source: 1, reconciliation: 0.5, recency: 1 }, score: 88 });
+    // never counted: both count parts are 0
+    expect(assessQuality({ ...full, lastCountedAt: null }).score).toBe(55);
+    // a fast product counted 3 days ago is out of date when the limit is 2 days
+    expect(assessQuality({ ...full, lastCountedAt: addDays(ASOF, -3) }).staleCount).toBe(false);
+    expect(assessQuality({ ...full, lastCountedAt: addDays(ASOF, -3), staleCountDays: 2 })).toMatchObject({ staleCount: true });
+  });
 });
 
 describe("replenishment formulas (hand-checked)", () => {
@@ -286,6 +298,27 @@ describe("replenishment formulas (hand-checked)", () => {
     expect(replenishment(base).flags).toContain("NO_OPEN_ORDER_DATA");
     expect(replenishment({ ...base, onOrder: 0 }).flags).not.toContain("NO_OPEN_ORDER_DATA");
     expect(replenishment({ ...base, onOrder: null }).flags).toContain("NO_OPEN_ORDER_DATA");
+  });
+
+  it("minimum and maximum stock: the higher point starts the order, the lower ceiling limits it", () => {
+    // base: reorder point 35, order up to 105, 20 on hand
+    const min = replenishment({ ...base, onHand: 50, minQty: 60 }); // 50 > 35, but not above the owner's 60
+    expect(min).toMatchObject({ reorderPoint: 60, orderUpTo: 105, reorderQty: 55, orderRecommended: true });
+    expect(min.flags).toContain("MIN_STOCK");
+    const lower = replenishment({ ...base, minQty: 10 }); // the calculated point is safer
+    expect(lower.reorderPoint).toBe(35);
+    expect(lower.flags).not.toContain("MIN_STOCK");
+    const max = replenishment({ ...base, maxQty: 80 });
+    expect(max).toMatchObject({ orderUpTo: 80, reorderQty: 60 });
+    expect(max.flags).toContain("MAX_STOCK");
+    expect(max.flags).not.toContain("ABOVE_MAX");
+    // a minimum order that does not fit under the maximum is shown, never cut
+    const above = replenishment({ ...base, maxQty: 80, moq: 100 });
+    expect(above.reorderQty).toBe(100);
+    expect(above.flags).toContain("ABOVE_MAX");
+    expect(replenishment({ ...base, onHand: 90, maxQty: 80 }).risk).toBe("OVERSTOCK");
+    // no sales figure yet: the owner's numbers alone decide
+    expect(replenishment({ ...base, onHand: 5, mu: null, minQty: 10, maxQty: 40 })).toMatchObject({ reorderPoint: 10, reorderQty: 35, risk: "MEDIUM" });
   });
 
   it("MOQ is applied before pack rounding: 85 → MOQ 100 → pack 24 → 120", () => {

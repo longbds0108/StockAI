@@ -29,7 +29,7 @@ export default async function SuppliersPage() {
             </EmptyState>
           ) : (
             <div className="overflow-x-auto">
-              <table className="data-table">
+              <table className="data-table is-stacked">
                 <thead>
                   <tr>
                     <th>{t("orders.name")}</th>
@@ -47,12 +47,12 @@ export default async function SuppliersPage() {
                         </Link>
                         {s.trusted ? <span className="badge badge-success ml-2">{t("common.trusted")}</span> : null}
                       </td>
-                      <td className="text-[13px]">
+                      <td data-label={t("orders.preferredContact")} className="text-[13px]">
                         {t(CHANNEL_LABEL[s.preferredChannel] ?? s.preferredChannel)}
                         {s.preferredChannel === "ZALO" ? (s.zalo ? ` · ${s.zalo}` : "") : s.phone ? ` · ${s.phone}` : ""}
                       </td>
-                      <td className="text-right tabular-nums">{s.openOrders}</td>
-                      <td>{s.status === "ACTIVE" ? <span className="badge badge-neutral">{t("common.active2")}</span> : <span className="badge badge-warning">{t("orders.inactive")}</span>}</td>
+                      <td data-label={t("orders.openOrders")} className="text-right tabular-nums">{s.openOrders}</td>
+                      <td data-label={t("common.status")}>{s.status === "ACTIVE" ? <span className="badge badge-neutral">{t("common.active2")}</span> : <span className="badge badge-warning">{t("orders.inactive")}</span>}</td>
                     </tr>
                   ))}
                 </tbody>

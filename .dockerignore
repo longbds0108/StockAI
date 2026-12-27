@@ -1,4 +1,4 @@
-# only what the worker image needs; never secrets, documents or local builds
+# only what the two worker images need; never secrets, documents or local builds
 **
 !package.json
 !pnpm-lock.yaml
@@ -7,6 +7,8 @@
 !tsconfig.base.json
 !apps/web/package.json
 !apps/worker/**
+!apps/payment-worker/**
+!contracts/package.json
 !packages/**
 **/.env*
 **/.data

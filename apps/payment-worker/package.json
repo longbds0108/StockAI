@@ -1,0 +1,28 @@
+{
+  "name": "@stockai/payment-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "tsx src/index.ts",
+    "start:prod": "node dist/index.mjs",
+    "once": "tsx src/index.ts --once",
+    "setup:executor": "tsx scripts/create-executor.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src"
+  },
+  "devDependencies": {
+    "@circle-fin/developer-controlled-wallets": "10.8.3",
+    "@stockai/chain": "workspace:*",
+    "@stockai/db": "workspace:*",
+    "@stockai/shared": "workspace:*",
+    "@types/node": "22.20.8",
+    "dotenv": "18.0.10",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "viem": "2.55.11",
+    "vitest": "5.1.2"
+  }
+}

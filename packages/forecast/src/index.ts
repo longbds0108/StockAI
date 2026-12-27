@@ -1,5 +1,6 @@
 export * from "./dates";
 export * from "./series";
+export * from "./infer";
 export * from "./methods";
 export * from "./backtest";
 export * from "./pattern";

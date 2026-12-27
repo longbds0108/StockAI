@@ -4,7 +4,10 @@ import type { Prisma } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
+import { assertWithinBudget } from "./budget";
+import { assertNoLiveEscrow, escrowOf } from "./escrow";
 import { addDaysYmd, withStoreLock, requireSupplierRow, type Tx } from "./procurement-common";
+import { assertSettledForClose, paymentEntriesOut, paymentOf, seesPayments } from "./payments";
 import { storeToday } from "./sales";
 import { supplierTrust } from "./suppliers";
 import {
@@ -18,9 +21,9 @@ import {
   type OrderContent,
   type OrderStatus,
 } from "../procurement/state";
-import { listSnapshots, snapshotRates } from "../fx/engine";
-import { amountOut, qtyFromInput, readAmount } from "../procurement/money";
+import { amountOut, qtyFromInput, readAmount, usdcOnly } from "../procurement/money";
 import { settlementOf } from "../procurement/settlement";
+import type { ChangeProposal } from "./supplier-links";
 
 /** Purchase orders (spec B3). Prices are snapshotted from a confirmed quote; approval binds the content hash. */
 
@@ -71,6 +74,7 @@ type BuiltLine = { productId: string; quoteLineId: string; qtyOrdered: number; u
 async function buildLines(tx: Tx, quoteId: string, requested: OrderLineRequest[]) {
   const quote = await tx.quote.findUniqueOrThrow({ where: { id: quoteId }, include: { lines: true } });
   assertQuoteUsable(quote);
+  usdcOnly(quote.currency);
   if (requested.length === 0) throw new AppError("VALIDATION_FAILED", "An order needs at least one line", [{ path: "lines", message: "Required" }]);
   const seen = new Set<string>();
   const lines: BuiltLine[] = [];
@@ -115,7 +119,6 @@ export type CreateOrderInput = {
   note?: string | null;
   /** what the person saw; checked against the server total */
   expectedTotalMinor?: unknown;
-  expectedTotalVnd?: unknown;
   sourceRunId?: string | null;
 };
 
@@ -128,11 +131,11 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
   if (quoteRow.supplierId !== supplier.id) throw new AppError("VALIDATION_FAILED", "The quote belongs to another supplier", [{ path: "quoteId", message: "Other supplier" }]);
   const built = await buildLines(tx, input.quoteId, input.lines);
   await assertNoDuplicateOpen(tx, access.storeId, built.lines.map((l) => l.productId));
-  const expected = readAmount(input, "expectedTotal", built.currency);
+  const expected = readAmount(input, "expectedTotal");
   if (expected !== undefined && expected !== built.totalMinor) {
     throw new AppError("VALIDATION_FAILED", "The total does not match the server calculation", {
-      ...amountOut("expectedTotal", expected, built.currency),
-      ...amountOut("serverTotal", built.totalMinor, built.currency),
+      ...amountOut("expectedTotal", expected),
+      ...amountOut("serverTotal", built.totalMinor),
     });
   }
   const { timezone } = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } });
@@ -176,7 +179,7 @@ async function insertOrder(tx: Tx, access: StoreAccess, input: CreateOrderInput,
     action: "order.create",
     resource: "purchase_order",
     resourceId: order.id,
-    after: { number, supplierId: supplier.id, quoteId: input.quoteId, lines: built.lines.length, currency: built.currency, ...amountOut("total", built.totalMinor, built.currency) },
+    after: { number, supplierId: supplier.id, quoteId: input.quoteId, lines: built.lines.length, currency: built.currency, ...amountOut("total", built.totalMinor) },
     requestId: ctx.requestId,
   });
   return order.id;
@@ -254,8 +257,8 @@ export async function updateDraft(
       action: "order.update",
       resource: "purchase_order",
       resourceId: o.id,
-      before: { revision: o.revision, currency: o.currency, ...amountOut("total", o.totalMinor, o.currency) },
-      after: { revision: o.revision + 1, currency: built.currency, ...amountOut("total", built.totalMinor, built.currency), quoteId },
+      before: { revision: o.revision, currency: o.currency, ...amountOut("total", o.totalMinor) },
+      after: { revision: o.revision + 1, currency: built.currency, ...amountOut("total", built.totalMinor), quoteId },
       requestId: ctx.requestId,
     });
     return getOrder(access, o.id, tx);
@@ -297,7 +300,6 @@ export async function submitOrder(access: StoreAccess, orderId: string, expected
     const o = await loadOrder(tx, access.storeId, orderId);
     if (o.version !== expectedVersion) throw new AppError("VERSION_CONFLICT", "The order was changed. Reload and try again.");
     await transition(tx, o, "submit", { source: "APP", actorId: access.userId, requestId: ctx.requestId });
-    await snapshotRates(tx, access.storeId, { type: "ORDER", id: o.id, revision: o.revision, event: "SUBMITTED" }, { minor: o.totalMinor, currency: o.currency });
     return getOrder(access, o.id, tx);
   });
 }
@@ -328,6 +330,7 @@ export async function approveOrder(access: StoreAccess, orderId: string, body: {
       throw new AppError("APPROVAL_STALE", "The order changed after you read it. Review the current version and approve again.", { currentRevision: o.revision });
     }
     await assertNoDuplicateOpen(tx, access.storeId, o.lines.map((l) => l.productId), o.id);
+    await assertWithinBudget(tx, access, o);
     const now = new Date();
     await tx.approval.create({
       data: { storeId: access.storeId, orderId: o.id, revision: o.revision, approvedHash: hash, decision: "APPROVED", actorId: access.userId, at: now },
@@ -338,7 +341,6 @@ export async function approveOrder(access: StoreAccess, orderId: string, body: {
       requestId: ctx.requestId,
       data: { approvedHash: hash, approvedBy: access.userId, approvedAt: now },
     });
-    await snapshotRates(tx, access.storeId, { type: "ORDER", id: o.id, revision: o.revision, event: "APPROVED" }, { minor: o.totalMinor, currency: o.currency });
     return getOrder(access, o.id, tx);
   });
 }
@@ -355,6 +357,25 @@ export async function rejectOrder(access: StoreAccess, orderId: string, reason: 
   });
 }
 
+/**
+ * Takes an order back to a draft so it can be changed, for example after the supplier asked for another quantity or
+ * date. The approval and every open supplier link end with it; the changed order needs a new approval.
+ */
+export async function reviseOrder(access: StoreAccess, orderId: string, reason: string, expectedVersion: number, ctx: Ctx = {}) {
+  requireOrderPerm(access, "order.create");
+  requireOrderPerm(access, "order.cancel");
+  const why = reason.trim().slice(0, 300);
+  if (why.length < 3) throw new AppError("VALIDATION_FAILED", "Give a reason", [{ path: "reason", message: "Required" }]);
+  return withStoreLock(access.storeId, async (tx) => {
+    const o = await loadOrder(tx, access.storeId, orderId);
+    if (o.version !== expectedVersion) throw new AppError("VERSION_CONFLICT", "The order was changed. Reload and try again.");
+    await assertNoLiveEscrow(tx, access.storeId, o.id);
+    await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
+    await transition(tx, o, "revise", { source: "APP", actorId: access.userId, note: why, requestId: ctx.requestId, data: { approvedHash: null, approvedBy: null, approvedAt: null, revision: { increment: 1 } } });
+    return getOrder(access, o.id, tx);
+  });
+}
+
 export async function cancelOrder(access: StoreAccess, orderId: string, reason: string, expectedVersion: number, ctx: Ctx = {}) {
   requireOrderPerm(access, "order.cancel");
   const why = reason.trim().slice(0, 300);
@@ -367,6 +388,7 @@ export async function cancelOrder(access: StoreAccess, orderId: string, reason: 
     if (receipts > 0 || o.lines.some((l) => l.qtyReceived > 0)) {
       throw new AppError("CANCEL_HAS_RECEIPTS", "Goods were already received on this order. Close it instead of cancelling.");
     }
+    await assertNoLiveEscrow(tx, access.storeId, o.id);
     await transition(tx, o, "cancel", {
       source: "APP",
       actorId: access.userId,
@@ -418,7 +440,10 @@ export async function resumeOrderReview(access: StoreAccess, orderId: string, ex
   });
 }
 
-/** Owner closes an order: an unreceived remainder is recorded as short (it no longer counts as incoming). */
+/**
+ * Owner closes an order: an unreceived remainder is recorded as short (it no longer counts as incoming).
+ * Refused while money is still open: nothing paid and no valid credit terms, or a payment that needs review (spec 6.2).
+ */
 export async function closeOrder(access: StoreAccess, orderId: string, note: string | null, ctx: Ctx = {}) {
   requireOrderPerm(access, "order.cancel");
   return withStoreLock(access.storeId, async (tx) => {
@@ -431,6 +456,7 @@ export async function closeOrder(access: StoreAccess, orderId: string, note: str
       requestId: ctx.requestId,
       data: { closedAt: new Date() },
     });
+    await assertSettledForClose(tx, access, o);
     for (const l of o.lines) {
       const remaining = l.qtyOrdered - l.qtyReceived - l.qtyShort;
       if (remaining > 0) await tx.purchaseOrderLine.update({ where: { id: l.id }, data: { qtyShort: l.qtyShort + remaining } });
@@ -483,6 +509,7 @@ export function availableActions(status: OrderStatus, access: StoreAccess, hasRe
     approve: status === "PENDING_APPROVAL" && can("order.approve"),
     reject: status === "PENDING_APPROVAL" && can("order.reject"),
     cancel: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SUPPLIER_CONFIRMED"].includes(status) && can("order.cancel") && !hasReceipts,
+    revise: ["PENDING_APPROVAL", "APPROVED"].includes(status) && can("order.create") && can("order.cancel"),
     createSupplierLink: status === "APPROVED" && can("order.supplierLink"),
     recordSupplierAnswer: status === "APPROVED" && can("order.supplierConfirm"),
     dispatch: status === "SUPPLIER_CONFIRMED" && can("order.receive"),
@@ -505,13 +532,20 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       events: { orderBy: { at: "asc" }, take: 200 },
       approvals: { orderBy: { at: "asc" } },
       confirmations: { orderBy: { at: "asc" } },
+      changeRequests: { orderBy: { at: "asc" } },
       links: { orderBy: { createdAt: "desc" }, take: 10 },
       receipts: { orderBy: { receivedAt: "asc" }, include: { lines: { include: { orderLine: { select: { productId: true } } } } } },
       disputes: { orderBy: { openedAt: "desc" } },
       proofs: { orderBy: { at: "asc" } },
+      payments: { orderBy: { seq: "asc" } },
+      escrowOrders: { select: { id: true } },
+      store: { select: { mode: true, timezone: true } },
     },
   });
   if (!o) throw new AppError("NOT_FOUND", "Order not found");
+  const payment = paymentOf(o, o.payments, o.store, access);
+  const showEntries = payment !== null && seesPayments(access);
+  const people = showEntries && o.payments.length > 0 ? await db.user.findMany({ where: { id: { in: o.payments.map((p) => p.actorId) } }, select: { id: true, name: true, email: true } }) : [];
   const now = Date.now();
   const status = o.status as OrderStatus;
   return {
@@ -521,11 +555,10 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
     revision: o.revision,
     version: o.version,
     currency: o.currency,
-    ...amountOut("subtotal", o.subtotalMinor, o.currency),
-    ...amountOut("shippingFee", o.shippingFeeMinor, o.currency),
-    ...amountOut("total", o.totalMinor, o.currency),
+    ...amountOut("subtotal", o.subtotalMinor),
+    ...amountOut("shippingFee", o.shippingFeeMinor),
+    ...amountOut("total", o.totalMinor),
     settlement: settlementOf(o),
-    fxSnapshots: await listSnapshots(db, access.storeId, o.id),
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     deliveryDeadline: o.deliveryDeadline.toISOString(),
     deliveryOverdue: isInbound(status) && o.receipts.length === 0 && o.deliveryDeadline.getTime() < now,
@@ -551,14 +584,18 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       qtyReceived: l.qtyReceived,
       qtyShort: l.qtyShort,
       qtyOpen: openQty(l),
-      ...amountOut("unitPrice", l.unitPriceMinor, o.currency),
+      ...amountOut("unitPrice", l.unitPriceMinor),
       moqUnits: l.moqUnits,
       leadDays: l.leadDays,
-      ...amountOut("lineTotal", l.lineTotalMinor, o.currency),
+      ...amountOut("lineTotal", l.lineTotalMinor),
     })),
     events: o.events.map((e) => ({ id: e.id, fromStatus: e.fromStatus, toStatus: e.toStatus, action: e.action, source: e.source, actorId: e.actorId, note: e.note, at: e.at.toISOString() })),
     approvals: o.approvals.map((a) => ({ id: a.id, revision: a.revision, decision: a.decision, actorId: a.actorId, reason: a.reason, at: a.at.toISOString() })),
-    confirmations: o.confirmations.map((c) => ({ id: c.id, revision: c.revision, decision: c.decision, source: c.source, actorId: c.actorId, note: c.note, at: c.at.toISOString() })),
+    // final answers and wishes for a change, in the order they came
+    confirmations: [
+      ...o.confirmations.map((c) => ({ id: c.id, revision: c.revision, decision: c.decision, source: c.source as string, actorId: c.actorId, note: c.note, proposal: null as ChangeProposal | null, at: c.at.toISOString() })),
+      ...o.changeRequests.map((c) => ({ id: c.id, revision: c.revision, decision: "CHANGE_REQUESTED", source: "SUPPLIER_LINK", actorId: null, note: c.note, proposal: c.proposal as ChangeProposal, at: c.at.toISOString() })),
+    ].sort((a, b) => a.at.localeCompare(b.at)),
     links: o.links.map((l) => ({
       id: l.id,
       revision: l.revision,
@@ -600,7 +637,14 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       recordedBy: p.recordedBy,
       at: p.at.toISOString(),
     })),
+    /** the vault side of an Arc Testnet store: read from the chain; null elsewhere */
+    escrow: await escrowOf(access, o.id, tx),
+    /** recorded by hand, never verified with a bank; null in an Arc Testnet demo store */
+    payment,
+    paymentEntries: showEntries ? paymentEntriesOut(o.payments, new Map(people.map((u) => [u.id, u.name ?? u.email ?? ""]))) : [],
     actions: availableActions(status, access, o.receipts.length > 0),
+    /** in an Arc Testnet store the supplier also confirms and ships on the chain, through a link that only shows the order */
+    canLinkForEscrow: o.escrowOrders.length > 0 && hasPermission(access, "order.supplierLink"),
     isOpen: isOpen(status),
     // the owner approves exactly this content: the server sends the hash, the approve call must echo it
     contentHash: contentHash(contentOf(o)),
@@ -616,7 +660,12 @@ export async function listOrders(access: StoreAccess, opts: { status?: string; s
     },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: Math.min(Math.max(opts.limit ?? 50, 1), 100),
-    include: { supplier: { select: { name: true } } },
+    include: {
+      supplier: { select: { name: true } },
+      lines: { select: { qtyOrdered: true, qtyReceived: true, qtyShort: true, unitPriceMinor: true } },
+      payments: true,
+      store: { select: { mode: true, timezone: true } },
+    },
   });
   return rows.map((o) => ({
     id: o.id,
@@ -625,9 +674,10 @@ export async function listOrders(access: StoreAccess, opts: { status?: string; s
     supplierId: o.supplierId,
     supplierName: o.supplier.name,
     currency: o.currency,
-    ...amountOut("total", o.totalMinor, o.currency),
+    ...amountOut("total", o.totalMinor),
     expectedDeliveryDate: o.expectedDeliveryDate.toISOString().slice(0, 10),
     disputed: o.disputed,
+    payment: paymentOf(o, o.payments, o.store, access),
     createdAt: o.createdAt.toISOString(),
   }));
 }

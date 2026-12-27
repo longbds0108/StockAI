@@ -18,7 +18,7 @@ import { createSupplierLink, respondSupplierLink } from "@/lib/server/services/s
 import { makeUser, makeProduct } from "../test/factories";
 export const FILE = process.env.COMPAT_STATE!;
 export type Shop = { owner: { userId: string; email: string | null }; storeId: string; a: string; b: string; order: { id: string; lineId: string } };
-export type State = { vnd: Shop; usdc: Shop; other: Shop };
+export type State = { vnd: Shop; usdc: Shop; other: Shop; recordsCosts: boolean };
 export const load = (): State => JSON.parse(fs.readFileSync(FILE, "utf8"));
 export const save = (s: State) => fs.writeFileSync(FILE, JSON.stringify(s));
 export const day = (n: number) => new Date(Date.parse(`${sales.storeToday("Asia/Ho_Chi_Minh")}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);

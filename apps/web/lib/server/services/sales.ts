@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isUniqueViolation } from "@stockai/db";
 import { saleAmount } from "@stockai/domain";
-import { AppError, type DailySalesInput } from "@stockai/shared";
+import { AppError, DEFAULT_CURRENCY, type DailySalesInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
 import { storeI18n } from "../text";
@@ -59,7 +59,8 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
     // the price is stored with the sale: a later change of the shelf price never changes this day's revenue
     const amounts = input.lines.flatMap((l, i) => {
       const p = byId.get(l.productId)!;
-      const shelf = l.unitPriceMinor === undefined ? shelfPriceOn(p, input.date, store.timezone) : null;
+      // a shelf price from before USDC (ADR-008) stands for no new sale
+      const shelf = l.unitPriceMinor === undefined && p.priceCurrency === DEFAULT_CURRENCY ? shelfPriceOn(p, input.date, store.timezone) : null;
       const unit = shelf ?? (l.unitPriceMinor == null ? null : BigInt(l.unitPriceMinor));
       if (unit === null) return [];
       let a: ReturnType<typeof saleAmount>;
@@ -68,7 +69,7 @@ export async function recordDailySales(access: StoreAccess, input: DailySalesInp
       } catch {
         throw new AppError("VALIDATION_FAILED", "The discount is more than the sale", [{ path: `lines.${i}.discountMinor`, message: "More than the sale" }]);
       }
-      return [{ storeId: access.storeId, productId: l.productId, saleId: saleIds[i]!, qty: l.qty, currency: shelf !== null ? p.priceCurrency : l.currency!, unitPriceMinor: unit, grossMinor: a.gross, discountMinor: a.discount, netMinor: a.net, source: shelf !== null ? "SHELF_PRICE" : "ENTERED", actorId: access.userId }];
+      return [{ storeId: access.storeId, productId: l.productId, saleId: saleIds[i]!, qty: l.qty, currency: DEFAULT_CURRENCY, unitPriceMinor: unit, grossMinor: a.gross, discountMinor: a.discount, netMinor: a.net, source: shelf !== null ? "SHELF_PRICE" : "ENTERED", actorId: access.userId }];
     });
 
     const existing = await tx.dailySale.findMany({ where: { storeId: access.storeId, date: day, source: "MANUAL", productId: { in: ids } }, select: { productId: true } });

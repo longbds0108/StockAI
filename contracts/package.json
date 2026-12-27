@@ -1,0 +1,13 @@
+{
+  "name": "@stockai/contracts",
+  "private": true,
+  "scripts": {
+    "build": "forge build --sizes",
+    "abi": "forge build --quiet src && node scripts/export-abi.mjs",
+    "test:contracts": "forge test"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.7.0",
+    "forge-std": "github:foundry-rs/forge-std#429be6ed31a005436cf769b5919680a53d3cefac"
+  }
+}

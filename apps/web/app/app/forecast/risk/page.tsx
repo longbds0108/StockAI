@@ -2,7 +2,6 @@ import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { DaysBars } from "@/components/app/forecast/Charts";
-import { ForecastTabs } from "@/components/app/forecast/ForecastTabs";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -63,7 +62,6 @@ export default async function RiskPage({ searchParams }: { searchParams: Promise
         subtitle={f.run ? t("forecast.dataUpToProducts", { asOf: fmt.day(f.run.asOf), value: f.aggregates?.products ?? 0 }) : t("common.noForecastResultsYet")}
         action={runBtn}
       />
-      <ForecastTabs active="risk" />
 
       {!f.run ? (
         <div className="app-card">

@@ -7,7 +7,7 @@ import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { useToast } from "@/components/ui/Toast";
 import { ErrorBox, Labeled } from "./shared";
 
-export function ResolveDisputeButton({ storeId, disputeId }: { storeId: string; disputeId: string }) {
+export function ResolveDisputeButton({ storeId, disputeId, tone = "ghost" }: { tone?: "primary" | "ghost"; storeId: string; disputeId: string }) {
   const { t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -34,7 +34,7 @@ export function ResolveDisputeButton({ storeId, disputeId }: { storeId: string; 
       <Labeled id={`res-${disputeId}`} label={t("orders.outcome")}>
         <input id={`res-${disputeId}`} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className="input" />
       </Labeled>
-      <button type="button" className="btn btn-ghost btn-sm" disabled={busy || note.trim().length < 3} onClick={resolve}>
+      <button type="button" className={`btn btn-${tone}`} disabled={busy || note.trim().length < 3} onClick={resolve}>
         {busy ? t("common.saving") : t("orders.markAsResolved")}
       </button>
     </div>

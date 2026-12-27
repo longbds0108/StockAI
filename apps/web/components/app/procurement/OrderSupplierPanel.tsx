@@ -5,13 +5,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
+import { SendText } from "@/components/ui/SendText";
 import { useToast } from "@/components/ui/Toast";
 import { ErrorBox, Labeled } from "./shared";
 
 type LinkInfo = { url: string; zaloText: string; expiresAt: string } | null;
 
-/** Creates a one-time confirmation link (valid for chosen hours) and the Zalo text to copy. No paid API is used. */
-export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, flags }: { storeId: string; orderId: string; hasLiveLink: boolean; flags: { create: boolean; revoke: boolean } }) {
+/** One press makes the confirmation link and the message around it; the person sends it from their own phone or mail. */
+export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subject, sent, flags }: { /** the supplier already answered through a link, which still opens this order */ sent?: boolean; storeId: string; orderId: string; hasLiveLink: boolean; contact: { email: string | null; phone: string | null }; subject: string; flags: { create: boolean; revoke: boolean } }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -50,40 +51,42 @@ export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, flags }: { st
     router.refresh();
   }
 
+  const again = hasLiveLink || Boolean(sent);
+  const make = (
+    <div className="space-y-3">
+      <button type="button" className={`btn btn-${again ? "ghost" : "primary"}`} disabled={busy} onClick={create}>
+        {t(busy ? "common.creating" : again ? "orders.createANewLinkReplacesThe" : "orders.createConfirmationLink")}
+      </button>
+      <details>
+        <summary className="cursor-pointer text-[12.5px] text-muted hover:text-ink">{t("link.lifetime")}</summary>
+        <div className="mt-2 max-w-56">
+          <Labeled id="link-hours" label={t("orders.linkValidFor")}>
+            <select id="link-hours" className="input" value={hours} onChange={(e) => setHours(e.target.value)}>
+              <option value="24">{t("orders.24Hours")}</option>
+              <option value="72">{t("orders.3Days")}</option>
+              <option value="168">{t("orders.7Days")}</option>
+            </select>
+          </Labeled>
+        </div>
+      </details>
+    </div>
+  );
   return (
     <div className="space-y-4">
       <ErrorBox error={error} />
-      {flags.create ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="sm:w-56">
-            <Labeled id="link-hours" label={t("orders.linkValidFor")}>
-              <select id="link-hours" className="input" value={hours} onChange={(e) => setHours(e.target.value)}>
-                <option value="24">{t("orders.24Hours")}</option>
-                <option value="72">{t("orders.3Days")}</option>
-                <option value="168">{t("orders.7Days")}</option>
-              </select>
-            </Labeled>
-          </div>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={create}>
-            {busy ? t("common.creating") : hasLiveLink ? t("orders.createANewLinkReplacesThe") : t("orders.createConfirmationLink")}
-          </button>
-        </div>
-      ) : null}
-      {info ? (
-        <div className="space-y-3 rounded-xl border border-line-soft p-4">
-          <Labeled id="link-url" label={t("orders.linkForTheSupplier")} hint={t("orders.expiresShownOnlyOnce", { value: fmt.dateTime(info.expiresAt) })}>
+      {info && (
+        <div className="space-y-4 rounded-xl border border-primary-soft/60 p-4">
+          <p className="text-[14px] font-[600]">{t("link.sendNow")}</p>
+          <SendText text={info.zaloText} subject={subject} email={contact.email} phone={contact.phone} />
+          <pre role="region" tabIndex={0} className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-canvas px-3 py-2.5 font-sans text-[13px] leading-relaxed" aria-label={t("orders.messageToSend")}>{info.zaloText}</pre>
+          <Labeled id="link-url" label={t("link.only")} hint={t("orders.expiresShownOnlyOnce", { value: fmt.dateTime(info.expiresAt) })}>
             <input id="link-url" readOnly value={info.url} className="input" onFocus={(e) => e.currentTarget.select()} />
           </Labeled>
-          <Labeled id="link-zalo" label={t("orders.messageToSend")}>
-            <textarea id="link-zalo" readOnly rows={8} value={info.zaloText} className="input font-mono text-[12.5px]" />
-          </Labeled>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(info.zaloText).then(() => toast(t("orders.messageCopied")))}>
-            {t("orders.copyMessage")}
-          </button>
         </div>
-      ) : null}
+      )}
+      {flags.create && (info ? null : again ? <><p className="text-[13px] leading-relaxed text-muted">{t(sent ? "link.reuse" : "link.lost")}</p>{make}</> : make)}
       {flags.revoke && hasLiveLink ? (
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={revoke}>
+        <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={revoke}>
           {t("orders.revokeTheCurrentLink")}
         </button>
       ) : null}

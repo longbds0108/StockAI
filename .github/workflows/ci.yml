@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, "feat/**"]
   pull_request:
 
 permissions:
@@ -48,9 +48,8 @@ jobs:
       E2E_DATABASE_URL: postgresql://stockai:stockai@localhost:5432/stockai_e2e
       # CI-only throwaway value; not a real secret.
       AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else-000
-      CHAIN_MODE: disabled
       ENABLE_ARC_TESTNET: "false"
-      ARC_CHAIN_ID: "5042002"
+      ANVIL_ON_PATH: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -65,6 +64,12 @@ jobs:
             PGPASSWORD=stockai psql -h localhost -U stockai -d stockai_dev -c "CREATE DATABASE $db"
           done
       - run: pnpm db:migrate
+      # the payment tests run on a local chain with the real contracts; without Foundry they would be skipped
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.4
+      - run: forge build
+        working-directory: contracts
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -76,6 +81,8 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @stockai/web exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      # the whole purchase and payment on a local chain; no real network, no real funds
+      - run: pnpm test:e2e:arc
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -83,8 +90,37 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  contracts:
+    name: Contracts (format, unit, fuzz, invariant, static analysis)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.4
+      - run: forge fmt --check
+      - run: forge build --sizes src
+      - name: The ABI used by the app is the one of these contracts
+        run: node scripts/export-abi.mjs --check
+      - run: forge test
+        env:
+          FOUNDRY_PROFILE: gate
+      - name: Slither, fails on a High finding
+        run: |
+          pipx run --spec slither-analyzer==0.11.6 slither . --filter-paths "node_modules|test|script" --exclude-informational --fail-high
+
   worker-image:
-    name: Worker image
+    name: Worker images
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -118,3 +154,9 @@ jobs:
           docker stop -t 30 worker
           docker logs worker
           test "$(docker inspect -f '{{.State.ExitCode}}' worker)" = 0
+      - run: docker build -f apps/payment-worker/Dockerfile -t stockai-payments .
+      - name: The payment worker runs as a normal user and refuses to start without its settings
+        run: |
+          test "$(docker run --rm --entrypoint id stockai-payments -u)" != 0
+          docker run --rm -e APP_ENV=staging stockai-payments > out.txt 2>&1 && exit 1
+          grep "Invalid payment worker configuration" out.txt

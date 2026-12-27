@@ -14,9 +14,9 @@ export async function makeUser(label = "user"): Promise<Actor> {
 }
 
 /** A store with an owner plus optional members, each with their own actor. */
-export async function makeStore(name = "Test store") {
+export async function makeStore(name = "Test store", over: { locale?: string; country?: string } = {}) {
   const owner = await makeUser("owner");
-  const store = await createStore(owner, { name, category: "GROCERY", mode: "WEB2_VND", timezone: "Asia/Ho_Chi_Minh" });
+  const store = await createStore(owner, { name, category: "GROCERY", mode: "WEB2_VND", timezone: "Asia/Ho_Chi_Minh", ...over });
   return { store, owner };
 }
 

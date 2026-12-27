@@ -1,53 +1,34 @@
-import { getI18n, pageTitle } from "@/lib/i18n/server";
-import { ClipboardList } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ClipboardList } from "lucide-react";
+import { NewOrderForm } from "@/components/app/procurement/NewOrderForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { NewOrderForm, type ConfirmedQuote } from "@/components/app/procurement/NewOrderForm";
+import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { getAppContext } from "@/lib/server/active-store";
-import { requireStoreAccess } from "@/lib/server/permissions/access";
+import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { ymdFromNow } from "@/lib/server/procurement/defaults";
-import { getQuote, listQuotes } from "@/lib/server/services/quotes";
+import { getBuyPlan } from "@/lib/server/services/buy-plan";
 
 export const generateMetadata = pageTitle("orders.createPurchaseOrderPageTitle");
 
-export default async function NewOrderPage() {
+export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ quote?: string; product?: string }> }) {
   const { t } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "order.create");
-  const confirmed = (await listQuotes(access, { status: "CONFIRMED" })).filter((q) => !q.expired);
-  const quotes: ConfirmedQuote[] = [];
-  for (const q of confirmed.slice(0, 50)) {
-    const full = await getQuote(access, q.id);
-    quotes.push({
-      id: full.id,
-      supplierId: full.supplierId,
-      supplierName: full.supplierName ?? "—",
-      expiresAt: full.expiresAt,
-      currency: full.currency,
-      lines: full.lines.map((l) => ({
-        productId: l.productId,
-        productName: l.productName ?? "—",
-        sku: l.sku ?? "",
-        baseUnit: l.baseUnit ?? "",
-        unitPriceMinor: l.unitPriceMinor,
-        moqUnits: l.moqUnits,
-        leadDays: l.leadDays,
-      })),
-    });
-  }
-
+  // the address names a quote or a product only; quantities are worked out again here, never read from the link
+  const sp = await searchParams;
+  const plan = await getBuyPlan(access, store.mode === "ARC_TESTNET");
+  const [text, href, label] = plan.suppliers === 0 ? (["buy.needSupplier", "/app/suppliers", "buy.needSupplierDo"] as const) : plan.drafts > 0 ? (["buy.needConfirm", "/app/quotes", "buy.needConfirmDo"] as const) : (["buy.needQuote", "/app/suppliers", "buy.needQuoteDo"] as const);
   return (
     <>
-      <PageHeader title={t("common.createPurchaseOrder")} subtitle={t("orders.ordersAreCreatedFromAConfirmed")} />
-      <section className="app-card p-5">
-        {quotes.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={t("orders.noConfirmedQuotesYet")} compact>
-            {t("orders.confirmAValidQuoteBeforeCreating")}
-          </EmptyState>
-        ) : (
-          <NewOrderForm storeId={store.id} quotes={quotes} defaultDate={ymdFromNow(3, store.timezone)} />
-        )}
-      </section>
+      <PageHeader title={t("common.createPurchaseOrder")} subtitle={t("buy.subtitle")} />
+      {plan.offers.length === 0 ? (
+        <section className="app-card">
+          <EmptyState icon={ClipboardList} title={t("orders.noConfirmedQuotesYet")} action={<Link href={href} className="btn btn-primary">{t(label)}<ArrowRight size={16} /></Link>}>{t(text)}</EmptyState>
+        </section>
+      ) : (
+        <NewOrderForm storeId={store.id} plan={plan} startWith={sp.quote} product={sp.product} canApprove={hasPermission(access, "order.approve")} canSubmit={hasPermission(access, "order.submit")} defaultDate={ymdFromNow(3, store.timezone)} />
+      )}
     </>
   );
 }

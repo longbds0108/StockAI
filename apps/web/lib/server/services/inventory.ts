@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isStale, signedDelta, stockStatus, type StockStatus } from "@stockai/domain";
-import { isUniqueViolation, Prisma } from "@stockai/db";
+import { isUniqueViolation, Prisma, RECONCILE_JOB, stockDifferences } from "@stockai/db";
 import { AppError, type RecordCountInput, type RecordMovementInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { isUuid, type StoreAccess } from "../permissions/access";
@@ -500,11 +500,23 @@ export async function listMovements(
 
 /** Ledger check: every cached balance equals the sum of its movements. Returns mismatches (should be none). */
 export async function reconcileStore(access: StoreAccess) {
-  return getDb().$queryRaw<{ product_id: string; on_hand: number; ledger_sum: number }[]>`
-    SELECT b.product_id, b.on_hand, COALESCE(SUM(m.delta), 0)::int AS ledger_sum
-      FROM inventory_balances b
-      LEFT JOIN inventory_movements m ON m.product_id = b.product_id AND m.store_id = b.store_id
-     WHERE b.store_id = ${access.storeId}::uuid
-     GROUP BY b.product_id, b.on_hand
-    HAVING b.on_hand <> COALESCE(SUM(m.delta), 0)`;
+  return stockDifferences(getDb(), access.storeId);
+}
+
+export type StockCheckDto = { lastCheckedAt: string | null; open: { productId: string; name: string; onHand: string; ledgerSum: string; detectedAt: string; lastSeenAt: string }[] };
+
+/**
+ * What the worker's daily stock check found (spec 3.1.5), for the people who can put stock right. Read only: neither
+ * figure is changed, because either could be the wrong one.
+ */
+export async function getStockCheck(access: StoreAccess): Promise<StockCheckDto> {
+  const db = getDb();
+  const [last, open] = await Promise.all([
+    db.outboxJob.findFirst({ where: { storeId: access.storeId, type: RECONCILE_JOB, status: "DONE" }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
+    db.stockMismatch.findMany({ where: { storeId: access.storeId, resolvedAt: null }, orderBy: { detectedAt: "asc" }, take: 50, include: { product: { select: { name: true } } } }),
+  ]);
+  return {
+    lastCheckedAt: last?.updatedAt.toISOString() ?? null,
+    open: open.map((m) => ({ productId: m.productId, name: m.product.name, onHand: m.onHand.toString(), ledgerSum: m.ledgerSum.toString(), detectedAt: m.detectedAt.toISOString(), lastSeenAt: m.lastSeenAt.toISOString() })),
+  };
 }

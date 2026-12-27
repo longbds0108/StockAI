@@ -1,7 +1,4 @@
-/**
- * Landing page link targets in one place.
- * `/login` belongs to the auth milestone (M0) and is not built yet.
- */
+/** Landing page link targets in one place. */
 export const LINKS = {
   getStarted: "/login",
   login: "/login",
@@ -14,3 +11,6 @@ export const NAV_ITEMS = [
   { label: "How It Works", href: "#how-it-works" },
   { label: "Infrastructure", href: "#infrastructure" },
 ] as const;
+
+/** Where anyone gets free test USDC. */
+export const FAUCET = "https://faucet.circle.com/";

@@ -20,6 +20,11 @@ export async function hitRateLimit(key: string, limit: number, windowMs: number)
   return (rows[0]?.count ?? 1) > limit;
 }
 
+/** Forgets a count, for example after the right code was entered. */
+export async function clearRateLimit(key: string): Promise<void> {
+  await getDb().rateLimit.deleteMany({ where: { keyHash: createHash("sha256").update(key).digest("hex") } });
+}
+
 /**
  * Client address for rate limits, or null when it cannot be trusted. X-Forwarded-For is client-controlled unless a
  * proxy overwrites it: Vercel does. Elsewhere set TRUST_PROXY_HEADERS=true only behind a proxy that does the same.

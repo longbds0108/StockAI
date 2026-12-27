@@ -19,3 +19,8 @@ StockAI_MVP_Technical_Specification.md
 
 # Private document storage (local driver)
 .data/
+
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/

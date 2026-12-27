@@ -1,33 +1,21 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getActor } from "@/lib/server/auth/actor";
 import { signIn } from "@/lib/server/auth/auth";
-import { DEV_LOGIN_COOKIE } from "@/lib/server/auth/dev-mailbox";
-import { PasskeySignInButton } from "@/components/auth/PasskeySignInButton";
-import { devEmailTransport, emailEnabled, googleEnabled } from "@/lib/server/env";
+import { requestCode } from "@/lib/server/auth/request-code";
+import { emailEnabled, googleEnabled } from "@/lib/server/env";
 
 export const generateMetadata = pageTitle("auth.signInPageTitle");
 
 const ERRORS: Record<string, string> = {
-  Verification: "auth.thisSignInLinkHasExpired",
-  EmailSignin: "auth.theSignInLinkCouldNot",
+  Verification: "auth.codeWrong",
+  EmailSignin: "auth.codeNotSent",
   AccessDenied: "auth.thisAccountIsNotAllowedTo",
 };
 
 async function emailSignIn(formData: FormData) {
   "use server";
-  if (!emailEnabled()) redirect("/login?error=EmailSignin");
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  if (devEmailTransport()) {
-    (await cookies()).set(DEV_LOGIN_COOKIE, email, { httpOnly: true, sameSite: "lax", path: "/login", maxAge: 600 });
-  }
-  const target = await signIn("email", { email, redirectTo: "/app", redirect: false });
-  // Auth.js points at its own /api/auth/verify-request handler; go straight to our page instead,
-  // so the client router never lands on an API route.
-  const url = new URL(String(target), "http://local.invalid");
-  if (url.pathname.endsWith("/verify-request")) redirect("/login/verify");
-  redirect(url.pathname.startsWith("/login") ? `${url.pathname}${url.search}` : "/login?error=EmailSignin");
+  redirect(await requestCode(String(formData.get("email") ?? "")));
 }
 
 async function googleSignIn() {
@@ -61,7 +49,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <input id="email" name="email" type="email" required disabled={!emailOn} aria-describedby={emailOn ? undefined : "email-off"} autoComplete="email" className="input" placeholder={t("auth.youYourstoreCom")} />
         </div>
         <button type="submit" disabled={!emailOn} className="btn btn-primary w-full">
-          {t("auth.sendSignInLink")}
+          {t("auth.sendCode")}
         </button>
         {!emailOn && (
           <p id="email-off" className="hint text-center">
@@ -91,9 +79,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <p id="google-off" className="hint text-center">{t("auth.googleSignInIsNotConfigured")}</p>
           </div>
         )}
-        <PasskeySignInButton />
       </div>
-      <p className="mt-5 text-center text-[12px] leading-relaxed text-subtle">{t("auth.passkeysWorkAfterYouAddOne")}</p>
     </div>
   );
 }

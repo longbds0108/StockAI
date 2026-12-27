@@ -32,8 +32,8 @@ describe("products", () => {
   it("money and decimals round-trip as strings, never floats", async () => {
     const { store, owner } = await makeStore();
     const access = await requireStoreAccess(owner, store.id, "product.create");
-    const p = await createProduct(access, productInput({ priceVnd: "9007199254740993", estimatedDailySales: "12.5" }));
-    expect(p.priceVnd).toBe("9007199254740993");
+    const p = await createProduct(access, productInput({ priceMinor: "9007199254740993", estimatedDailySales: "12.5" }));
+    expect(p.priceMinor).toBe("9007199254740993");
     expect(p.estimatedDailySales).toBe("12.5");
   });
 
@@ -41,7 +41,7 @@ describe("products", () => {
     expect(createProductSchema.safeParse(productInput({ packSize: 0 })).success).toBe(false);
     expect(createProductSchema.safeParse(productInput({ minQty: 10, maxQty: 5 })).success).toBe(false);
     expect(createProductSchema.safeParse(productInput({ sku: "bad sku!" })).success).toBe(false);
-    expect(createProductSchema.safeParse(productInput({ priceVnd: "12.5" })).success).toBe(false);
+    expect(createProductSchema.safeParse(productInput({ priceMinor: "12.5" })).success).toBe(false);
   });
 
   it("min > max is rejected on update against stored values", async () => {

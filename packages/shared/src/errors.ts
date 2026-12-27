@@ -38,7 +38,11 @@ export const ERROR_STATUS = {
   RATE_LIMITED: 429,
   FEATURE_DISABLED: 403,
   ARC_ONLY: 400,
-  PASSKEY_INVALID: 400,
+  /** the code of the owner's wallet was used up or ran out; asking for a new one helps */
+  WALLET_SESSION_EXPIRED: 409,
+  WALLET_EMAIL_FAILED: 502,
+  /** the network fee is paid in test USDC by the wallet itself */
+  WALLET_FEE: 409,
   WALLET_ADDRESS_MISMATCH: 409,
   UPSTREAM_UNAVAILABLE: 502,
   /** the language model did not answer usefully; nothing was changed; safe to ask again */
@@ -57,6 +61,9 @@ export const ERROR_STATUS = {
   DUPLICATE_OPEN_ORDER: 409,
   APPROVAL_STALE: 409,
   CANCEL_HAS_RECEIPTS: 409,
+  /** closing an order needs recorded payment, a compared total, or valid credit terms */
+  ORDER_NOT_SETTLED: 409,
+  USDC_ONLY: 422,
   DUPLICATE_RECEIPT: 409,
   RECEIPT_EXCEEDS_OPEN: 409,
   LINK_INVALID: 404,
@@ -67,7 +74,24 @@ export const ERROR_STATUS = {
   DISPUTE_NOT_ALLOWED: 409,
   DISPUTE_ALREADY_OPEN: 409,
   DISPUTE_NOT_OPEN: 409,
+  /** the full payment is refused while a dispute about the order is open */
+  DISPUTE_OPEN: 409,
   ESCROW_NOT_AVAILABLE: 403,
+  /** the order costs more than what is left to spend */
+  OVER_BUDGET: 409,
+  /** a decision about money needs a sign-in from the last hours */
+  REAUTH_REQUIRED: 403,
+  // Arc Testnet
+  CHAIN_NOT_CONFIGURED: 403,
+  /** the contract would refuse this call; details.reason is its own error name */
+  CHAIN_REFUSED: 409,
+  VAULT_REQUIRED: 409,
+  VAULT_EXISTS: 409,
+  OPERATION_OPEN: 409,
+  OPERATION_STATE: 409,
+  ESCROW_OPEN: 409,
+  SUPPLIER_WALLET_REQUIRED: 409,
+  SIGNATURE_INVALID: 400,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

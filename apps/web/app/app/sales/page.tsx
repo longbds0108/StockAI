@@ -67,7 +67,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-wrap gap-2">
         {canRecord && entryProducts.length > 0 && <DailySalesEntry storeId={store.id} products={entryProducts} today={storeToday(store.timezone)} />}
         {canImport && (
-          <Link href="/app/inventory/import?kind=SALES" className="btn btn-primary btn-sm">
+          <Link href="/app/inventory/import?kind=SALES" className={`btn btn-sm btn-${canRecord && entryProducts.length > 0 ? "ghost" : "primary"}`}>
             <FileSpreadsheet size={16} />{" "}{t("sales.importSalesFromCsv")}
           </Link>
         )}

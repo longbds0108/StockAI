@@ -33,6 +33,7 @@ export default async function ReceivePage({ params }: { params: Promise<{ orderI
           <ReceiptForm
             storeId={store.id}
             orderId={o.id}
+            startRef={`${o.number}-${o.receipts.length + 1}`}
             lines={open.map((l) => ({ id: l.id, productName: l.productName, baseUnit: l.baseUnit, qtyOrdered: l.qtyOrdered, qtyOpen: l.qtyOpen }))}
           />
         ) : (

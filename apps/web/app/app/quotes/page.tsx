@@ -34,7 +34,7 @@ export default async function QuotesPage() {
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table is-stacked">
               <thead>
                 <tr>
                   <th>{t("common.supplier")}</th>
@@ -53,12 +53,12 @@ export default async function QuotesPage() {
                           {q.supplierName ?? "—"}
                         </Link>
                       </td>
-                      <td>
+                      <td data-label={t("common.status")}>
                         <span className={`badge badge-${st.tone}`}>{t(st.label)}</span>
                         {q.expired && q.status !== "SUPERSEDED" ? <span className="badge badge-danger ml-2">{t("common.expired")}</span> : null}
                       </td>
-                      <td>{fmt.day(q.expiresAt)}</td>
-                      <td className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
+                      <td data-label={t("common.validUntil")}>{fmt.day(q.expiresAt)}</td>
+                      <td data-label={t("common.deliveryFee")} className="text-right tabular-nums">{fmt.money(q.shippingFeeMinor, q.currency)}</td>
                     </tr>
                   );
                 })}

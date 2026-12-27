@@ -2,10 +2,10 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { COUNTRY_CODES, CURRENCIES, CURRENCY_CODES, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
+import { COUNTRY_CODES, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
 import { useI18n } from "@/lib/i18n/client";
 
-/** Pickers for country, currency, time zone and language (ADR-005). Names come from the browser's own Intl data. */
+/** Pickers for country, time zone and language (ADR-005). Names come from the browser's own Intl data. */
 
 const LANGUAGE_NAME: Record<(typeof UI_LANGUAGES)[number], string> = { en: "English", vi: "Tiếng Việt" };
 
@@ -19,20 +19,6 @@ const useHydrated = () => useSyncExternalStore(never, () => true, () => false);
 export const useDeviceTimeZone = () => useSyncExternalStore(never, () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", () => "UTC");
 
 type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "children">;
-
-export function CurrencyOptions() {
-  const { locale } = useI18n();
-  const names = useMemo(() => new Intl.DisplayNames([locale], { type: "currency" }), [locale]);
-  return CURRENCY_CODES.map((c) => {
-    // Intl knows ISO 4217 codes only; asking it for a stablecoin throws
-    const name = CURRENCIES[c].kind === "FIAT" ? names.of(c) : undefined;
-    return (
-      <option key={c} value={c} suppressHydrationWarning>
-        {name && name !== c ? `${c} · ${name}` : c}
-      </option>
-    );
-  });
-}
 
 export function CountrySelect({ emptyLabel, ...props }: SelectProps & { emptyLabel: string }) {
   const value = String(props.value ?? props.defaultValue ?? "");

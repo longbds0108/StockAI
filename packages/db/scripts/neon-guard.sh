@@ -30,7 +30,7 @@ read_owner_url() {
     case "$PGHOST" in *.neon.tech) ;; *) stop "máy chủ này không phải Neon. Chưa thay đổi gì." ;; esac
     export PGSSLMODE="${PGSSLMODE:-require}"
   fi
-  case "$PGUSER" in stockai_web | stockai_worker) stop "đây là vai trò $PGUSER, không phải tài khoản chủ. Chưa thay đổi gì." ;; esac
+  case "$PGUSER" in stockai_web | stockai_worker | stockai_payments) stop "đây là vai trò $PGUSER, không phải tài khoản chủ. Chưa thay đổi gì." ;; esac
   sql "SELECT 1" >/dev/null 2>&1 || stop "không kết nối được. Chưa thay đổi gì."
   [ "$(sql "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AND (SELECT count(*) FROM pg_roles WHERE rolname IN ('stockai_web', 'stockai_worker')) = 2")" = "t" ] || stop "database này chưa được chuẩn bị bằng setup-neon.sh. Chưa thay đổi gì."
 }
@@ -42,7 +42,7 @@ server_name() { printf %s "${PGHOST%%.*}" | cut -d- -f1-3; }
 # Prints "live", "copy" or "unknown". Unknown is always treated as "do not touch".
 database_kind() {
   local a b n health
-  n="$(sql "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('stockai_web', 'stockai_worker') AND datname = current_database()")" || { echo unknown; return; }
+  n="$(sql "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('stockai_web', 'stockai_worker', 'stockai_payments') AND datname = current_database()")" || { echo unknown; return; }
   [ "$n" = "0" ] || { echo "  Lý do: web hoặc worker đang kết nối vào database này ($n kết nối)." >&2; echo live; return; }
   a="$(sql "SELECT coalesce(max(last_seen_at)::text, 'none') || '|' || coalesce(extract(epoch FROM now() - max(last_seen_at)) < 120, false) FROM worker_heartbeats")" || { echo unknown; return; }
   if [ "${a##*|}" = "true" ]; then # fresh: production, or a branch made a moment ago
@@ -80,11 +80,9 @@ run_migrations() {
     printf '%s\n' "$out" | redact | tail -20 >&2
     stop "migration lỗi. PostgreSQL hoàn tác migration bị lỗi. Hãy báo lại, đừng deploy."
   fi
-  # the grants of the new tables, as in prisma/roles.sql (the worker does not need them)
-  sql "GRANT SELECT, INSERT ON exchange_rates, fx_snapshots, sale_amounts, inventory_cost_entries TO stockai_web;
-       REVOKE UPDATE, DELETE ON exchange_rates, fx_snapshots, sale_amounts, inventory_cost_entries FROM stockai_web;
-       GRANT SELECT, INSERT, UPDATE ON inventory_costs TO stockai_web"
-  [ "$(sql "SELECT has_table_privilege('stockai_web', 'exchange_rates', 'INSERT') AND NOT has_table_privilege('stockai_web', 'exchange_rates', 'UPDATE') AND has_table_privilege('stockai_web', 'sale_amounts', 'INSERT') AND NOT has_table_privilege('stockai_web', 'inventory_cost_entries', 'UPDATE') AND has_table_privilege('stockai_web', 'inventory_costs', 'UPDATE') AND has_table_privilege('stockai_worker', 'stores', 'SELECT') AND NOT has_table_privilege('stockai_worker', 'sale_amounts', 'SELECT')")" = "t" ] || stop "quyền của vai trò chưa đúng. Hãy báo lại, đừng deploy."
+  # all grants again, from the file itself and in one transaction, so that new tables are covered and nobody loses access in between
+  sed -n '/^-- grants:/,$p' "$repo/packages/db/prisma/roles.sql" | PSQLRC=/dev/null psql -X -v ON_ERROR_STOP=1 -q --single-transaction 2>&1 | redact >&2 || stop "không đặt lại được quyền. Hãy báo lại, đừng deploy."
+  [ "$(sql "SELECT has_table_privilege('stockai_web', 'exchange_rates', 'INSERT') AND NOT has_table_privilege('stockai_web', 'exchange_rates', 'UPDATE') AND has_table_privilege('stockai_web', 'sale_amounts', 'INSERT') AND NOT has_table_privilege('stockai_web', 'inventory_cost_entries', 'UPDATE') AND has_table_privilege('stockai_web', 'inventory_costs', 'UPDATE') AND has_table_privilege('stockai_worker', 'stores', 'SELECT') AND NOT has_table_privilege('stockai_worker', 'sale_amounts', 'SELECT') AND has_table_privilege('stockai_web', 'order_payment_entries', 'INSERT') AND NOT has_table_privilege('stockai_web', 'order_payment_entries', 'UPDATE') AND NOT has_table_privilege('stockai_web', 'stock_mismatches', 'UPDATE') AND has_table_privilege('stockai_worker', 'inventory_counts', 'SELECT') AND has_table_privilege('stockai_worker', 'stock_mismatches', 'INSERT') AND NOT has_table_privilege('stockai_worker', 'order_payment_entries', 'SELECT') AND has_table_privilege('stockai_web', 'store_budgets', 'UPDATE') AND NOT has_table_privilege('stockai_web', 'chain_events', 'UPDATE') AND NOT has_table_privilege('stockai_web', 'escrow_terms', 'DELETE') AND NOT has_table_privilege('stockai_web', 'chain_operations', 'DELETE') AND NOT has_table_privilege('stockai_worker', 'chain_operations', 'SELECT')")" = "t" ] || stop "quyền của vai trò chưa đúng. Hãy báo lại, đừng deploy."
 }
 
 # --- checksum of the content of every existing table, over the columns it has now. No content leaves the database.

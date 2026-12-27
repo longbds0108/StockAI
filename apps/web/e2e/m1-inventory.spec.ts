@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
 async function signInNewStore(page: Page, store: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(`inv-${randomUUID().slice(0, 8)}@e2e.local`);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
   await page.getByLabel("Tên cửa hàng").fill(store);
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
 }
 
 const visible = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).filter({ visible: true }).first();
@@ -65,6 +64,13 @@ test("count, receive, recount and correct stock", async ({ page }) => {
   await expect(drawer.getByText(/Chênh lệch/)).toContainText("+24");
   await drawer.getByRole("button", { name: "Lưu kiểm kê" }).click();
   await expect(drawer).toBeHidden();
+
+  // the product's own page shows the same figure
+  const list = page.url();
+  await page.goto("/app/products");
+  await page.getByRole("link", { name: /Nước suối 500ml/ }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("region", { name: "Tồn kho", exact: true })).toContainText("102");
+  await page.goto(list);
 
   // history keeps every line
   await page.getByRole("link", { name: "Nước suối 500ml" }).filter({ visible: true }).first().click();

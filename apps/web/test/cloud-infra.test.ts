@@ -25,7 +25,7 @@ const documentsRoute = await import("@/app/api/v1/stores/[storeId]/documents/rou
 const fileRoute = await import("@/app/api/v1/stores/[storeId]/documents/[documentId]/file/route");
 const linkRoute = await import("@/app/api/v1/stores/[storeId]/orders/[orderId]/supplier-link/route");
 const { getDb } = await import("@/lib/server/db");
-const { getEnv, resetEnvCacheForTests, emailEnabled } = await import("@/lib/server/env");
+const { getEnv, resetEnvCacheForTests, devEmailTransport, emailEnabled } = await import("@/lib/server/env");
 const { publicRoute } = await import("@/lib/server/http/route");
 const { requireStoreAccess } = await import("@/lib/server/permissions/access");
 const { clientIp, hitRateLimit } = await import("@/lib/server/rate-limit");
@@ -438,6 +438,8 @@ describe("hosted configuration fails closed", () => {
     ["a local database", { DATABASE_URL: "postgresql://u@localhost:5432/x" }, "DATABASE_URL"],
     ["missing R2 credentials", { STORAGE_SECRET_KEY: "" }, "STORAGE_SECRET_KEY"],
     ["an email provider without a key", { EMAIL_PROVIDER: "resend" }, "RESEND_API_KEY"],
+    ["Gmail without an address", { EMAIL_PROVIDER: "gmail", GMAIL_USER: "", GMAIL_APP_PASSWORD: "abcdabcdabcdabcd" }, "GMAIL_USER"],
+    ["Gmail with an ordinary password", { EMAIL_PROVIDER: "gmail", GMAIL_USER: "shop@gmail.com", GMAIL_APP_PASSWORD: "pw-value-123" }, "GMAIL_APP_PASSWORD"],
     ["any other chain", { ARC_CHAIN_ID: "5042001" }, "ARC_CHAIN_ID"],
   ])("refuses %s and names the setting, never a value", (_n, over, field) => {
     let msg = "";
@@ -450,14 +452,38 @@ describe("hosted configuration fails closed", () => {
     expect(msg).not.toMatch(/pw-value|ak-value|sk-value/);
   });
 
-  it("a failed sign-in email reports the status only, never the link", async () => {
+  it("a failed sign-in email reports the status only, never the code", async () => {
     load({ EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_secret", EMAIL_FROM: "login@example.com" });
     const ok = vi.fn(async (...args: [unknown, RequestInit?]) => new Response(JSON.stringify({ n: args.length }), { status: 200 }));
-    await sendSignInEmail("a@test.local", "https://staging.example.com/cb?token=abc", ok as never);
-    expect(JSON.parse(String(ok.mock.calls[0]![1]!.body))).toMatchObject({ to: ["a@test.local"], from: "login@example.com" });
-    const err = await sendSignInEmail("a@test.local", "https://staging.example.com/cb?token=abc", (async () => new Response("no", { status: 422 })) as never).catch((e: Error) => e);
+    await sendSignInEmail("a@test.local", "048213", { fetch: ok as never });
+    const sent = JSON.parse(String(ok.mock.calls[0]![1]!.body)) as { text: string; subject: string };
+    expect(sent).toMatchObject({ to: ["a@test.local"], from: "login@example.com", subject: expect.stringContaining("048213") });
+    // a code only, no link that a mail scanner could follow
+    expect(sent.text).toContain("048213");
+    expect(sent.text).not.toMatch(/https?:/);
+    const err = await sendSignInEmail("a@test.local", "048213", { fetch: (async () => new Response("no", { status: 422 })) as never }).catch((e: Error) => e);
     expect(String((err as Error).message)).toContain("422");
-    expect(String((err as Error).message)).not.toMatch(/token|re_secret/);
+    expect(String((err as Error).message)).not.toMatch(/048213|re_secret/);
+  });
+
+  it("Gmail sends the code from its own account, encrypted, and a refusal names the status only", async () => {
+    load({ EMAIL_PROVIDER: "gmail", GMAIL_USER: "shop@gmail.com", GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop" });
+    const smtp = vi.fn(async (...args: unknown[]) => (args.length ? ("sent" as const) : 0));
+    await sendSignInEmail("a@test.local", "048213", { smtp: smtp as never });
+    const [server, mail] = smtp.mock.calls[0]! as [object, { to: string; text: string }];
+    expect(server).toEqual({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: "shop@gmail.com", pass: "abcdefghijklmnop" } });
+    expect(mail.to).toBe("a@test.local");
+    expect(mail.text).toContain("048213");
+    const err = await sendSignInEmail("a@test.local", "048213", { smtp: (async () => 535) as never }).catch((e: Error) => e);
+    expect(String((err as Error).message)).toContain("535");
+    expect(String((err as Error).message)).not.toMatch(/048213|abcdefgh|shop@/);
+  });
+
+  it("with a provider the code is never shown on the page, not even in local development", () => {
+    load({ APP_ENV: "local", VERCEL: "", EMAIL_PROVIDER: "" });
+    expect(devEmailTransport()).toBe(true);
+    load({ APP_ENV: "local", VERCEL: "", EMAIL_PROVIDER: "gmail", GMAIL_USER: "shop@gmail.com", GMAIL_APP_PASSWORD: "abcdefghijklmnop" });
+    expect(devEmailTransport()).toBe(false);
   });
 });
 
@@ -473,7 +499,7 @@ describe("orders", () => {
     await fc.requestForecastRun(access);
     await drainForecastJobs({ db: getDb() }, 200);
     const supplier = await createSupplier(access, { name: "NCC (SYNTHETIC)", phone: "0900000001" });
-    const q = await quotes.createQuote(access, { supplierId: supplier.id, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), shippingFeeVnd: 0, lines: [{ productId: p.id, unitPriceVnd: 1000, moqUnits: 1, leadDays: 2 }] });
+    const q = await quotes.createQuote(access, { supplierId: supplier.id, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), shippingFeeMinor: 0, lines: [{ productId: p.id, unitPriceMinor: 1000, moqUnits: 1, leadDays: 2 }] });
     await quotes.confirmQuote(access, q.id, (await quotes.getQuote(access, q.id)).version);
     return { store, owner, access, p, supplierId: supplier.id as string, quoteId: q.id };
   }

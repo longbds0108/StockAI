@@ -30,6 +30,7 @@ echo "Chuẩn bị bản ứng dụng đang chạy trên production..."
 released="$(git -C "$repo" rev-parse --verify -q "${RELEASED_COMMIT:-origin/main}" || git -C "$repo" rev-parse FETCH_HEAD)"
 mkdir "$tmp/released"; git -C "$repo" archive "$released" | tar -x -C "$tmp/released"
 for m in $pending; do [ ! -d "$tmp/released/packages/db/prisma/migrations/$m" ] || stop "bản trên production đã có migration này. Chưa thay đổi gì."; done
+rm -rf "${tmp:?}/released/apps/web/compat" # the released code may carry an older copy of these steps
 cp -R "$repo/apps/web/compat" "$tmp/released/apps/web/compat"
 (cd "$tmp/released" && pnpm install --prefer-offline --frozen-lockfile >"$log" 2>&1) || { redact <"$log" | tail -15; stop "không cài được bản đang chạy. Chưa thay đổi gì."; }
 
@@ -41,7 +42,8 @@ step() { # released|new, file, description
   if (cd "$dir" && COMPAT_DATABASE_URL="$url" COMPAT_STATE="$tmp/state.json" COMPAT_WRITERS=4 pnpm exec vitest run --config compat/vitest.config.ts "compat/$2" >"$tmp/$1-$2.log" 2>&1); then echo "ĐẠT  $3 ($((SECONDS - t)) giây)"
   else echo "LỖI  $3"; redact <"$tmp/$1-$2.log" | grep -vE '^$|[Vv]ite' | head -40; stop "hãy gửi lại phần chữ ở trên. Production không bị ảnh hưởng."; fi
 }
-finance() { sql "SELECT (SELECT count(*) || '/' || coalesce(sum(net_minor), 0) FROM sale_amounts) || ' ' || (SELECT count(*) || '/' || coalesce(sum(value_delta), 0) FROM inventory_cost_entries)"; }
+# every price and cost row there at that moment, whole: rows the released code adds later are its own work, but none of these may change
+finance() { sql "SELECT (SELECT count(*) || '/' || coalesce(md5(string_agg(t::text, '|' ORDER BY t.id)), '') FROM sale_amounts t WHERE t.created_at <= '$moment') || ' ' || (SELECT count(*) || '/' || coalesce(md5(string_agg(t::text, '|' ORDER BY t.id)), '') FROM inventory_cost_entries t WHERE t.created_at <= '$moment')"; }
 
 step released 1-released "bản cũ ghi dữ liệu mẫu VND và USDC"
 checksum_plan > "$tmp/plan"; checksum "$tmp/plan" > "$tmp/before"
@@ -58,6 +60,7 @@ both=0; wait $one || both=1; wait $two || both=1 # both must end before the temp
 [ "$(sql "SELECT count(*) FROM inventory_movements")" = $((rows + 8)) ] || stop "số lần ghi không khớp: có dòng bị mất hoặc bị trùng. Production không bị ảnh hưởng."
 for v in released new; do sed -n "s/^.*COMPAT_RETRIES \([0-9]*\) of \([0-9]*\).*/      ($v: \2 lần ghi, \1 lần phải gửi lại vì khóa chéo giữa hai bản; không mất và không trùng dòng nào)/p" "$tmp/$v-3-both-at-once.log"; done
 step new 4-new "bản mới: doanh thu, giá vốn, tồn kho, lợi nhuận gộp chính xác"
+moment="$(sql "SELECT clock_timestamp()")"
 f1="$(finance)"
 step released 5-released-rolled-back "lùi về bản cũ, ứng dụng vẫn hoạt động"
 [ "$f1" = "$(finance)" ] || stop "lùi bản làm thay đổi giá đã nhập. Production không bị ảnh hưởng."

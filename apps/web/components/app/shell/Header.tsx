@@ -2,16 +2,20 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
 import { LogoMark } from "@/components/marketing/Logo";
 import { Menu, menuItemClass } from "@/components/ui/Menu";
-import { ALL_NAV, isActive } from "./nav";
+import { StoreBanner } from "./StoreBanner";
+import { useSwitchStore } from "./switch-store";
+import type { NavSection, NavTab } from "./nav";
 
 export type ShellStore = { id: string; name: string; mode: "WEB2_VND" | "ARC_TESTNET"; isSynthetic: boolean; walletAddress?: string | null };
 export type ShellUser = { email: string; roleLabel: string };
 
+type Here = { section: NavSection; tab: NavTab } | null;
 type Props = {
+  here: Here;
   stores: ShellStore[];
   store: ShellStore;
   user: ShellUser;
@@ -19,7 +23,7 @@ type Props = {
   onOpenMenu: () => void;
 };
 
-export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
+export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props) {
   const { t } = useI18n();
   const path = usePathname();
   return (
@@ -32,7 +36,7 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
           <LogoMark size="sm" />
         </Link>
 
-        <Breadcrumb path={path} />
+        <Breadcrumb path={path} here={here} />
 
         <form action="/app/products" role="search" className="relative ml-auto hidden min-w-0 max-w-[320px] flex-1 md:block">
           <label htmlFor="global-search" className="sr-only">{t("common.findAProduct")}</label>
@@ -50,32 +54,30 @@ export function Header({ stores, store, user, signOut, onOpenMenu }: Props) {
               <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex">{t("nav.arcTestnet2")}</span>
             ))}
           <StoreSwitcher stores={stores} store={store} />
-          <Notifications />
           <Profile user={user} signOut={signOut} />
         </div>
       </div>
-      {(store.isSynthetic || store.mode === "ARC_TESTNET") && (
-        <div className="border-t border-line-soft bg-primary-light/60 px-4 py-1.5 text-center text-[12px] text-primary-deep sm:px-6">
-          {store.isSynthetic && <span className="font-[560]">{t("nav.sampleDataSyntheticNotRealFigures")}{" "}</span>}
-          {store.mode === "ARC_TESTNET" && <span>{t("nav.arcTestnetDemoModeTestUsdc")}</span>}
-        </div>
-      )}
+      <StoreBanner store={store} stores={stores} />
     </header>
   );
 }
 
 /** Named sub-pages; any other path below a nav item is a record detail page. */
-const SUB_PAGE: Record<string, string> = { "/app/inventory/import": "common.importFromCsv" };
+const SUB_PAGE: Record<string, string> = { "/app/inventory/import": "common.importFromCsv", "/app/orders/new": "common.createPurchaseOrder" };
 
-function Breadcrumb({ path }: { path: string }) {
+function Breadcrumb({ path, here }: { path: string; here: Here }) {
   const { t } = useI18n();
-  const item = ALL_NAV.find((i) => isActive(path, i.href));
-  if (!item) return <div className="hidden lg:block" />;
+  if (!here) return <div className="hidden lg:block" />;
+  const { section, tab: item } = here;
   const isDetail = path !== item.href;
   return (
     <nav aria-label={t("nav.location")} className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] lg:flex">
-      <span className="text-subtle">{t(item.group)}</span>
-      <ChevronRight size={14} className="text-line" />
+      {section.tabs.length > 1 && !(isDetail && section.tabs[0] === item) && section.label !== item.label && (
+        <>
+          <span className="text-subtle">{t(section.label)}</span>
+          <ChevronRight size={14} className="text-line" />
+        </>
+      )}
       {isDetail ? (
         <>
           <Link href={item.href} className="text-muted hover:text-ink">{t(item.label)}</Link>
@@ -91,15 +93,7 @@ function Breadcrumb({ path }: { path: string }) {
 
 function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellStore }) {
   const { t } = useI18n();
-  const router = useRouter();
-  async function change(id: string) {
-    if (id === store.id) return;
-    const f = new FormData();
-    f.set("storeId", id);
-    await fetch("/app/switch", { method: "POST", body: f, credentials: "same-origin" });
-    router.push("/app/dashboard");
-    router.refresh();
-  }
+  const change = useSwitchStore(store.id);
   return (
     <Menu
       label={t("nav.storeSwitchStore", { name: store.name })}
@@ -115,7 +109,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
       {(close) => (
         <div>
           <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-[600] uppercase tracking-[0.06em] text-subtle">{t("nav.yourStores")}</p>
-          {stores.map((s) => (
+          {[...stores].sort((a, b) => Number(a.isSynthetic) - Number(b.isSynthetic)).map((s) => (
             <button
               key={s.id}
               onClick={() => {
@@ -125,7 +119,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
               className={menuItemClass}
             >
               <span className="min-w-0 flex-1 truncate">{s.name}</span>
-              {s.mode === "ARC_TESTNET" && <span className="badge badge-neutral">{t("nav.testnet")}</span>}
+              {s.isSynthetic && <span className="badge badge-warning">{t("nav.sample")}</span>}
               {s.id === store.id && <Check size={15} className="text-primary" />}
             </button>
           ))}
@@ -133,25 +127,6 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
           <Link href="/onboarding" onClick={close} className={`${menuItemClass} text-muted`}>
             <Plus size={15} />{" "}{t("nav.createAnotherStore")}
           </Link>
-        </div>
-      )}
-    </Menu>
-  );
-}
-
-function Notifications() {
-  const { t } = useI18n();
-  return (
-    <Menu label={t("common.notifications")} trigger={<Bell size={18} />} panelClassName="w-80">
-      {() => (
-        <div className="px-3 py-6 text-center">
-          <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-xl bg-canvas text-subtle ring-1 ring-line-soft">
-            <Bell size={18} />
-          </span>
-          <p className="mt-3 text-[13.5px] font-[600]">{t("nav.noNotificationsYet")}</p>
-          <p className="mx-auto mt-1 max-w-[230px] text-[12.5px] leading-relaxed text-muted">
-            {t("nav.lowStockWarningsAndOrdersTo")}
-          </p>
         </div>
       )}
     </Menu>

@@ -1,22 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode } from "./sign-in";
 
-/** Real magic-link sign-in: the local dev page exposes the link because there is no email service. */
+/** Real sign-in with a code: the local dev page shows it because there is no email service. */
 async function signIn(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Gửi liên kết đăng nhập" }).click();
-  await expect(page).toHaveURL(/\/login\/verify/);
-  await page.getByRole("link", { name: "Mở liên kết đăng nhập" }).click();
+  await enterCode(page);
 }
 
 async function createStore(page: Page, name: string) {
   await expect(page).toHaveURL(/\/onboarding/);
   await page.getByLabel("Tên cửa hàng").fill(name);
   await page.getByLabel("Quốc gia").selectOption("VN");
-  await page.getByLabel("Tiền tệ của cửa hàng").selectOption("VND");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page).toHaveURL(/\/app\/setup/);
+  await page.goto("/app/dashboard"); // the setup guide opens first; the overview carries the store's name
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
@@ -32,6 +31,7 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await signIn(page, email);
   await createStore(page, "Tạp hóa E2E");
 
+  await page.getByRole("link", { name: "Kho hàng", exact: true }).first().click();
   await page.getByRole("link", { name: "Sản phẩm", exact: true }).first().click();
   await expect(page.getByText("Chưa có sản phẩm")).toBeVisible();
   await page.getByRole("button", { name: "Thêm sản phẩm" }).click();
@@ -40,7 +40,7 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await dialog.getByLabel("Mã SKU").fill("COCA-330");
   await dialog.getByLabel("Đơn vị bán").fill("lon");
   await dialog.getByLabel("Số đơn vị mỗi thùng/lốc").fill("24");
-  await dialog.getByLabel("Giá bán (₫, không bắt buộc)").fill("10.000");
+  await dialog.getByLabel("Giá bán (USDC, không bắt buộc)").fill("0,45");
   await dialog.getByRole("button", { name: "Thêm sản phẩm" }).click();
   await expect(dialog).toBeHidden();
   const productLink = page.getByRole("link", { name: "Coca-Cola lon 330ml" });

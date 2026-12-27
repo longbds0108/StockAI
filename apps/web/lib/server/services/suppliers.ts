@@ -1,4 +1,4 @@
-import { AppError, INCOTERMS, isCountryCode, isCurrencyCode, isUiLanguage } from "@stockai/shared";
+import { AppError, INCOTERMS, isCountryCode, isUiLanguage } from "@stockai/shared";
 import { isUniqueViolation } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
@@ -6,7 +6,7 @@ import { recordAudit } from "./audit";
 import { requireProductIds, requireSupplierRow, type Tx } from "./procurement-common";
 import { computeTrust, type TrustResult } from "../procurement/trust";
 import { OPEN_ORDER_STATUSES } from "../procurement/state";
-import { amountOut, currencyFromInput, hasVndKey, qtyFromInput, requireAmount } from "../procurement/money";
+import { amountOut, qtyFromInput, requireAmount, usdcOnly } from "../procurement/money";
 
 /** Suppliers need no StockAI account: a supplier is a contact record of the store (spec B1). */
 
@@ -46,7 +46,7 @@ function crossBorder(input: Partial<SupplierInput>) {
   };
   code("email", (v) => /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(v));
   code("country", isCountryCode);
-  code("currency", isCurrencyCode);
+  code("currency", (v) => v === "USDC");
   code("language", isUiLanguage);
   code("incoterm", (v) => (INCOTERMS as readonly string[]).includes(v));
   if (input.preferredChannel !== undefined && !CONTACT_CHANNELS.includes(input.preferredChannel)) {
@@ -193,7 +193,7 @@ export async function listSuppliers(access: StoreAccess, opts: { q?: string; sta
 export async function upsertCatalogPrice(
   access: StoreAccess,
   supplierId: string,
-  input: { productId: string; currency?: unknown; unitPriceMinor?: unknown; unitPriceVnd?: unknown; moqUnits?: unknown; leadDays: unknown; active?: boolean },
+  input: { productId: string; currency?: unknown; unitPriceMinor?: unknown; moqUnits?: unknown; leadDays: unknown; active?: boolean },
   requestId?: string,
 ) {
   requireSupplierWriter(access);
@@ -202,10 +202,9 @@ export async function upsertCatalogPrice(
   const leadDays = qtyFromInput(input.leadDays, "leadDays", false);
   if (leadDays > 120) throw new AppError("VALIDATION_FAILED", "Lead time is too long", [{ path: "leadDays", message: "At most 120 days" }]);
   return getDb().$transaction(async (tx) => {
-    const supplier = await requireSupplierRow(tx, access.storeId, supplierId);
-    const store = await tx.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true } });
-    const currency = currencyFromInput(input.currency, hasVndKey(input, "unitPrice"), supplier.currency ?? store.currency);
-    const unitPriceMinor = requireAmount(input, "unitPrice", currency);
+    await requireSupplierRow(tx, access.storeId, supplierId);
+    const currency = usdcOnly(input.currency);
+    const unitPriceMinor = requireAmount(input, "unitPrice");
     await requireProductIds(tx, access.storeId, [input.productId]);
     const row = await tx.supplierProduct.upsert({
       where: { supplierId_productId: { supplierId, productId: input.productId } },
@@ -221,7 +220,7 @@ export async function upsertCatalogPrice(
       action: "supplier.catalog_price",
       resource: "supplier_product",
       resourceId: row.id,
-      after: { supplierId, productId: input.productId, currency, ...amountOut("unitPrice", unitPriceMinor, currency), moqUnits, leadDays },
+      after: { supplierId, productId: input.productId, currency, ...amountOut("unitPrice", unitPriceMinor), moqUnits, leadDays },
       requestId,
     });
     return catalogDto(row);
@@ -234,7 +233,7 @@ export function catalogDto(r: { id: string; productId: string; supplierId: strin
     productId: r.productId,
     supplierId: r.supplierId,
     currency: r.currency,
-    ...amountOut("unitPrice", r.unitPriceMinor, r.currency),
+    ...amountOut("unitPrice", r.unitPriceMinor),
     moqUnits: r.moqUnits,
     leadDays: r.leadDays,
     active: r.active,
@@ -267,7 +266,7 @@ export async function listPriceHistory(access: StoreAccess, supplierId: string, 
     id: r.id,
     productId: r.productId,
     currency: r.currency,
-    ...amountOut("unitPrice", r.unitPriceMinor, r.currency),
+    ...amountOut("unitPrice", r.unitPriceMinor),
     moqUnits: r.moqUnits,
     leadDays: r.leadDays,
     source: r.source,
@@ -324,7 +323,7 @@ export async function getSupplier(access: StoreAccess, supplierId: string) {
       where: { storeId: access.storeId, supplierId },
       orderBy: { createdAt: "desc" },
       take: 20,
-      select: { id: true, status: true, expiresAt: true, confirmedAt: true, currency: true, shippingFeeMinor: true, version: true, createdAt: true, _count: { select: { lines: true } } },
+      select: { id: true, status: true, expiresAt: true, confirmedAt: true, currency: true, shippingFeeMinor: true, version: true, createdAt: true, lines: { select: { id: true, unitPriceMinor: true, moqUnits: true, leadDays: true, product: { select: { name: true } } } } },
     }),
     supplierTrust(db, access.storeId, supplierId),
   ]);
@@ -339,8 +338,9 @@ export async function getSupplier(access: StoreAccess, supplierId: string) {
       expiresAt: q.expiresAt.toISOString(),
       confirmedAt: q.confirmedAt?.toISOString() ?? null,
       currency: q.currency,
-      ...amountOut("shippingFee", q.shippingFeeMinor, q.currency),
-      lineCount: q._count.lines,
+      ...amountOut("shippingFee", q.shippingFeeMinor),
+      lineCount: q.lines.length,
+      lines: q.lines.map((l) => ({ id: l.id, productName: l.product.name, unitPriceMinor: l.unitPriceMinor.toString(), moqUnits: l.moqUnits, leadDays: l.leadDays })),
       version: q.version,
       createdAt: q.createdAt.toISOString(),
     })),
