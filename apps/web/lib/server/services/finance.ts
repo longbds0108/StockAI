@@ -1,7 +1,7 @@
 import { averageCost, marginBps, saleAmount } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
 import { latestDoneRun } from "@stockai/forecast/db";
-import { AppError, type MissingPricesInput, type SaleAmountInput } from "@stockai/shared";
+import { DEFAULT_CURRENCY, AppError, type MissingPricesInput, type SaleAmountInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { recordAudit } from "./audit";
@@ -49,9 +49,14 @@ export function resolvePeriod(input: { period?: string; from?: string; to?: stri
 function requireFinance(access: StoreAccess, permission: "finance.read" | "finance.manage" = "finance.read") {
   if (!hasPermission(access, permission)) throw new AppError("FORBIDDEN", "You do not have permission for this action");
 }
-const storeInfo = (access: StoreAccess) => getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { currency: true, timezone: true, isSynthetic: true } });
+const storeInfo = async (access: StoreAccess) => ({
+  ...(await getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true, isSynthetic: true } })),
+  // reports count in USDC (ADR-008), also in a store that began with another currency: an empty total is no old amount,
+  // and old amounts come after the USDC ones, each in its own currency
+  currency: DEFAULT_CURRENCY,
+});
 
-/** the store's own currency first, then by code */
+/** the currency of the reports first, then by code */
 const byCurrency = (own: string) => (a: { currency: string }, b: { currency: string }) => Number(b.currency === own) - Number(a.currency === own) || a.currency.localeCompare(b.currency);
 
 /** Movements of a type that happened within the period, in the store's calendar, and were not reversed later. */

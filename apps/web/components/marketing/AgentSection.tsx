@@ -111,7 +111,7 @@ async function Compare() {
             <dl className="mt-3 grid grid-cols-2 gap-4 text-[14px]">
               <div>
                 <dt className="text-[12px] text-muted">{t("landing.cmp.cost")}</dt>
-                <dd className="font-semibold tabular-nums">{f.dong(s.total)}</dd>
+                <dd className="font-semibold tabular-nums">{f.money(s.total)}</dd>
               </div>
               <div>
                 <dt className="text-[12px] text-muted">{t("landing.cmp.arrives", { day: f.weekdayLong(arrives(s.days)) })}</dt>
@@ -150,12 +150,12 @@ async function Approve() {
         <span className="rounded-md bg-warning-bg px-2 py-1 text-[12px] font-semibold text-warning-ink">{t("landing.status.approval")}</span>
       </div>
       <dl className="mt-5 divide-y divide-line-soft border-y border-line-soft text-[14px]">
-        <Row k={t(ORDER.item)} v={t("landing.order.goods", { packs: COLA.packs, price: f.dong(SUPPLIER_A.packPrice) })} />
-        <Row k={t("landing.order.shipping")} v={f.dong(SUPPLIER_A.shipping)} />
+        <Row k={t(ORDER.item)} v={t("landing.order.goods", { packs: COLA.packs, price: f.money(SUPPLIER_A.packPrice) })} />
+        <Row k={t("landing.order.shipping")} v={f.money(SUPPLIER_A.shipping)} />
       </dl>
       <p className="mt-4 flex items-baseline justify-between gap-4">
         <span className="text-[14px] font-semibold">{t("landing.order.total")}</span>
-        <span className="text-[32px] leading-none font-bold tracking-[-0.03em] tabular-nums">{f.dong(SUPPLIER_A.total)}</span>
+        <span className="text-[32px] leading-none font-bold tracking-[-0.03em] tabular-nums">{f.money(SUPPLIER_A.total)}</span>
       </p>
       <p className="mt-5 rounded-lg bg-surface px-4 py-3 text-[14px] text-muted">{t("landing.order.not")}</p>
     </div>

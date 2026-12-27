@@ -114,6 +114,18 @@ describe("revenue", () => {
     expect(r.trend).toHaveLength(2);
   });
 
+  it("a store that began in VND: empty totals are in USDC, and USDC comes before the old amounts", async () => {
+    const s = await shop();
+    await getDb().store.update({ where: { id: s.store.id }, data: { currency: "VND" } });
+    expect((await fin.inventoryValuation(s.access)).currency).toBe("USDC");
+    expect((await fin.purchasesSummary(s.access, fin.resolvePeriod({ period: "30d" }, VN))).currency).toBe("USDC");
+    const [a, b] = [await s.product(), await s.product()];
+    for (const p of [a, b]) await s.move(p.id, "OPENING", 10, 60_000);
+    await s.sell([{ productId: a.id, qty: 1, unitPriceMinor: null }, { productId: b.id, qty: 2, unitPriceMinor: "1500000", currency: "USDC" }], today(), false);
+    await legacySaleAmount(s.store.id, a.id, 20_000n);
+    expect((await s.revenue()).totals.map((t) => [t.currency, t.revenueMinor])).toEqual([["USDC", "3000000"], ["VND", "20000"]]);
+  });
+
   it("a shelf price left over in VND stands for no new sale", async () => {
     const s = await shop();
     const p = await s.product();

@@ -52,6 +52,8 @@ for (const [before, chosen] of [["vi", "en"], ["en", "vi"]] as const) {
       await page.goto(path);
       await expect(page.locator("main h1").first()).toBeVisible();
       await expectOneLanguage(page, chosen);
+      // a new store counts in USDC everywhere (ADR-008)
+      expect(await page.locator("body").innerText(), path).not.toMatch(/₫|\bVND\b|\d\s?đ\b/);
     }
 
     await page.goto("/app/dashboard");
@@ -171,7 +173,7 @@ test("the landing page keeps to the product: no links to nowhere, no words about
     expect([...new Set(links)].sort()).toEqual(["#how-it-works", "#product", "#top", "/login"]);
     for (const id of ["how-it-works", "product", "top"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
     const visible = (await page.locator("body").innerText()) + (await page.title());
-    expect(visible).not.toMatch(/github|\bdemo\b|testnet|usdc|\bwallet\b|\bví\b|escrow|ký quỹ|on-chain|blockchain|\barc\b|circle/i);
+    expect(visible).not.toMatch(/github|\bdemo\b|testnet|₫|\bVND\b|\bwallet\b|\bví\b|escrow|ký quỹ|on-chain|blockchain|\barc\b|circle/i);
     expect(html).not.toMatch(/href="[^"]*(github|circle\.com|arc\.network|arcscan)/i);
   }
 });

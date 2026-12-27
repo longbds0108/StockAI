@@ -11,10 +11,15 @@ describe("landing page sample data", () => {
     expect(s.CATEGORIES.reduce((sum, c) => sum + c.share, 0)).toBe(100);
   });
   it("supplier A arrives before the shelf is empty, B after it", () => {
-    expect(s.SUPPLIER_A.total).toBe(480_000);
-    expect(s.SUPPLIER_B.total).toBe(455_000);
+    expect(s.SUPPLIER_A.total).toBe(1_920);
+    expect(s.SUPPLIER_B.total).toBe(1_820);
     expect(s.SUPPLIER_A.days).toBeLessThan(s.COLA.daysLeft);
     expect(s.SUPPLIER_B.days).toBeGreaterThan(s.COLA.daysLeft);
+  });
+  it("amounts are in USDC, as in the app", () => {
+    expect(s.sampleFormats("en").money(s.SUPPLIER_A.total)).toBe("19.20 USDC");
+    expect(s.sampleFormats("vi").money(s.SUPPLIER_A.total)).toBe("19,20 USDC");
+    expect(s.sampleFormats("vi").moneyRound(s.STOCK_VALUE)).toBe("7.300 USDC");
   });
   it("stock history ends at the stock on hand", () => {
     expect(s.HISTORY.map((m) => m.balance)).toEqual([30, 54, 42, 30, 18]);

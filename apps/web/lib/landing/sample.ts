@@ -59,10 +59,11 @@ export const LOW_STOCK = [
   { item: "landing.item.noodles", ...NOODLES, ...plan(NOODLES) },
 ] as const;
 
-const PACK_PRICE = 90_000;
-const SHIPPING = 30_000;
+/** amounts in cents of a USDC, the currency of the app (ADR-008) */
+const PACK_PRICE = 360;
+const SHIPPING = 120;
 export const SUPPLIER_A = { name: "landing.supplierA", days: 1, packPrice: PACK_PRICE, shipping: SHIPPING, total: COLA.packs * PACK_PRICE + SHIPPING } as const;
-export const SUPPLIER_B = { name: "landing.supplierB", days: 3, total: 455_000 } as const;
+export const SUPPLIER_B = { name: "landing.supplierB", days: 3, total: 1_820 } as const;
 
 export const ORDERS = [
   { code: "PO-1042", item: COLA.item, status: "approval" },
@@ -75,7 +76,7 @@ export const OPEN_ORDERS = ORDERS.filter((o) => o.status !== "received").length;
 export const WAITING = ORDERS.filter((o) => o.status === "approval").length;
 
 export const PRODUCTS = 248;
-export const STOCK_VALUE = 182_400_000;
+export const STOCK_VALUE = 730_000;
 /** shares of the stock value, in percent */
 export const CATEGORIES = [
   { name: "landing.cat.drinks", share: 38 },
@@ -94,8 +95,8 @@ export function sampleFormats(language: UiLanguage) {
   const number = (n: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(LOCALE[language], options).format(n);
   return {
     number,
-    dong: (n: number) => (language === "vi" ? `${number(n)} ₫` : `₫${number(n)}`),
-    dongShort: (n: number) => (language === "vi" ? `${number(n / 1_000_000)} tr ₫` : `₫${number(n / 1_000_000)}M`),
+    money: (cents: number) => `${number(cents / 100, { minimumFractionDigits: 2 })} USDC`,
+    moneyRound: (cents: number) => `${number(Math.round(cents / 100))} USDC`,
     /** "Thu", "Th 5" */
     weekday: (date: string) => intl({ weekday: "short" }).format(day(date)),
     /** "Friday", "Thứ Sáu" */

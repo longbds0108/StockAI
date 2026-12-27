@@ -57,7 +57,7 @@ export async function DailyWork() {
             <span className="block text-[12px] font-normal text-muted">{t("landing.zalo.state")}</span>
           </h4>
           <p className="mt-3 rounded-xl rounded-bl-sm bg-blush px-4 py-3 text-[14px] leading-[1.6]">
-            {t("landing.zalo.text", { code: ORDER.code, item: t(ORDER.item), packs: COLA.packs, size: COLA.packSize, units: COLA.units, total: f.dong(SUPPLIER_A.total), day: f.weekdayLong(FRIDAY) })}
+            {t("landing.zalo.text", { code: ORDER.code, item: t(ORDER.item), packs: COLA.packs, size: COLA.packSize, units: COLA.units, total: f.money(SUPPLIER_A.total), day: f.weekdayLong(FRIDAY) })}
           </p>
         </Job>
       </div>

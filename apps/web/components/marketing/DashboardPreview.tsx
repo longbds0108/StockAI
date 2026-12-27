@@ -30,14 +30,14 @@ export async function DashboardPreview() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 p-3 md:grid-cols-4 lg:grid-cols-12 lg:p-4">
-              <Kpi icon={<Coins size={15} />} label={t("landing.dash.value")} value={f.dongShort(STOCK_VALUE)} />
+              <Kpi icon={<Coins size={15} />} label={t("landing.dash.value")} value={f.moneyRound(STOCK_VALUE)} />
               <Kpi icon={<ClipboardList size={15} />} label={t("landing.dash.open")} value={f.number(OPEN_ORDERS)} note={t("landing.dash.openNote", { n: WAITING })} />
               <Kpi icon={<PackageMinus size={15} />} label={t("landing.dash.low")} value={f.number(LOW_STOCK.length)} className="max-md:hidden" />
               <Kpi icon={<Boxes size={15} />} label={t("landing.dash.products")} value={f.number(PRODUCTS)} className="max-md:hidden" />
 
               <Card className="col-span-2 max-md:hidden lg:col-span-4 lg:row-span-2">
                 <h3 className="text-[14px] font-semibold">{t("landing.dash.category")}</h3>
-                <Donut centre={f.dongShort(STOCK_VALUE)} />
+                <Donut centre={f.moneyRound(STOCK_VALUE)} />
                 <ul className="mt-4 space-y-2.5 text-[14px]">
                   {CATEGORIES.map((c, i) => (
                     <li key={c.name} className="flex items-center gap-2.5">
@@ -98,7 +98,7 @@ export async function DashboardPreview() {
                     {t("landing.dash.suggested")}
                     <span className="block text-[14px] font-semibold text-ink">{ORDER.code}</span>
                   </span>
-                  <span className="text-[20px] font-bold tracking-[-0.02em] whitespace-nowrap text-primary-deep tabular-nums">{f.dong(SUPPLIER_A.total)}</span>
+                  <span className="text-[20px] font-bold tracking-[-0.02em] whitespace-nowrap text-primary-deep tabular-nums">{f.money(SUPPLIER_A.total)}</span>
                 </p>
               </Card>
 
@@ -150,7 +150,7 @@ function Donut({ centre }: { centre: string }) {
           return <circle key={c.name} cx="75" cy="75" r={r} fill="none" stroke={SHADES[i]} strokeWidth="18" strokeDasharray={`${(c.share / 100) * round - 3} ${round}`} strokeDashoffset={-(before / 100) * round} />;
         })}
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[20px] font-bold tracking-[-0.02em]">{centre}</span>
+      <span className="absolute inset-0 flex items-center justify-center text-[16px] font-bold tracking-[-0.02em]">{centre}</span>
     </div>
   );
 }
