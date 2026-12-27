@@ -26,7 +26,7 @@ export function Logo({ size = "md", className = "" }: LogoProps) {
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} />
       <span
-        className={`${size === "sm" ? "text-[15px]" : "text-[21px]"} font-[650] tracking-[-0.03em] text-ink`}
+        className={`${size === "sm" ? "text-[16px]" : "text-[20px]"} font-bold tracking-[-0.03em] text-ink`}
       >
         StockAI
       </span>

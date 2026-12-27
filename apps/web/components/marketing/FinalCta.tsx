@@ -1,30 +1,21 @@
-import { ArrowRight } from "lucide-react";
+import { PHOTOS } from "@/lib/landing/photos";
+import { getI18n } from "@/lib/i18n/server";
 import { LINKS } from "@/lib/links";
-import { HeroBackground } from "./HeroBackground";
-import { Reveal } from "./motion";
+import { Photo } from "./Photo";
 
-export function FinalCta() {
+export async function FinalCta() {
+  const { t } = await getI18n();
   return (
-    <section className="relative overflow-hidden" id="start">
-      <HeroBackground />
-      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-white to-transparent" aria-hidden />
-      <Reveal className="container-page relative py-28 text-center sm:py-36">
-        <h2 className="display mx-auto max-w-[16ch] text-[clamp(2rem,1.1rem+3.4vw,3.75rem)] text-ink">
-          Know what to restock before you run out.
-        </h2>
-        <p className="mx-auto mt-5 max-w-md text-[1.0625rem] leading-[1.6] text-muted">
-          Set up your first 20 products today. No POS or wallet needed.
-        </p>
-        <div className="mt-9 flex flex-col items-stretch justify-center gap-3 min-[420px]:flex-row min-[420px]:items-center">
-          <a href={LINKS.getStarted} className="btn btn-primary min-w-[160px]">
-            Get Started
-            <ArrowRight size={17} strokeWidth={2} />
-          </a>
-          <a href={LINKS.demo} className="btn btn-dark min-w-[160px]">
-            View Demo
-          </a>
-        </div>
-      </Reveal>
+    <section className="closing">
+      <Photo photo={PHOTOS.full} alt={t("landing.altFull")} sizes="100vw" className="hero__photo" />
+      <div className="hero__shade" aria-hidden />
+      <div className="container-page relative">
+        <h2 className="title max-w-[14ch] !text-white">{t("landing.ctaTitle")}</h2>
+        <p className="mt-4 max-w-[24rem] text-[16px] leading-[1.6] text-white lg:max-w-[28rem] lg:text-[20px]">{t("landing.ctaText")}</p>
+        <a href={LINKS.getStarted} className="btn btn-primary mt-6 lg:mt-8">
+          {t("landing.getStarted")}
+        </a>
+      </div>
     </section>
   );
 }

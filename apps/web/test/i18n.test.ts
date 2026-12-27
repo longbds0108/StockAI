@@ -32,7 +32,6 @@ describe("message catalogs", () => {
     const bare: string[] = [];
     const namespaces = [...new Set(Object.keys(en).map((k) => k.split(".")[0]))].join("|");
     for (const f of [...files("app"), ...files("components"), ...files("lib")]) {
-      if (/marketing/.test(f)) continue;
       const s = readFileSync(path.join(root, f), "utf8");
       for (const m of s.matchAll(new RegExp(`"((?:${namespaces})\\.[A-Za-z_][\\w.]*)"`, "g"))) {
         const key = m[1]!;
@@ -72,9 +71,9 @@ describe("message catalogs", () => {
   it("no Vietnamese text is left in the screens", () => {
     const left: string[] = [];
     for (const f of [...files("app"), ...files("components")]) {
-      if (/marketing/.test(f) || !f.endsWith(".tsx")) continue;
+      if (!f.endsWith(".tsx")) continue;
       readFileSync(path.join(root, f), "utf8").split("\n").forEach((line, i) => {
-        if (VIETNAMESE.test(line.replace(/\/\/.*|\/\*.*?\*\/|^\s*\*.*/g, "")) && !line.includes('vi: "Tiếng Việt"')) left.push(`${f}:${i + 1} ${line.trim().slice(0, 80)}`);
+        if (VIETNAMESE.test(line.replace(/\/\/.*|\/\*.*?\*\/|^\s*\*.*/g, "")) && !/(?:vi: |code: "vi".*)"Tiếng Việt"/.test(line)) left.push(`${f}:${i + 1} ${line.trim().slice(0, 80)}`);
       });
     }
     expect(left).toEqual([]);

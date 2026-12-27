@@ -7,8 +7,8 @@ import { chosenLanguage } from "../server/text";
 import { DEFAULT_REGION, type I18n, makeI18n, type MessageKey, type Region, regionOf } from "./core";
 
 /**
- * Formats and language of this request. Language: the reader's own choice (cookie), else the active store's, else
- * English. Formats and time zone: the active store's.
+ * Formats and language of this request, for every page from the landing page to the dashboard. Language: the reader's
+ * own choice (cookie, also written when they pick the language of a new store), else the active store's, else English. Formats and time zone: the active store's.
  */
 export const getRegion = cache(async (): Promise<Region> => {
   const [chosen, ctx] = [await chosenLanguage(), await findAppContext()];

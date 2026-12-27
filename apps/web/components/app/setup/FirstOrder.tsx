@@ -14,7 +14,7 @@ export async function FirstOrder({ path }: { path: FirstOrderPath }) {
     <ol className="divide-y divide-line-soft" data-testid="first-order">
       {path.steps.map((s, i) => (
         <li key={s.key} aria-current={s === now ? "step" : undefined} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-          <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[620] ${s.done ? "bg-success-bg text-success-ink" : s === now ? "bg-primary text-white" : "bg-canvas text-subtle"}`}>{s.done ? <Check size={14} strokeWidth={3} aria-label={t("common.done")} /> : i + 1}</span>
+          <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[620] ${s.done ? "bg-success-bg text-success-ink" : s === now ? "bg-primary-deep text-white" : "bg-canvas text-subtle"}`}>{s.done ? <Check size={14} strokeWidth={3} aria-label={t("common.done")} /> : i + 1}</span>
           <div className="min-w-0 flex-1 basis-[220px]">
             <p className="text-[14px] font-[580]">{t(`first.${s.key}`)}{s.key === "sales" && !s.done && <span className="ml-2 text-[12px] font-[450] text-subtle">{t("first.optional")}</span>}</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{t(`first.${s.key}.why`)}</p>

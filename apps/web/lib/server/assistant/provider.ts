@@ -1,6 +1,6 @@
 import { translate } from "../../i18n/core";
 import { chosenLanguage } from "../text";
-import { ASSISTANT_PAGES } from "@stockai/shared";
+import { ASSISTANT_PAGES, DEFAULT_LANGUAGE } from "@stockai/shared";
 import { z } from "zod";
 import { getEnv } from "../env";
 
@@ -101,7 +101,7 @@ export function parseReply(content: string): Pick<AssistantReply, "answer" | "pa
 export class MockProvider implements AssistantProvider {
   readonly name = "mock" as const;
   async complete(): Promise<AssistantReply> {
-    return { answer: translate((await chosenLanguage()) ?? "vi", "assistant.mockAnswer"), pages: ["recommendations"], inputTokens: 0, outputTokens: 0 };
+    return { answer: translate((await chosenLanguage()) ?? DEFAULT_LANGUAGE, "assistant.mockAnswer"), pages: ["recommendations"], inputTokens: 0, outputTokens: 0 };
   }
 }
 

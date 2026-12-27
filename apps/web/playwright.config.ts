@@ -35,9 +35,9 @@ export default defineConfig({
     ...(process.env.CI ? {} : { channel: "chrome" }),
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "arc/**"] },
-    { name: "mobile", use: { ...devices["Pixel 7"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "arc/**"] },
-    { name: "global", use: { ...devices["Desktop Chrome"], locale: "en-US", timezoneId: "Asia/Singapore", storageState: { cookies: [], origins: [] } }, testMatch: "global.spec.ts" },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "language.spec.ts", "arc/**"] },
+    { name: "mobile", use: { ...devices["Pixel 7"], locale: "vi-VN" }, testIgnore: ["global.spec.ts", "language.spec.ts", "arc/**"] },
+    { name: "global", use: { ...devices["Desktop Chrome"], locale: "en-US", timezoneId: "Asia/Singapore", storageState: { cookies: [], origins: [] } }, testMatch: ["global.spec.ts", "language.spec.ts"] },
   ],
   webServer: [
     {

@@ -4,6 +4,9 @@ import { ACTIVE_STORE_COOKIE } from "@/lib/server/active-store";
 import { getEnv } from "@/lib/server/env";
 import { assertSameOrigin } from "@/lib/server/http/route";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
+import { chosenLanguage } from "@/lib/server/text";
+import { languageCookie } from "@/lib/i18n/language";
+import { getRegion } from "@/lib/i18n/server";
 
 export const runtime = "nodejs";
 
@@ -16,13 +19,11 @@ export async function POST(req: Request) {
     const storeId = String((await req.formData()).get("storeId") ?? "");
     await requireStoreAccess(actor, storeId, "store.read");
     const secure = getEnv().APP_URL.startsWith("https://");
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: "/app/dashboard",
-        "set-cookie": `${ACTIVE_STORE_COOKIE}=${storeId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure ? "; Secure" : ""}`,
-      },
-    });
+    const headers = new Headers({ location: "/app/dashboard" });
+    headers.append("set-cookie", `${ACTIVE_STORE_COOKIE}=${storeId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure ? "; Secure" : ""}`);
+    // another store may have another language: the person goes on in the one they are reading
+    if (!(await chosenLanguage())) headers.append("set-cookie", languageCookie((await getRegion()).language));
+    return new Response(null, { status: 303, headers });
   } catch (err) {
     const status = err instanceof AppError ? err.status : 500;
     return new Response(null, { status });

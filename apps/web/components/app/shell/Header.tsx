@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
 import { LogoMark } from "@/components/marketing/Logo";
+import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { Menu, menuItemClass } from "@/components/ui/Menu";
 import { StoreBanner } from "./StoreBanner";
 import { useSwitchStore } from "./switch-store";
@@ -24,7 +25,7 @@ type Props = {
 };
 
 export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const path = usePathname();
   return (
     <header className="sticky top-0 z-30 border-b border-line-soft bg-white/90 backdrop-blur-md">
@@ -44,7 +45,7 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
           <input id="global-search" name="q" type="search" placeholder={t("nav.searchProductsSkuBarcode")} className="input h-9 pl-9 text-[13px]" />
         </form>
 
-        <div className="ml-auto flex items-center gap-1 md:ml-0">
+        <div className="ml-auto flex min-w-0 items-center gap-1 md:ml-0">
           {store.mode === "ARC_TESTNET" &&
             (store.walletAddress ? (
               <Link href="/app/treasury" className="badge badge-success badge-dot hidden xl:inline-flex" title={t("nav.ownerWallet", { walletAddress: store.walletAddress })}>
@@ -54,7 +55,10 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
               <span className="badge badge-neutral badge-dot hidden !text-subtle xl:inline-flex">{t("nav.arcTestnet2")}</span>
             ))}
           <StoreSwitcher stores={stores} store={store} />
-          <Profile user={user} signOut={signOut} />
+          <LanguageToggle language={language} label={t("region.language")} />
+          <div className="shrink-0">
+            <Profile user={user} signOut={signOut} />
+          </div>
         </div>
       </div>
       <StoreBanner store={store} stores={stores} />
@@ -97,7 +101,8 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
   return (
     <Menu
       label={t("nav.storeSwitchStore", { name: store.name })}
-      triggerClassName="flex h-10 max-w-[180px] items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] font-[560] shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:bg-canvas sm:max-w-[220px]"
+      triggerClassName="flex h-10 max-w-[min(100%,180px)] items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] font-[560] shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:bg-canvas sm:max-w-[220px]"
+      panelClassName="w-72 max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto"
       trigger={
         <>
           <Store size={15} className="shrink-0 text-muted" />

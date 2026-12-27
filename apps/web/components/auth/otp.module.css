@@ -3,7 +3,7 @@
 .wrap {
   position: relative;
 }
-/* two soft lights behind the glass, in the colour of the page's own streaks */
+/* two soft lights behind the glass, in the brand orange */
 .wrap::before,
 .wrap::after {
   content: "";

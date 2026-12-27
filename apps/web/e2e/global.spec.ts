@@ -100,11 +100,11 @@ test("a USDC store in English: product, foreign supplier, quote from a message, 
 test("language is the reader's choice; region settings belong to the store", async ({ page }) => {
   const store = await newStore(page);
   await page.goto("/app/settings");
-  await page.getByLabel("Language", { exact: true }).selectOption("vi");
+  await page.locator("#main").getByLabel("Language", { exact: true }).selectOption("vi");
   await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
   // the store itself did not change
   expect((await (await page.request.get(`/api/v1/stores/${store.id}`)).json()).data).toMatchObject({ locale: "en-SG", currency: "USDC" });
-  await page.getByLabel("Ngôn ngữ", { exact: true }).selectOption("en");
+  await page.locator("#main").getByLabel("Ngôn ngữ", { exact: true }).selectOption("en");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 
   await page.getByLabel("Country").selectOption("US");

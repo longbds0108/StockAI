@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { isUiLanguage, languageOf, type UiLanguage } from "@stockai/shared";
 import { type I18n, makeI18n, regionOf } from "../i18n/core";
+import { LANGUAGE_COOKIE } from "../i18n/language";
 import { getDb } from "./db";
 import type { Tx } from "./services/procurement-common";
 
@@ -9,10 +10,10 @@ import type { Tx } from "./services/procurement-common";
 const REGION = { locale: true, country: true, timezone: true, currency: true, unitSystem: true } as const;
 type StoreRegion = { locale: string; country: string | null; timezone: string; currency: string; unitSystem: string };
 
-/** The language chosen on this device; null outside a request or without a choice. */
+/** The language the person chose, on any page or for a new store; null outside a request or without a choice. */
 export async function chosenLanguage(): Promise<UiLanguage | null> {
   try {
-    const v = (await cookies()).get("stockai_lang")?.value;
+    const v = (await cookies()).get(LANGUAGE_COOKIE)?.value;
     return isUiLanguage(v) ? v : null;
   } catch {
     return null;

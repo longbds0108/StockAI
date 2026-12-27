@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/client";
+import { languageCookie } from "@/lib/i18n/language";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { countryProfile, languageOf, STORE_CATEGORIES } from "@stockai/shared";
@@ -38,6 +39,8 @@ export function CreateStoreForm({ arcEnabled }: { arcEnabled: boolean }) {
       setPending(false);
       return;
     }
+    // the language chosen for the store is also this person's choice: an older one on this device must not win over it
+    document.cookie = languageCookie(languageOf(storeLanguage));
     const sw = new FormData();
     sw.set("storeId", res.data.id);
     await fetch("/app/switch", { method: "POST", body: sw, credentials: "same-origin" });

@@ -51,7 +51,7 @@ export async function VaultSetup({ d, signer, balance, access, email }: { d: Tre
     <ol className="space-y-1" aria-label={t("vaultSetup.title")}>
       {VAULT_STEPS.map((x, i) => (
         <li key={x} aria-current={i === at ? "step" : undefined} className={`flex gap-3 rounded-xl p-3 sm:p-4 ${i === at ? "bg-white ring-1 ring-primary-soft/50" : ""}`}>
-          <span className={`mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[640] ${i < at ? "bg-success text-white" : i === at ? "bg-primary text-white" : "bg-canvas text-subtle ring-1 ring-line"}`}>{i < at ? "✓" : i + 1}</span>
+          <span className={`mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[640] ${i < at ? "bg-success text-white" : i === at ? "bg-primary-deep text-white" : "bg-canvas text-subtle ring-1 ring-line"}`}>{i < at ? "✓" : i + 1}</span>
           <div className="min-w-0 flex-1">
             <p className={`text-[14px] font-[600] ${i > at ? "text-subtle" : ""}`}>{t(`vaultSetup.${x}`)}{i < at && <span className="sr-only"> · {t("common.done")}</span>}{x === "USDC" && i < at && balance !== null && <span className="ml-2 text-[12.5px] font-[480] text-muted">{t("vaultSetup.inWallet", { amount: fmt.money(balance, "USDC") })}</span>}</p>
             {i === at && (

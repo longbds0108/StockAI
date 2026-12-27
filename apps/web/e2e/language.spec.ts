@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import en from "../lib/i18n/messages/en.json";
+import vi from "../lib/i18n/messages/vi.json";
+import { enterCode } from "./sign-in";
+
+/** One language from the landing page to the dashboard: the last one the person chose, else the saved one, else English. */
+type Language = "en" | "vi";
+const CATALOG: Record<Language, Record<string, string>> = { en, vi };
+const APP_PAGES = ["/app/dashboard", "/app/setup", "/app/products", "/app/inventory", "/app/sales", "/app/documents", "/app/forecast", "/app/forecast/recommendations", "/app/orders", "/app/suppliers", "/app/quotes", "/app/finance", "/app/agent", "/app/settings"];
+
+/** Texts that exist in the other language only: one of them on its own line means that two languages are mixed. */
+const only = (language: Language) => {
+  const mine = new Set(Object.values(CATALOG[language]));
+  return new Set(Object.values(CATALOG[language === "en" ? "vi" : "en"]).filter((x) => !mine.has(x) && !x.includes("{")));
+};
+const FOREIGN = { en: only("en"), vi: only("vi") };
+const VIETNAMESE = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+
+async function expectOneLanguage(page: Page, language: Language) {
+  await expect(page.locator("html")).toHaveAttribute("lang", language);
+  // the pickers name each language in its own words; Côte d’Ivoire is spelled so in English too
+  const lines = (await page.locator("body").innerText()).split("\n").map((x) => x.trim()).filter((x) => x && x !== "Tiếng Việt" && x !== "English" && x !== "Côte d’Ivoire");
+  expect(lines.filter((x) => FOREIGN[language].has(x) || (language === "en" && VIETNAMESE.test(x))), page.url()).toEqual([]);
+}
+const newEmail = () => `lang-${randomUUID().slice(0, 8)}@e2e.local`;
+async function signIn(page: Page, email: string) {
+  await page.locator("input[type=email]").fill(email);
+  await enterCode(page);
+}
+/** Every language can be created from a page shown in either language. */
+async function createStore(page: Page, language: Language) {
+  await expect(page).toHaveURL(/\/onboarding/);
+  await page.locator("#name").fill("Corner shop");
+  await page.locator("#storeLanguage").selectOption(language);
+  await page.locator("form button[type=submit]").first().click();
+  await expect(page).toHaveURL(/\/app\/setup/);
+}
+const setLanguage = (page: Page, language: Language) => page.context().addCookies([{ name: "stockai_lang", value: language, url: "http://localhost:3100" }]);
+
+for (const [before, chosen] of [["vi", "en"], ["en", "vi"]] as const) {
+  test(`a new store in ${chosen} opens in ${chosen} on a device that used ${before}, and stays so`, async ({ page }) => {
+    test.setTimeout(240_000); // 14 pages, each compiled on its first visit
+    const email = newEmail();
+    await setLanguage(page, before);
+    await page.goto("/login");
+    await expectOneLanguage(page, before);
+    await signIn(page, email);
+    await createStore(page, chosen);
+    await expectOneLanguage(page, chosen);
+    for (const path of APP_PAGES) {
+      await page.goto(path);
+      await expect(page.locator("main h1").first()).toBeVisible();
+      await expectOneLanguage(page, chosen);
+    }
+
+    await page.goto("/app/dashboard");
+    await page.reload();
+    await expectOneLanguage(page, chosen);
+    await page.getByRole("button", { name: CATALOG[chosen]["common.account"], exact: true }).click();
+    await page.getByRole("button", { name: CATALOG[chosen]["common.signOut"], exact: true }).click();
+    await expect(page).toHaveURL(/\/login|\/$/);
+    await expectOneLanguage(page, chosen);
+
+    // another device: nothing chosen there yet, so the language saved with the store counts
+    await page.context().clearCookies();
+    await page.goto("/login");
+    await expectOneLanguage(page, "en");
+    await signIn(page, email);
+    await expect(page).toHaveURL(/\/app\//);
+    await page.goto("/app/dashboard");
+    await expectOneLanguage(page, chosen);
+  });
+}
+
+for (const language of ["en", "vi"] as const) {
+  test(`landing page to dashboard in ${language}`, async ({ page }) => {
+    const text = CATALOG[language];
+    await page.goto("/");
+    await expectOneLanguage(page, "en");
+    if (language === "vi") await page.getByRole("button", { name: "Tiếng Việt" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(text["landing.heroTitle"]!);
+    await expectOneLanguage(page, language);
+
+    await page.locator(".hero").getByRole("link", { name: text["landing.getStarted"], exact: true }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expectOneLanguage(page, language);
+    await signIn(page, newEmail());
+    await expect(page).toHaveURL(/\/onboarding/);
+    await expectOneLanguage(page, language);
+    // the form proposes the language in use
+    await expect(page.locator("#storeLanguage")).toHaveValue(language);
+    await createStore(page, language);
+    await page.goto("/app/dashboard");
+    await expectOneLanguage(page, language);
+    // the button also fits next to the store's name on a phone
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.reload();
+    await expect(page.getByRole("button", { name: text["common.account"], exact: true })).toBeInViewport({ ratio: 1 });
+    // the sidebar's room closes in 200 ms
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { timeout: 5_000 }).toBe(375);
+
+    // the same button in the dashboard, and back on the landing page
+    const other = language === "en" ? "vi" : "en";
+    await page.getByRole("button", { name: other === "en" ? "English" : "Tiếng Việt" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", other);
+    await expectOneLanguage(page, other);
+    await page.goto("/");
+    await expectOneLanguage(page, other);
+    await page.goto("/no-such-page");
+    await expectOneLanguage(page, other);
+  });
+}
+
+test("the landing page keeps to the product: no links to nowhere, no words about payments under the hood", async ({ page }) => {
+  for (const language of ["en", "vi"] as const) {
+    await setLanguage(page, language);
+    await page.goto("/");
+    const html = await page.content();
+    const links = await page.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+    expect([...new Set(links)].sort()).toEqual(["#how-it-works", "#product", "#top", "/login"]);
+    for (const id of ["how-it-works", "product", "top"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
+    const visible = (await page.locator("body").innerText()) + (await page.title());
+    expect(visible).not.toMatch(/github|\bdemo\b|testnet|usdc|\bwallet\b|\bví\b|escrow|ký quỹ|on-chain|blockchain|\barc\b|circle/i);
+    expect(html).not.toMatch(/href="[^"]*(github|circle\.com|arc\.network|arcscan)/i);
+  }
+});

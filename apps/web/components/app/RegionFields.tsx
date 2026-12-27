@@ -2,8 +2,9 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { COUNTRY_CODES, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
+import { COUNTRY_CODES, languageOf, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
 import { useI18n } from "@/lib/i18n/client";
+import { languageCookie } from "@/lib/i18n/language";
 
 /** Pickers for country, time zone and language (ADR-005). Names come from the browser's own Intl data. */
 
@@ -77,7 +78,7 @@ export function LanguageSwitch({ className = "input" }: { className?: string }) 
       className={className}
       value={language}
       onChange={(e) => {
-        document.cookie = `stockai_lang=${e.target.value}; path=/; max-age=31536000; samesite=lax`;
+        document.cookie = languageCookie(languageOf(e.target.value));
         router.refresh();
       }}
     >

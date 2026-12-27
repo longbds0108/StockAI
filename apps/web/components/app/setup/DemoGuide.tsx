@@ -31,7 +31,7 @@ export async function DemoGuide({ access }: { access: StoreAccess }) {
       <ol className="mt-4 divide-y divide-line-soft">
         {steps.map((s, i) => (
           <li key={s.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-            <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[620] ${s.done ? "bg-success-bg text-success-ink" : s === now ? "bg-primary text-white" : "bg-canvas text-subtle"}`}>{s.done ? <Check size={14} strokeWidth={3} aria-label={t("demo.done")} /> : i + 1}</span>
+            <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-[620] ${s.done ? "bg-success-bg text-success-ink" : s === now ? "bg-primary-deep text-white" : "bg-canvas text-subtle"}`}>{s.done ? <Check size={14} strokeWidth={3} aria-label={t("demo.done")} /> : i + 1}</span>
             <div className="min-w-0 flex-1 basis-[220px]">
               <p className="flex flex-wrap items-center gap-2 text-[14px] font-[580]">{t(`demo.${s.key}`)}<span className={`badge ${s.real ? "badge-accent" : "badge-neutral"}`}>{t(s.real ? "demo.real" : "demo.simulated")}</span></p>
               <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{t(`demo.${s.key}Why`)}</p>

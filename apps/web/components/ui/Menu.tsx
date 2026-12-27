@@ -27,7 +27,7 @@ export function Menu({ label, trigger, triggerClassName = "icon-btn", children, 
     };
   }, [open]);
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative min-w-0">
       <button type="button" aria-label={label} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)} className={triggerClassName}>
         {trigger}
       </button>

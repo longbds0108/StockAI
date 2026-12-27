@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@stockai/shared", "@stockai/chain", "@stockai/domain", "@stockai/db", "@stockai/documents", "@stockai/forecast"],
   // native/wasm/worker-based libraries stay plain Node requires
   serverExternalPackages: ["sharp", "unpdf", "tesseract.js"],
+  // the landing page photos: AVIF where the browser reads it, else WebP
+  images: { formats: ["image/avif", "image/webp"] },
   async headers() {
     return [
       {

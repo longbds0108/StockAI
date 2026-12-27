@@ -1,47 +1,30 @@
-import type { CSSProperties } from "react";
-import { ArrowRight, Play } from "lucide-react";
+import { COLA } from "@/lib/landing/sample";
+import { PHOTOS } from "@/lib/landing/photos";
+import { getI18n } from "@/lib/i18n/server";
 import { LINKS } from "@/lib/links";
-import { InsightTicker } from "./InsightTicker";
+import { Photo } from "./Photo";
+import { ShelfTag } from "./ShelfTag";
 
-const delay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
-
-export function Hero() {
+export async function Hero() {
+  const { t } = await getI18n();
   return (
-    <section className="container-page relative pt-10 pb-14 text-center sm:pt-16 sm:pb-20" id="product">
-      <div className="rise mb-7 flex justify-center sm:mb-8" style={delay(0)}>
-        <InsightTicker />
-      </div>
-      <h1
-        className="display rise mx-auto max-w-[17ch] text-[clamp(2.25rem,1.2rem+4.6vw,4.5rem)] text-ink sm:max-w-none"
-        style={delay(80)}
-      >
-        <span className="block">
-          Smarter Inventory<span className="dot-accent">.</span>
-        </span>
-        <span className="block">
-          Better Business Decisions<span className="dot-accent">.</span>
-        </span>
-      </h1>
-
-      <p
-        className="rise mx-auto mt-6 max-w-[36rem] text-[1.0625rem] leading-[1.6] text-muted sm:mt-7 sm:text-lg"
-        style={delay(180)}
-      >
-        Predict demand, manage inventory, and simplify purchasing with one intelligent workspace.
-      </p>
-
-      <div
-        className="rise mt-9 flex flex-col items-stretch justify-center gap-3 min-[420px]:flex-row min-[420px]:items-center"
-        style={delay(280)}
-      >
-        <a href={LINKS.getStarted} className="btn btn-primary min-w-[160px]">
-          Get Started
-          <ArrowRight size={17} strokeWidth={2} />
-        </a>
-        <a href={LINKS.demo} className="btn btn-dark min-w-[160px]">
-          <Play size={15} strokeWidth={2.2} className="fill-white" />
-          View Demo
-        </a>
+    <section className="hero">
+      <Photo photo={PHOTOS.hero} alt={t("landing.altHero")} sizes="100vw" preload className="hero__photo" />
+      <div className="hero__shade" aria-hidden />
+      <ShelfTag text={t("landing.left", { n: COLA.onHand })} value={String(COLA.onHand)} className="hero__tag" />
+      <div className="container-page relative">
+        <div className="hero__copy">
+          <h1 className="text-[40px] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-white lg:text-[72px] lg:leading-[1] lg:tracking-[-0.04em]">{t("landing.heroTitle")}</h1>
+          <p className="mt-5 max-w-[26rem] text-[16px] leading-[1.55] text-white lg:mt-6 lg:max-w-[30rem] lg:text-[20px]">{t("landing.heroText")}</p>
+          <div className="mt-6 flex flex-wrap gap-3 lg:mt-8">
+            <a href={LINKS.getStarted} className="btn btn-primary">
+              {t("landing.getStarted")}
+            </a>
+            <a href={LINKS.how} className="btn btn-ghost">
+              {t("landing.seeHow")}
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   );

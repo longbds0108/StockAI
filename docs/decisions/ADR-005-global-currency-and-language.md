@@ -36,7 +36,7 @@
 
 ### 5. Language
 - Two complete catalogues, `apps/web/lib/i18n/messages/en.json` and `vi.json`. TypeScript checks the keys; a test checks that both have the same keys and placeholders. No i18n library: about 200 lines cover messages, plurals and formats.
-- Language of a page: the reader's choice (cookie), then the store's language, then English. It is not stored with the store, so two people can use one store in two languages.
+- Language of a page: the reader's choice (cookie), then the store's language, then English. The landing page, sign-in and the workspace read this one source, and the EN / VI button on each of them writes it. The language picked for a new store is also the reader's choice (2026-12-27). It is not stored with the store, so two people can use one store in two languages.
 - Texts sent to a supplier use the supplier's language, then the store's.
 - Codes, not sentences, are stored for new data. Vietnamese sentences saved by earlier versions are translated when shown and stay unchanged in the database.
 

@@ -1,6 +1,6 @@
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n, getRegion, pageTitle } from "@/lib/i18n/server";
-import { LanguageSwitch } from "@/components/app/RegionFields";
+import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/marketing/Logo";
 import { OpenDemo } from "@/components/app/setup/OpenDemo";
@@ -23,9 +23,7 @@ export default async function OnboardingPage() {
       <div className="mx-auto max-w-[520px]">
         <div className="flex items-center justify-between gap-4">
           <Logo />
-          <div className="w-[160px]">
-            <LanguageSwitch />
-          </div>
+          <LanguageToggle language={language} label={t("region.language")} />
         </div>
         <div className="app-card mt-8 p-7 sm:p-8">
           <p className="text-[13px] font-[600] text-primary">{t("onboarding.step12")}</p>
