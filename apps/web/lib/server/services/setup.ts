@@ -39,3 +39,25 @@ export async function getSetup(access: StoreAccess, skipped: string) {
   return { steps, done, current, later: later && !vaultReady, products, counted, money, vaultAvailable: chainConfig() !== null };
 }
 export type Setup = Awaited<ReturnType<typeof getSetup>>;
+
+/** What is still missing before the first purchase order. Null: there was one already, or this person does not order. */
+export async function firstOrderPath(access: StoreAccess, setup: Pick<Setup, "products" | "counted">) {
+  if (!hasPermission(access, "order.create") || !hasPermission(access, "supplier.read")) return null;
+  const db = getDb();
+  const where = { storeId: access.storeId };
+  const [orders, sales, quote, supplier] = await Promise.all([
+    db.purchaseOrder.findFirst({ where, select: { id: true } }),
+    db.dailySale.findFirst({ where, select: { id: true } }),
+    db.quote.findFirst({ where: { ...where, status: "CONFIRMED", expiresAt: { gt: new Date() } }, select: { id: true } }),
+    db.supplier.findFirst({ where: { ...where, status: "ACTIVE" }, orderBy: { createdAt: "desc" }, select: { id: true } }),
+  ]);
+  if (orders) return null;
+  const steps: { key: "count" | "sales" | "price" | "order"; done: boolean }[] = [
+    { key: "count", done: setup.products > 0 && setup.counted >= setup.products },
+    { key: "sales", done: sales !== null },
+    { key: "price", done: quote !== null },
+    { key: "order", done: false },
+  ];
+  return { steps, supplierId: supplier?.id ?? null };
+}
+export type FirstOrderPath = NonNullable<Awaited<ReturnType<typeof firstOrderPath>>>;

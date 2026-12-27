@@ -107,7 +107,8 @@ test("daily sales without POS deduct stock", async ({ page }) => {
   await drawer.getByLabel(/Coca-Cola lon 330ml/).fill("7");
   await drawer.getByRole("button", { name: "Ghi số bán (1 sản phẩm)" }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByText("Ghi tay").filter({ visible: true }).first()).toBeVisible();
+  // the new line in the list says where the number came from
+  await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "COCA-330" }).getByText("Nhập tay", { exact: true })).toBeVisible();
   await page.goto(`/app/inventory/${coca.productId}`);
   await expect(page.getByText("23", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 });

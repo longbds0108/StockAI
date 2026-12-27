@@ -3,10 +3,11 @@ import { CreateOwnerWallet } from "@/components/app/OwnerWallet";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import type { OwnerSigner } from "@/lib/client/owner-wallet";
 import { getI18n } from "@/lib/i18n/server";
+import { FAUCET } from "@/lib/links";
 import type { TreasuryDto } from "@/lib/server/services/treasury";
+import { ChainRef } from "./Address";
 import { ChangeLimits, CreateVault, Deposit } from "./VaultActions";
 
-export const FAUCET = "https://faucet.circle.com/";
 export const VAULT_STEPS = ["WALLET", "USDC", "CREATE", "DEPOSIT", "LIMITS"] as const;
 export type VaultStep = (typeof VAULT_STEPS)[number];
 
@@ -33,7 +34,7 @@ export async function VaultSetup({ d, signer, balance, access, email }: { d: Tre
     if (now === "USDC")
       return (
         <div className="space-y-3">
-          <p className="break-all rounded-lg bg-canvas px-4 py-3 font-mono text-[13px]">{d.wallet!.address}</p>
+          <div className="rounded-lg bg-canvas px-4 py-3"><ChainRef value={d.wallet!.address} explorerUrl={null} /></div>
           <div className="flex flex-wrap items-center gap-2">
             <a className="btn btn-primary" href={FAUCET} target="_blank" rel="noopener noreferrer">{t("vaultSetup.faucet")}<ExternalLink size={15} /></a>
             <RefreshButton label={t("vaultSetup.received")} />

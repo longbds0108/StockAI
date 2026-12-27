@@ -365,7 +365,8 @@ describe("supplier confirmation link security", () => {
     const { order } = await approvedOrder(ctx, 10, 10000, false);
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
     const view = await viewSupplierLink(link.url.split("#").pop()!);
-    expect(Object.keys(view).sort()).toEqual(["answer", "escrow", "order", "region", "state"]);
+    // holdsFirst says only how this store pays: the supplier must not send goods before the money is held
+    expect(Object.keys(view).sort()).toEqual(["answer", "escrow", "holdsFirst", "order", "region", "state"]);
     expect(view.escrow).toBeNull(); // this store pays outside the chain
     expect(Object.keys(view.order).sort()).toEqual(
       ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "currency", "revision", "shippingFeeMinor", "status", "storeName", "subtotalMinor", "supplierName", "totalMinor"].sort(),

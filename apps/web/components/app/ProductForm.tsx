@@ -22,6 +22,9 @@ const str = (v: FormDataEntryValue | null) => {
   return s === "" ? null : s;
 };
 
+/** A code made from the name, for shops that have none. The same name gives the same code, so a repeated press cannot add a second product. */
+const codeFrom = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u0111\u0110]/g, "D").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
+
 export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, initialBarcode }: Props) {
   const { t, fmt, language, unitSystem, currency } = useI18n();
   /** a price recorded before USDC: shown as it is and kept until a new one is typed */
@@ -38,9 +41,10 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
     const priceText = str(f.get("priceMinor"));
     const priceMinor = priceText === null ? null : fmt.parseMoney(priceText, currency);
     if (priceText !== null && priceMinor === null) return setError({ code: "VALIDATION_FAILED", message: "", details: [{ path: "priceMinor", message: "" }] });
+    const name = String(f.get("name") ?? "").trim();
     const body = {
-      sku: String(f.get("sku") ?? "").trim(),
-      name: String(f.get("name") ?? "").trim(),
+      sku: String(f.get("sku") ?? "").trim() || (product ? "" : codeFrom(name)),
+      name,
       barcode: str(f.get("barcode")),
       baseUnit: String(f.get("baseUnit") ?? "").trim(),
       packSize: num(f.get("packSize")) ?? 1,
@@ -92,7 +96,7 @@ export function ProductForm({ storeId, product, canEdit, onDone, stickyActions, 
           <div className="sm:col-span-2">
             <Field {...common} name="name" label={t("common.productName")} def={product?.name} placeholder={t("common.exampleCocaColaCan330ml")} />
           </div>
-          <Field {...common} name="sku" label={t("common.sku")} hint={t("common.lettersDigitsDotsDashes")} def={product?.sku} />
+          <Field {...common} name="sku" label={t("common.sku")} hint={t(product ? "common.lettersDigitsDotsDashes" : "product.codeHint")} def={product?.sku} />
           <Field {...common} name="baseUnit" label={t("common.sellingUnit")} hint={t("common.exampleCanBottlePack")} def={product?.baseUnit} list="p-units" />
           <datalist id="p-units">
             {suggestedUnits(language, unitSystem).map((u) => (

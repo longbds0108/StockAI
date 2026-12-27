@@ -50,12 +50,12 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await api("POST", `quotes/${q.id}/confirm`, {}, (await api("GET", `quotes/${q.id}`)).version);
     supplierId = (await api("POST", "suppliers", { name: "NCC Giá Tốt (SYNTHETIC)", phone: "0900000002", preferredChannel: "PHONE" })).id;
     await page.goto(`/app/suppliers/${supplierId}`);
+    await page.getByText("Hoặc điền từ tin nhắn, ảnh hay PDF").click();
     await page.getByLabel("Dán tin nhắn của nhà cung cấp").fill("Coca-Cola lon 330ml 0,005 USDC, tối thiểu 24, giao 2 ngày");
     await page.getByRole("button", { name: "Đọc tin nhắn" }).click();
     await expect(page.getByLabel("Giá Coca-Cola lon 330ml")).toHaveValue("0,005");
-    await page.getByRole("button", { name: "Tạo báo giá nháp" }).click();
-    await page.getByRole("button", { name: "Xác nhận báo giá" }).click();
-    await expect(page.getByRole("button", { name: "Xác nhận báo giá" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Lưu và dùng giá này" }).click();
+    await expect(page.getByText("Đã xác nhận", { exact: true }).first()).toBeVisible();
     await page.goto("/app/quotes");
     await page.getByRole("checkbox", { name: /Coca-Cola/ }).check();
     await page.getByLabel("Số lượng cần mua").fill("100");
@@ -144,15 +144,15 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await openLink(supplier, link);
     await expect(orderState(supplier)).toHaveText("Tiền đã được giữ");
     await supplier.getByRole("button", { name: "Nhận đơn và cam kết giao" }).click();
-    await expect(orderState(supplier)).toHaveText("Nhà cung cấp đã nhận", { timeout: 30_000 });
+    await expect(orderState(supplier)).toHaveText("Nhà cung cấp cam kết giao", { timeout: 30_000 });
     await supplier.getByLabel("Mã vận đơn hoặc số phiếu giao").fill("VD-SYN-1");
     await supplier.getByRole("button", { name: "Báo đã gửi hàng" }).click();
-    await expect(orderState(supplier)).toHaveText("Đang giao", { timeout: 30_000 });
+    await expect(orderState(supplier)).toHaveText("Nhà cung cấp đã gửi hàng", { timeout: 30_000 });
     await shot(supplier, "04-supplier-shipped");
   });
 
   await test.step("23–24: goods counted in, stock moves once, nothing is paid by that alone", async () => {
-    await waitForState(page, "Đang giao");
+    await waitForState(page, "Nhà cung cấp đã gửi hàng");
     // paying is not offered before the goods are counted, and the way to count them is
     await expect(page.getByRole("button", { name: "Trả tiền cho nhà cung cấp" })).toHaveCount(0);
     await expect(page.getByTestId("order-now").getByRole("link", { name: "Ghi nhận hàng nhập" })).toBeVisible();

@@ -13,70 +13,6 @@ import { ErrorBox, INVALID_AMOUNT, Labeled } from "./shared";
 
 type Product = { id: string; name: string; sku: string; baseUnit: string };
 
-/** Adds or updates a catalog price. Each change is recorded in the price history on the server. */
-export function CatalogForm({ storeId, supplierId, products }: { storeId: string; supplierId: string; products: Product[] }) {
-  const { t, fmt, currency } = useI18n();
-  const router = useRouter();
-  const toast = useToast();
-  const idem = useIdempotencyKey();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const unitPriceMinor = fmt.parseMoney(String(fd.get("unitPrice") ?? ""), currency);
-    if (unitPriceMinor === null) return setError(INVALID_AMOUNT);
-    const body = {
-      productId: String(fd.get("productId") ?? ""),
-      currency,
-      unitPriceMinor,
-      moqUnits: String(fd.get("moqUnits") ?? "1").trim(),
-      leadDays: String(fd.get("leadDays") ?? "1").trim(),
-    };
-    setPending(true);
-    setError(null);
-    const r = await apiWrite("PUT", `/api/v1/stores/${storeId}/suppliers/${supplierId}/catalog`, body, { key: idem.keyFor(JSON.stringify(body)) });
-    setPending(false);
-    if (!r.ok) return setError(r.error);
-    idem.reset();
-    toast(t("orders.purchasePriceSaved"));
-    router.refresh();
-  }
-
-  if (products.length === 0) return <p className="text-[13px] text-muted">{t("orders.addProductsBeforeEnteringPrices")}</p>;
-  return (
-    <Form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-      <ErrorBox error={error} />
-      <div className="sm:col-span-2">
-        <Labeled id="c-product" label={t("common.products")}>
-          <select id="c-product" name="productId" required className="input" defaultValue={products[0]?.id}>
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.sku})
-              </option>
-            ))}
-          </select>
-        </Labeled>
-      </div>
-      <Labeled id="c-price" label={t("orders.purchasePricePerUnit", { currency: fmt.symbol(currency) })}>
-        <input id="c-price" name="unitPrice" inputMode="decimal" required className="input" />
-      </Labeled>
-      <Labeled id="c-moq" label={t("orders.minimumOrderQuantity")}>
-        <input id="c-moq" name="moqUnits" inputMode="numeric" defaultValue="1" className="input" />
-      </Labeled>
-      <Labeled id="c-lead" label={t("common.deliveryDays")}>
-        <input id="c-lead" name="leadDays" inputMode="numeric" defaultValue="2" className="input" />
-      </Labeled>
-      <div className="flex items-end">
-        <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
-          {pending ? t("common.saving") : t("orders.savePrice")}
-        </button>
-      </div>
-    </Form>
-  );
-}
-
 /** Last second of a calendar day where the store is. */
 const endOfDay = (ymd: string, timeZone: string) => {
   const d = zonedTime(ymd, "23:59", timeZone);
@@ -90,18 +26,17 @@ type ReadLine = { productId: string; productName: string; sku: string; baseUnit:
 type ReadQuote = { lines: ReadLine[]; shippingFeeMinor: string | null; validUntil: string | null; unmatched: string[] };
 type Reading = { quote: ReadQuote; source: "MESSAGE" | "DOCUMENT"; documentId: string | null };
 
-/** A draft quote: typed in, or filled from a supplier's message or photo and checked by a person. */
-export function QuoteDraft({ storeId, supplierId, catalog, defaultExpiry }: { storeId: string; supplierId: string; catalog: CatalogLine[]; defaultExpiry: string }) {
+/** The supplier's prices: typed in, or filled from a message or photo and checked by a person. One table, one button. */
+export function QuoteDraft({ storeId, supplierId, catalog, products, canConfirm, defaultExpiry }: { storeId: string; supplierId: string; catalog: CatalogLine[]; products: Product[]; canConfirm: boolean; defaultExpiry: string }) {
   const { t } = useI18n();
-  const [reading, setReading] = useState<{ n: number; value: Reading } | null>(null);
+  const [reading, setReading] = useState<{ n: number; value: Reading | null }>({ n: 0, value: null });
   return (
     <div className="space-y-5">
-      <QuoteReader storeId={storeId} onRead={(value) => setReading((r) => ({ n: (r?.n ?? 0) + 1, value }))} />
-      {catalog.length > 0 || (reading && reading.value.quote.lines.length > 0) ? (
-        <QuoteForm key={reading?.n ?? 0} storeId={storeId} supplierId={supplierId} catalog={catalog} defaultExpiry={defaultExpiry} reading={reading?.value ?? null} onSaved={() => setReading(null)} />
-      ) : (
-        <p className="text-[13px] text-muted">{t("qread.orPrices")}</p>
-      )}
+      <QuoteForm key={reading.n} storeId={storeId} supplierId={supplierId} catalog={catalog} products={products} canConfirm={canConfirm} defaultExpiry={defaultExpiry} reading={reading.value} onSaved={() => setReading((r) => ({ n: r.n + 1, value: null }))} />
+      <details className="rounded-[14px] border border-line-soft px-4 py-3" open={reading.value !== null || undefined}>
+        <summary className="cursor-pointer text-[13.5px] font-[580]">{t("qread.orRead")}</summary>
+        <div className="pb-1 pt-4"><QuoteReader storeId={storeId} onRead={(value) => setReading((r) => ({ n: r.n + 1, value }))} /></div>
+      </details>
     </div>
   );
 }
@@ -158,7 +93,7 @@ function QuoteReader({ storeId, onRead }: { storeId: string; onRead: (r: Reading
   }
 
   return (
-    <div className="rounded-[14px] border border-line-soft p-4">
+    <div>
       <Labeled id="qr-text" label={t("qread.title")} hint={t("qread.hint")}>
         <textarea id="qr-text" className="input min-h-24" maxLength={10_000} value={text} placeholder={t("qread.placeholder")} onChange={(e) => setText(e.target.value)} />
       </Labeled>
@@ -176,8 +111,11 @@ function QuoteReader({ storeId, onRead }: { storeId: string; onRead: (r: Reading
   );
 }
 
-/** Lines from the supplier's catalog, and products found by the reader. Only a confirmed quote can price an order. */
-function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading, onSaved }: { storeId: string; supplierId: string; catalog: CatalogLine[]; defaultExpiry: string; reading: Reading | null; onSaved: () => void }) {
+/** With more products than this, the ones without a price are added one by one instead of filling the screen. */
+const SHOW_ALL = 8;
+
+/** One row per product; a row with a price is part of the quote. Only a confirmed quote can price an order, and pressing the button is that confirmation. */
+function QuoteForm({ storeId, supplierId, catalog: known, products, canConfirm, defaultExpiry, reading, onSaved }: { storeId: string; supplierId: string; catalog: CatalogLine[]; products: Product[]; canConfirm: boolean; defaultExpiry: string; reading: Reading | null; onSaved: () => void }) {
   const { t, fmt, timezone, currency } = useI18n();
   // a catalog price from before USDC is not carried over
   const priceOf = (c: CatalogLine) => (c.currency === currency ? fmt.moneyInput(c.unitPriceMinor, currency) : "");
@@ -187,17 +125,21 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const found = new Map((reading?.quote.lines ?? []).map((l) => [l.productId, l]));
-  const catalog: CatalogLine[] = [
+  const all: CatalogLine[] = [
     ...known,
-    ...[...found.values()].filter((l) => !known.some((c) => c.productId === l.productId)).map((l) => ({ ...l, unitPriceMinor: l.unitPriceMinor ?? "0", currency: l.unitPriceMinor ? currency : "", moqUnits: 1, leadDays: 2 })),
+    ...products.filter((p) => !known.some((c) => c.productId === p.id)).map((p) => ({ productId: p.id, productName: p.name, sku: p.sku, baseUnit: p.baseUnit, unitPriceMinor: "0", currency: "", moqUnits: 1, leadDays: 2 })),
   ];
+  const [added, setAdded] = useState<string[]>([]);
+  const isKnown = (id: string) => known.some((c) => c.productId === id);
+  const catalog = all.length <= SHOW_ALL ? all : all.filter((c) => isKnown(c.productId) || found.has(c.productId) || added.includes(c.productId));
+  const hidden = all.filter((c) => !catalog.includes(c));
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(
-      catalog.map((c) => {
+      all.map((c) => {
         const l = found.get(c.productId);
         // after a reading only what it found is ticked; a price it could not read stays empty and is never the old one
         const price = reading ? (l?.unitPriceMinor ? fmt.moneyInput(l.unitPriceMinor, currency) : l ? "" : priceOf(c)) : priceOf(c);
-        return [c.productId, { on: reading ? l !== undefined : c.currency === currency, price, moq: String(l?.moqUnits ?? c.moqUnits), lead: String(l?.leadDays ?? c.leadDays) }];
+        return [c.productId, { on: reading ? l !== undefined : price !== "", price, moq: String(l?.moqUnits ?? c.moqUnits), lead: String(l?.leadDays ?? c.leadDays) }];
       }),
     ),
   );
@@ -230,13 +172,20 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
       sourceDocumentId: reading?.documentId ?? null,
       lines,
     };
+    if (lines.length === 0) return setError({ code: "QUOTE_EMPTY", message: "" });
     setPending(true);
     setError(null);
-    const r = await apiWrite("POST", `/api/v1/stores/${storeId}/quotes`, body, { key: idem.keyFor(JSON.stringify(body)) });
-    setPending(false);
-    if (!r.ok) return setError(r.error);
+    const r = await apiWrite<{ id: string; version: number }>("POST", `/api/v1/stores/${storeId}/quotes`, body, { key: idem.keyFor(JSON.stringify(body)) });
+    if (!r.ok) {
+      setPending(false);
+      return setError(r.error);
+    }
     idem.reset();
-    toast(t("orders.draftQuoteCreatedCheckItAnd"));
+    const c = canConfirm ? await apiWrite("POST", `/api/v1/stores/${storeId}/quotes/${r.data.id}/confirm`, {}, { key: crypto.randomUUID(), ifMatch: r.data.version }) : null;
+    setPending(false);
+    // a saved draft that was not confirmed stays in the list above, with its own button
+    if (c && !c.ok) toast(fmt.error(c.error.code), "error");
+    else toast(t(c ? "quote.saved" : "orders.draftQuoteCreatedCheckItAnd"));
     onSaved();
     router.refresh();
   }
@@ -251,10 +200,9 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
         </div>
       ) : null}
       <div className="overflow-x-auto">
-        <table className="data-table">
+        <table className="data-table is-stacked">
           <thead>
             <tr>
-              <th>{t("orders.includeInQuote")}</th>
               <th>{t("common.products")}</th>
               <th className="text-right">{t("orders.price", { currency: fmt.symbol(currency) })}</th>
               <th className="text-right">{t("common.minimum")}</th>
@@ -267,20 +215,22 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
               return (
                 <tr key={c.productId}>
                   <td>
-                    <input type="checkbox" aria-label={t("orders.includeInTheQuote", { productName: c.productName })} checked={r.on} onChange={(e) => set(c.productId, { on: e.target.checked })} />
+                    <label className="flex items-start gap-2.5">
+                      <input type="checkbox" className="mt-1" aria-label={t("orders.includeInTheQuote", { productName: c.productName })} checked={r.on} onChange={(e) => set(c.productId, { on: e.target.checked })} />
+                      <span>
+                        {c.productName}
+                        {found.has(c.productId) ? <span className="mt-0.5 block max-w-80 text-[12px] font-[450] text-muted">“{found.get(c.productId)!.text}”</span> : null}
+                        {found.get(c.productId)?.warnings.map((w) => <span key={w} className="block text-[12px] font-[450] text-warning-ink">{t(QUOTE_WARNING[w] ?? w)}</span>)}
+                      </span>
+                    </label>
                   </td>
-                  <td>
-                    {c.productName}
-                    {found.has(c.productId) ? <p className="mt-0.5 max-w-80 text-[12px] text-muted">“{found.get(c.productId)!.text}”</p> : null}
-                    {found.get(c.productId)?.warnings.map((w) => <p key={w} className="text-[12px] text-warning-ink">{t(QUOTE_WARNING[w] ?? w)}</p>)}
+                  <td data-label={`${t("orders.price", { currency: fmt.symbol(currency) })} / ${fmt.unit(c.baseUnit)}`} className="text-right">
+                    <input aria-label={t("orders.priceOf", { productName: c.productName })} inputMode="decimal" className="input w-32 text-right" value={r.price} onChange={(e) => set(c.productId, { price: e.target.value, on: e.target.value.trim() !== "" })} />
                   </td>
-                  <td className="text-right">
-                    <input aria-label={t("orders.priceOf", { productName: c.productName })} inputMode="decimal" className="input w-32 text-right" value={r.price} onChange={(e) => set(c.productId, { price: e.target.value })} />
-                  </td>
-                  <td className="text-right">
+                  <td data-label={t("common.minimum")} className="text-right">
                     <input aria-label={t("orders.minimumFor", { productName: c.productName })} inputMode="numeric" className="input w-24 text-right" value={r.moq} onChange={(e) => set(c.productId, { moq: e.target.value })} />
                   </td>
-                  <td className="text-right">
+                  <td data-label={t("common.deliveryDays")} className="text-right">
                     <input aria-label={t("orders.deliveryDaysFor", { productName: c.productName })} inputMode="numeric" className="input w-24 text-right" value={r.lead} onChange={(e) => set(c.productId, { lead: e.target.value })} />
                   </td>
                 </tr>
@@ -289,6 +239,14 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
           </tbody>
         </table>
       </div>
+      {hidden.length > 0 && (
+        <Labeled id="q-add" label={t("quote.addProduct")}>
+          <select id="q-add" className="input" value="" onChange={(e) => setAdded((a) => [...a, e.target.value])}>
+            <option value="" disabled>{t("quote.pickProduct")}</option>
+            {hidden.map((p) => <option key={p.productId} value={p.productId}>{p.productName} ({p.sku})</option>)}
+          </select>
+        </Labeled>
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         <Labeled id="q-expiry" label={t("common.quoteValidUntil")} hint={t("orders.atMost180Days")}>
           <input id="q-expiry" name="expiry" type="date" required defaultValue={reading?.quote.validUntil ?? defaultExpiry} className="input" />
@@ -301,8 +259,9 @@ function QuoteForm({ storeId, supplierId, catalog: known, defaultExpiry, reading
         </Labeled>
       </div>
       <button type="submit" disabled={pending} className="btn btn-primary w-full sm:w-auto">
-        {pending ? t("common.saving") : t("orders.createDraftQuote")}
+        {t(pending ? "common.saving" : canConfirm ? "quote.save" : "orders.createDraftQuote")}
       </button>
+      <p className="hint">{t(canConfirm ? "quote.saveHint" : "orders.aDraftQuoteMustBeConfirmed")}</p>
     </Form>
   );
 }

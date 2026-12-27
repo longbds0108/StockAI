@@ -44,10 +44,10 @@ test("negative flows (LOCAL CHAIN, SYNTHETIC): refusal refunds, a short delivery
     await supplier.getByRole("button", { name: "Nhận đơn và cam kết giao" }).click();
     await supplier.getByLabel("Mã vận đơn hoặc số phiếu giao").fill("VD-SYN-2", { timeout: 30_000 });
     await supplier.getByRole("button", { name: "Báo đã gửi hàng" }).click();
-    await expect(orderState(supplier)).toHaveText("Đang giao", { timeout: 30_000 });
+    await expect(orderState(supplier)).toHaveText("Nhà cung cấp đã gửi hàng", { timeout: 30_000 });
     const order = await api("GET", `orders/${orderId}`);
     await api("POST", `orders/${orderId}/receipts`, { deliveryRef: "PGH-SH-1", lines: [{ orderLineId: order.lines[0].id, qtyGood: 6 }] });
-    await waitForState(page, "Đang giao");
+    await waitForState(page, "Nhà cung cấp đã gửi hàng");
     await page.getByRole("button", { name: "Báo cáo vấn đề" }).first().click();
     await expect(page.getByRole("dialog")).toContainText("1,00 USDC đang được giữ cho đơn này");
     await page.locator("#d-reason").selectOption("SHORT_DELIVERY");

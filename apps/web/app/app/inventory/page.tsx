@@ -126,6 +126,10 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 >
                   {t("inventory.barcodesAreLookedUpOnlyIn")}
                 </EmptyState>
+              ) : filter === "unknown" && !q ? (
+                <EmptyState icon={ClipboardCheck} title={t("inventory.allCounted")} compact action={<div className="flex flex-wrap justify-center gap-2"><Link href="/app/dashboard" className="btn btn-primary btn-sm">{t("inventory.nextStep")}</Link><Link href="/app/inventory" className="btn btn-ghost btn-sm">{t("inventory.seeAll")}</Link></div>}>
+                  {t("inventory.allCountedWhy")}
+                </EmptyState>
               ) : (
                 <EmptyState icon={SearchX} title={t("inventory.noMatchingProducts")} compact action={<Link href="/app/inventory" className="btn btn-ghost btn-sm">{t("common.clearFilters")}</Link>}>
                   {t("inventory.tryAnotherKeywordOrChangeThe")}

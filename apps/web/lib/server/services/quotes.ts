@@ -131,7 +131,7 @@ export async function createQuote(access: StoreAccess, input: QuoteInput, reques
       },
     });
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "quote.create", resource: "quote", resourceId: quote.id, after: { supplierId: supplier.id, currency, source, lines: lines.length }, requestId });
-    return { id: quote.id, status: quote.status, currency };
+    return { id: quote.id, status: quote.status, version: quote.version, currency };
   });
 }
 

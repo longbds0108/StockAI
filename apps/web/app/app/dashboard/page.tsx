@@ -8,6 +8,7 @@ import { RevenueTrend } from "@/components/app/finance/RevenueTrend";
 import { trendDays } from "@/components/app/finance/trend-days";
 import { StockCheckNotice } from "@/components/app/inventory/StockCheckNotice";
 import { DemoGuide } from "@/components/app/setup/DemoGuide";
+import { FirstOrder } from "@/components/app/setup/FirstOrder";
 import { NextActions } from "@/components/app/NextActions";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -19,7 +20,7 @@ import { getBudget } from "@/lib/server/services/budget";
 import { inventoryValuation, purchasesSummary, resolvePeriod, revenueSummary } from "@/lib/server/services/finance";
 import { getStockCheck } from "@/lib/server/services/inventory";
 import { orderTodos, storeTodos } from "@/lib/server/services/next-actions";
-import { getSetup, SKIP_COOKIE } from "@/lib/server/services/setup";
+import { firstOrderPath, getSetup, SKIP_COOKIE } from "@/lib/server/services/setup";
 
 export const generateMetadata = pageTitle("dashboard.overviewPageTitle");
 
@@ -33,11 +34,12 @@ export default async function DashboardPage() {
     cookies().then((c) => getSetup(access, c.get(SKIP_COOKIE)?.value ?? "")),
     orderTodos(access),
     storeTodos(access),
-    getDb().purchaseOrder.count({ where: { storeId: access.storeId, status: { in: ["PENDING_APPROVAL", "APPROVED", "SUPPLIER_CONFIRMED", "AWAITING_DELIVERY", "PARTIALLY_RECEIVED", "NEEDS_REVIEW"] } } }),
+    getDb().purchaseOrder.count({ where: { storeId: access.storeId, status: { notIn: ["CLOSED", "CANCELED", "REJECTED"] } } }),
     money ? Promise.all([revenueSummary(access, period, { products: 0 }), inventoryValuation(access, { products: 0, missing: 0 }), purchasesSummary(access, period)]).then(([sales, stock, bought]) => ({ sales, stock, bought })) : null,
     money ? getBudget(access) : null,
     hasPermission(access, "inventory.correct") ? getStockCheck(access) : null,
   ]);
+  const path = setup.current === "START" && !store.isSynthetic ? await firstOrderPath(access, setup) : null;
   const step = setup.steps.indexOf(setup.current);
   const known = setup.counted > 0;
   const left = budget?.spendableMinor ?? null;
@@ -67,10 +69,18 @@ export default async function DashboardPage() {
         </section>
       )}
 
+      {path && (
+        <section className="app-card mb-5 border-primary-soft/50 px-5 pb-2 pt-5 sm:px-6" aria-labelledby="first-title">
+          <h2 id="first-title" className="text-[16px] font-[640]">{t("first.title")}</h2>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-muted">{t("first.intro")}</p>
+          <div className="mt-2"><FirstOrder path={path} /></div>
+        </section>
+      )}
+
       {stockCheck && <StockCheckNotice check={stockCheck} quiet />}
 
       {/* an empty store has one job: the setup above */}
-      {(setup.products > 0 || orders.mine.length + orders.waiting.length > 0) && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
+      {!path && (setup.products > 0 || orders.mine.length + orders.waiting.length > 0) && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
 
       <section aria-label={t("dashboard.keyFigures")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure href="/app/inventory?filter=low"><MetricCard icon={PackageMinus} label={t("dashboard.stockState")} value={known ? String(todos.out + todos.low) : "—"} muted={!known} note={known ? t("dashboard.stockStateNote", { out: todos.out, low: todos.low }) : t("dashboard.noStockFiguresYetDoA")} /></Figure>

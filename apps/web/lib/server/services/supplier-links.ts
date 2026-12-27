@@ -19,9 +19,9 @@ import { storeI18n } from "../text";
  */
 
 /** The supplier reads in their own language (else the store's), with the store's formats and time zone. */
-const supplierRegion = (store: { locale: string; country: string | null; timezone: string; currency: string; unitSystem: string }, supplier: { language: string | null }): Region =>
+export const supplierRegion = (store: { locale: string; country: string | null; timezone: string; currency: string; unitSystem: string }, supplier: { language: string | null }): Region =>
   regionOf(store, isUiLanguage(supplier.language) ? supplier.language : languageOf(store.locale));
-const STORE_REGION = { name: true, locale: true, country: true, timezone: true, currency: true, unitSystem: true } as const;
+const STORE_REGION = { name: true, locale: true, country: true, timezone: true, currency: true, unitSystem: true, mode: true } as const;
 
 /** The message the owner copies to the supplier. */
 export function buildZaloText(input: {
@@ -44,7 +44,7 @@ export function buildZaloText(input: {
     ...input.lines.map((l) => `- ${l.productName}: ${l.qtyOrdered} ${l.baseUnit} × ${money(l.unitPriceMinor)} = ${money(l.lineTotalMinor)}`),
     input.shippingFeeMinor > 0n ? t("supplierMessage.shipping", { amount: money(input.shippingFeeMinor) }) : null,
     t("supplierMessage.total", { amount: money(input.totalMinor) }),
-    t("supplierMessage.deliverBy", { date: input.expectedDeliveryDate }),
+    t("supplierMessage.deliverBy", { date: fmt.day(input.expectedDeliveryDate) }),
     input.url
       ? `${t("supplierMessage.confirmAt", { url: input.url })}${input.expiresAt ? ` ${t("supplierMessage.expires", { date: fmt.dateTime(input.expiresAt) })}` : ""}`
       : t("supplierMessage.reply"),
@@ -178,10 +178,12 @@ export async function viewSupplierLink(token: string) {
     ...amountOut("total", order.totalMinor),
   };
   const escrow = stale ? null : await supplierEscrow(link.storeId, order.id);
-  if (answer) return { state: "ANSWERED" as const, answer, region, order: view, escrow };
-  if (escrow) return { state: "FOLLOW" as const, answer: null, region, order: view, escrow };
+  /** this store holds the money first, so the supplier waits for that before sending goods */
+  const holdsFirst = store.mode === "ARC_TESTNET";
+  if (answer) return { state: "ANSWERED" as const, answer, region, holdsFirst, order: view, escrow };
+  if (escrow) return { state: "FOLLOW" as const, answer: null, region, holdsFirst, order: view, escrow };
   if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
-  return { state: "OPEN" as const, answer: null, region, order: view, escrow: null };
+  return { state: "OPEN" as const, answer: null, region, holdsFirst, order: view, escrow: null };
 }
 
 /**

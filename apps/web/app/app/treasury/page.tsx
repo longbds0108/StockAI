@@ -4,7 +4,8 @@ import { Banknote, ChevronDown, ExternalLink, Lock, Unplug } from "lucide-react"
 import { ChainRef } from "@/components/app/chain/Address";
 import { OperationList } from "@/components/app/chain/OperationList";
 import { ChangeLimits, Deposit, FreezeSwitch, ReconcileButton, SupplierWalletSwitch, SwitchWorker, SyncButton, Withdraw } from "@/components/app/chain/VaultActions";
-import { FAUCET, VaultSetup, vaultStep } from "@/components/app/chain/VaultSetup";
+import { VaultSetup, vaultStep } from "@/components/app/chain/VaultSetup";
+import { FAUCET } from "@/lib/links";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";

@@ -39,7 +39,7 @@ export function WalletProof() {
   }, [token]);
   if (token === null || state?.token !== token) return <main className="mx-auto max-w-xl px-5 py-16"><p role="status" className="text-[14px] text-muted">{t("sw.opening")}</p></main>;
   if (!state.data) {
-    return <main className="mx-auto max-w-xl px-5 py-16"><h1 className="text-[22px] font-[680]">{t("sw.notOpened")}</h1><p role="alert" className="alert-error mt-4">{fmt.error(state.code ?? "INTERNAL")}</p></main>;
+    return <main className="mx-auto max-w-xl px-5 py-16"><h1 className="text-[22px] font-[680]">{t("sw.notOpened")}</h1><p role="alert" className="alert-error mt-4">{fmt.error(state.code ?? "INTERNAL")}</p><p className="mt-4 text-[14px] leading-relaxed text-muted">{t("sup.badLink")}</p></main>;
   }
   const language = isUiLanguage(state.data.language) ? state.data.language : languageOf(state.data.language);
   return (
@@ -91,7 +91,10 @@ function Proof({ request, token }: { request: Request; token: string }) {
       </header>
       <section className="app-card space-y-4 p-5">
         {done ? (
-          <p role="status" className="flex gap-2 text-[14px] font-[560]"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success" />{t("sw.done", { store: request.storeName })}</p>
+          <div className="space-y-2">
+            <p role="status" className="flex gap-2 text-[14px] font-[560]"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-success" />{t("sw.done", { store: request.storeName })}</p>
+            <p className="pl-[26px] text-[13.5px] leading-relaxed text-muted">{t("sw.doneNext")}</p>
+          </div>
         ) : (
           <>
             <p className="flex gap-2 text-[13.5px] leading-relaxed"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /><span>{t("sw.free")} {t("sw.never")}</span></p>
@@ -100,14 +103,14 @@ function Proof({ request, token }: { request: Request; token: string }) {
             {step && (
               <>
                 <div><p className="label">{t("sw.address")}</p><code className="block break-all rounded-lg bg-canvas px-3 py-2 text-[13px]">{step.address}</code></div>
-                <div><p className="label">{t("sw.message")}</p><pre className="whitespace-pre-wrap break-words rounded-lg bg-canvas px-3 py-2 text-[12px] leading-relaxed">{step.message}</pre></div>
+                <details><summary className="cursor-pointer text-[13px] font-[560] text-muted">{t("sw.message")}</summary><pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-canvas px-3 py-2 text-[12px] leading-relaxed">{step.message}</pre></details>
               </>
             )}
-            <div className="flex flex-wrap items-center gap-3">
+            {wallets.wallet && <div className="flex flex-wrap items-center gap-3">
               {step && <button type="button" className="btn btn-primary" disabled={busy} onClick={sign}>{t("sw.sign")}</button>}
               <button type="button" className={`btn ${step ? "btn-quiet" : "btn-primary"}`} disabled={busy || !wallets.wallet} onClick={pick}>{t(step ? "bw.choose" : "bw.connect")}</button>
-              {busy && <Loader2 size={16} className="animate-spin text-muted" />}
-            </div>
+              {busy && <span role="status" className="flex items-center gap-2 text-[13px] text-muted"><Loader2 size={16} className="animate-spin" />{t("sw.busy")}</span>}
+            </div>}
           </>
         )}
       </section>

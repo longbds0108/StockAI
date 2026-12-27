@@ -11,7 +11,7 @@ async function signUp(page: Page) {
 const stores = async (page: Page) => (await (await page.request.get("/api/v1/stores")).json()).data as { id: string; isSynthetic: boolean }[];
 const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-test("setup guide: store, products, budget; leaving half-way comes back to the missing step", async ({ page }) => {
+test("setup guide: store, products, budget; leaving half-way comes back to the missing step; then the path to the first order", async ({ page }) => {
   await signUp(page);
   await page.getByLabel("Tên cửa hàng").fill("Thiết lập E2E (SYNTHETIC)");
   await page.getByRole("button", { name: "Tạo cửa hàng" }).click();
@@ -20,7 +20,7 @@ test("setup guide: store, products, budget; leaving half-way comes back to the m
   await page.getByRole("button", { name: "Thêm sản phẩm" }).click();
   const form = page.getByRole("dialog", { name: "Thêm sản phẩm" });
   await form.getByLabel("Tên sản phẩm").fill("Trà thử (SYNTHETIC)");
-  await form.getByLabel("Mã SKU").fill("GD-1");
+  // a shop without product codes leaves this empty
   await form.getByLabel("Đơn vị bán").fill("chai");
   await form.getByRole("button", { name: "Thêm sản phẩm" }).click();
   await expect(form).toBeHidden();
@@ -29,6 +29,8 @@ test("setup guide: store, products, budget; leaving half-way comes back to the m
   await page.goto("/app/dashboard");
   await expect(page.getByRole("region", { name: "Thiết lập cửa hàng" })).toContainText("Bạn dành bao nhiêu tiền để nhập hàng?");
   await page.getByRole("region", { name: "Thiết lập cửa hàng" }).getByRole("link").click();
+  // the overview has the same heading and button: wait for the new page before pressing
+  await expect(page).toHaveURL(/\/app\/setup/);
   await expect(page.getByRole("heading", { name: "Bạn dành bao nhiêu tiền để nhập hàng?" })).toBeVisible();
   await page.getByRole("button", { name: "Cập nhật ngân sách" }).click();
   await page.locator("#budget-available").fill("5");
@@ -39,6 +41,39 @@ test("setup guide: store, products, budget; leaving half-way comes back to the m
   await fits(page);
   await page.goto("/app/dashboard");
   await expect(page.getByRole("region", { name: "Thiết lập cửa hàng" })).toHaveCount(0);
+
+  // the overview leads to the first order: count, then a supplier with prices, typed in one table and saved with one press
+  const path = page.getByTestId("first-order");
+  await path.getByRole("link", { name: "Nhập tồn kho" }).click();
+  await page.getByRole("button", { name: "Đếm lần đầu" }).filter({ visible: true }).first().click();
+  await page.getByRole("dialog").locator("input[inputmode=numeric]").first().fill("5");
+  await page.getByRole("dialog").locator("button[type=submit]").click();
+  await expect(page.getByText("Mọi sản phẩm đã có số tồn")).toBeVisible();
+  await page.getByRole("link", { name: "Bước tiếp theo" }).click();
+  await path.getByRole("link", { name: "Thêm nhà cung cấp" }).click();
+  await page.getByLabel("Tên nhà cung cấp").fill("NCC E2E (SYNTHETIC)");
+  await page.getByRole("button", { name: "Thêm nhà cung cấp" }).click();
+  await expect(page.getByRole("heading", { name: "NCC E2E (SYNTHETIC)" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu và dùng giá này" }).click();
+  await expect(page.getByText("Hãy nhập giá cho ít nhất một sản phẩm.")).toBeVisible();
+  await page.getByLabel("Giá Trà thử (SYNTHETIC)").fill("0,05");
+  await fits(page);
+  await page.getByRole("button", { name: "Lưu và dùng giá này" }).click();
+  await page.getByRole("link", { name: "Đặt hàng nhà cung cấp này" }).click();
+  await page.getByLabel(/^Số lượng /).first().fill("10");
+  await page.getByRole("button", { name: "Tạo và duyệt đơn" }).click();
+  await expect(page).toHaveURL(/\/app\/orders\/[0-9a-f-]{36}$/);
+
+  // one press gives the whole message for the supplier; coming back later explains what the old link still does
+  const now = page.getByTestId("order-now");
+  await now.getByRole("button", { name: "Tạo liên kết xác nhận" }).click();
+  await expect(now.getByText("gửi tin nhắn này cho nhà cung cấp")).toBeVisible();
+  await expect(now.getByRole("button", { name: "Sao chép tin nhắn" })).toBeVisible();
+  await expect(now.getByLabel("Nội dung tin nhắn")).toContainText("Trà thử (SYNTHETIC): 10");
+  await page.reload();
+  await expect(now).toContainText("Liên kết cũ sẽ hết hiệu lực");
+  await page.goto("/app/dashboard");
+  await expect(path).toHaveCount(0);
 });
 
 test("sample store: from a suggestion to an approved order on one page, and the next step is always named", async ({ page }) => {
@@ -91,4 +126,8 @@ test("sample store: from a suggestion to an approved order on one page, and the 
   await page.getByRole("button", { name: "Mở cửa hàng mẫu" }).click();
   await expect(page).toHaveURL(/\/app\/dashboard/);
   expect(await stores(page)).toHaveLength(1);
+  // the sample store always says what it is, and offers the way to a store of one's own
+  await expect(page.getByTestId("store-banner")).toContainText("Cửa hàng mẫu");
+  await page.getByTestId("store-banner").getByRole("link", { name: "Tạo cửa hàng của bạn" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
 });

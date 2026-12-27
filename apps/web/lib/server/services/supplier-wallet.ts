@@ -7,7 +7,9 @@ import { getDb } from "../db";
 import { getEnv } from "../env";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { hashLinkToken, newLinkToken } from "../procurement/links";
+import { makeI18n } from "../../i18n/core";
 import { recordAudit } from "./audit";
+import { supplierRegion } from "./supplier-links";
 
 /**
  * How a supplier proves the address that gets paid (ADR-006 section 7): a separate one-time link, and a signature
@@ -22,16 +24,19 @@ export async function createWalletRequest(access: StoreAccess, supplierId: strin
   if (!isUuid(supplierId)) throw new AppError("NOT_FOUND", "Supplier not found");
   const token = newLinkToken();
   const expiresAt = new Date(Date.now() + LIFE_MS);
-  await getDb().$transaction(async (tx) => {
-    const supplier = await tx.supplier.findFirst({ where: { id: supplierId, storeId: access.storeId }, include: { store: { select: { mode: true } } } });
+  const who = await getDb().$transaction(async (tx) => {
+    const supplier = await tx.supplier.findFirst({ where: { id: supplierId, storeId: access.storeId }, include: { store: true } });
     if (!supplier) throw new AppError("NOT_FOUND", "Supplier not found");
     if (supplier.store.mode !== "ARC_TESTNET") throw new AppError("ARC_ONLY", "This exists only for Arc Testnet stores");
     if (supplier.status !== "ACTIVE") throw new AppError("VALIDATION_FAILED", "The supplier is inactive");
     await tx.supplierWalletRequest.updateMany({ where: { storeId: access.storeId, supplierId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
     const row = await tx.supplierWalletRequest.create({ data: { storeId: access.storeId, supplierId, tokenHash: hashLinkToken(token), nonce: randomBytes(32).toString("hex"), expiresAt, createdBy: access.userId } });
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "supplier_wallet.request", resource: "supplier", resourceId: supplierId, after: { requestId: row.id, expiresAt: expiresAt.toISOString() }, requestId });
+    return supplier;
   });
-  return { url: `${new URL(getEnv().APP_URL).origin}/supplier/wallet#${token}`, expiresAt: expiresAt.toISOString() };
+  const url = `${new URL(getEnv().APP_URL).origin}/supplier/wallet#${token}`;
+  const { t, fmt } = makeI18n(supplierRegion(who.store, who));
+  return { url, text: t("supplierMessage.wallet", { supplier: who.name, store: who.store.name, url, at: fmt.dateTime(expiresAt) }), expiresAt: expiresAt.toISOString() };
 }
 
 async function findRequest(token: unknown) {

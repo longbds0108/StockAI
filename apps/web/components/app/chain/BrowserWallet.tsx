@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Check, Copy, Loader2 } from "lucide-react";
 import type { VaultAction } from "@stockai/chain";
 import { browserWalletKey, findWallets, sendAction, type BrowserWallet } from "@/lib/client/browser-wallet";
 import { useI18n } from "@/lib/i18n/client";
@@ -22,7 +22,7 @@ export function useBrowserWallets() {
 
 export function WalletChoice({ state }: { state: ReturnType<typeof useBrowserWallets> }) {
   const { t } = useI18n();
-  if (state.wallets?.length === 0) return <p className="rounded-lg bg-canvas px-4 py-3 text-[13px] text-muted">{t("bw.none")}</p>;
+  if (state.wallets?.length === 0) return <NoWallet />;
   if (!state.wallets || state.wallets.length < 2) return null;
   return (
     <div>
@@ -30,6 +30,24 @@ export function WalletChoice({ state }: { state: ReturnType<typeof useBrowserWal
       <select id="browser-wallet" className="input" value={state.wallet?.id} onChange={(e) => state.choose(e.target.value)}>
         {state.wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
       </select>
+    </div>
+  );
+}
+
+/** This browser has no wallet, as on nearly every phone: what to do next, instead of a button that cannot be pressed. */
+function NoWallet() {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-3 rounded-xl bg-canvas p-4 text-[13.5px] leading-relaxed" data-testid="no-wallet">
+      <p className="font-[600]">{t("bw.none")}</p>
+      <ol className="list-decimal space-y-1 pl-5 text-muted">
+        <li>{t("bw.none.app")}</li>
+        <li>{t("bw.none.copy")}</li>
+        <li>{t("bw.none.open")}</li>
+      </ol>
+      <button type="button" className="btn btn-primary" onClick={() => navigator.clipboard?.writeText(window.location.href).then(() => setCopied(true), () => {})}>{copied ? <Check size={16} /> : <Copy size={16} />}{t(copied ? "common.copied" : "bw.copyPage")}</button>
+      <p className="text-[12.5px] text-subtle">{t("bw.none.computer")}</p>
     </div>
   );
 }

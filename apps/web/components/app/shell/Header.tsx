@@ -2,10 +2,12 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
 import { LogoMark } from "@/components/marketing/Logo";
 import { Menu, menuItemClass } from "@/components/ui/Menu";
+import { StoreBanner } from "./StoreBanner";
+import { useSwitchStore } from "./switch-store";
 import type { NavSection, NavTab } from "./nav";
 
 export type ShellStore = { id: string; name: string; mode: "WEB2_VND" | "ARC_TESTNET"; isSynthetic: boolean; walletAddress?: string | null };
@@ -55,12 +57,7 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
           <Profile user={user} signOut={signOut} />
         </div>
       </div>
-      {(store.isSynthetic || store.mode === "ARC_TESTNET") && (
-        <div className="border-t border-line-soft bg-primary-light/60 px-4 py-1.5 text-center text-[12px] text-primary-deep sm:px-6">
-          {store.isSynthetic && <span className="font-[560]">{t("nav.sampleDataSyntheticNotRealFigures")}{" "}</span>}
-          {store.mode === "ARC_TESTNET" && <span>{t("nav.arcTestnetDemoModeTestUsdc")}</span>}
-        </div>
-      )}
+      <StoreBanner store={store} stores={stores} />
     </header>
   );
 }
@@ -96,15 +93,7 @@ function Breadcrumb({ path, here }: { path: string; here: Here }) {
 
 function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellStore }) {
   const { t } = useI18n();
-  const router = useRouter();
-  async function change(id: string) {
-    if (id === store.id) return;
-    const f = new FormData();
-    f.set("storeId", id);
-    await fetch("/app/switch", { method: "POST", body: f, credentials: "same-origin" });
-    router.push("/app/dashboard");
-    router.refresh();
-  }
+  const change = useSwitchStore(store.id);
   return (
     <Menu
       label={t("nav.storeSwitchStore", { name: store.name })}
@@ -120,7 +109,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
       {(close) => (
         <div>
           <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-[600] uppercase tracking-[0.06em] text-subtle">{t("nav.yourStores")}</p>
-          {stores.map((s) => (
+          {[...stores].sort((a, b) => Number(a.isSynthetic) - Number(b.isSynthetic)).map((s) => (
             <button
               key={s.id}
               onClick={() => {
@@ -130,7 +119,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
               className={menuItemClass}
             >
               <span className="min-w-0 flex-1 truncate">{s.name}</span>
-              {s.mode === "ARC_TESTNET" && <span className="badge badge-neutral">{t("nav.testnet")}</span>}
+              {s.isSynthetic && <span className="badge badge-warning">{t("nav.sample")}</span>}
               {s.id === store.id && <Check size={15} className="text-primary" />}
             </button>
           ))}

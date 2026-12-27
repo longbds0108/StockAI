@@ -45,7 +45,7 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
   const step = (act: OrderAct, tone?: "primary" | "ghost") => <OrderStep key={act} order={ref} act={act} tone={tone} />;
   const receive = (tone: "primary" | "ghost") => <Link key="receive" href={`/app/orders/${o.id}/receive`} className={`btn btn-${tone}`}><PackageCheck size={16} aria-hidden />{t("common.receiveGoods")}</Link>;
   const report = (tone: "primary" | "ghost") => <ReportProblem key="report" storeId={access.storeId} orderId={o.id} heldText={held ? amount : null} canAsk={canAsk} tone={tone} />;
-  const link = <SupplierLinkPanel storeId={access.storeId} orderId={o.id} hasLiveLink={o.links.some((l) => l.active)} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${storeName} · ${o.number}`} flags={{ create: true, revoke: true }} />;
+  const link = <SupplierLinkPanel storeId={access.storeId} orderId={o.id} hasLiveLink={o.links.some((l) => l.active)} sent={o.status !== "APPROVED" && o.links.some((l) => l.usedAt !== null && l.revokedAt === null && l.revision === o.revision)} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${storeName} · ${o.number}`} flags={{ create: true, revoke: true }} />;
   const canLink = a.createSupplierLink || o.canLinkForEscrow;
 
   function main(): React.ReactNode {
@@ -108,7 +108,7 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
 
   const waiting = !mine && task !== "DONE" && task !== "ENDED";
   return (
-    <section className={`app-card p-5 sm:p-6 ${mine ? "border-primary-soft/60" : ""}`} aria-label={t("order.now")} data-testid="order-now">
+    <section id="now" className={`app-card scroll-mt-28 p-5 sm:p-6 ${mine ? "border-primary-soft/60" : ""}`} aria-label={t("order.now")} data-testid="order-now">
       {(task === "WAIT_SECURE" || ["WAIT_SUPPLIER", "WAIT_ACCEPT", "WAIT_SHIP", "WAIT_DECISION"].includes(task)) && <AutoRefresh seconds={task === "WAIT_SECURE" ? 5 : 20} />}
       {who && (
         <p className={`badge ${mine ? "badge-accent" : "badge-neutral"}`}>{waiting ? <Hourglass size={13} /> : <UserRound size={13} />}{t(mine ? "order.yourTurn" : "order.turnOf", { who: t(`guide.who.${who}`) })}</p>

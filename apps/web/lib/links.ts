@@ -11,3 +11,6 @@ export const NAV_ITEMS = [
   { label: "How It Works", href: "#how-it-works" },
   { label: "Infrastructure", href: "#infrastructure" },
 ] as const;
+
+/** Where anyone gets free test USDC. */
+export const FAUCET = "https://faucet.circle.com/";

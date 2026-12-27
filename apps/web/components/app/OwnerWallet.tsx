@@ -40,8 +40,9 @@ export function CreateOwnerWallet({ access, email }: { access: WalletAccess; ema
       {error && <p className="alert-error mt-4" role="alert">{error}</p>}
       <button type="button" className="btn btn-primary mt-4" onClick={run} disabled={busy} aria-busy={busy}>
         {busy ? <Loader2 size={16} className="animate-spin" /> : <MailCheck size={16} />}
-        {t(step === "idle" ? "wallet.createButton" : step === "code" ? "wallet.waitingForCode" : "wallet.creating")}
+        {t(step === "idle" ? "wallet.createButton" : step === "code" ? "wallet.opening" : "wallet.creatingShort")}
       </button>
+      {busy && <p role="status" className="mt-3 text-[13px] leading-relaxed">{t(step === "code" ? "wallet.waitingForCode" : "wallet.creating")}</p>}
     </div>
   );
 }

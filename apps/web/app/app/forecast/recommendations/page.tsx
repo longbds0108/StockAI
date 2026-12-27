@@ -4,6 +4,7 @@ import { ClipboardCheck } from "lucide-react";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { getDb } from "@/lib/server/db";
 import { getAppContext } from "@/lib/server/active-store";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getForecastOverview, listForecastItems } from "@/lib/server/services/forecast";
@@ -53,6 +54,15 @@ export default async function RecommendationsPage({ searchParams }: { searchPara
     return plan?.items[i.productId]?.source === "QUOTE" ? <Link href={`/app/orders/new?product=${i.productId}`} className="btn btn-ghost btn-sm">{t("suggest.order")}</Link> : <Link href="/app/suppliers" className="btn btn-quiet btn-sm">{t("suggest.needPrice")}</Link>;
   };
   const total = list.page.total;
+  // "nothing to order" would be wrong for a product nobody counted or whose sales are unknown
+  const missing = { counts: 0, sales: 0 };
+  if (f.run && total === 0) {
+    const where = { storeId: access.storeId, active: true };
+    [missing.counts, missing.sales] = await Promise.all([
+      getDb().product.count({ where: { ...where, balance: null } }),
+      getDb().product.count({ where: { ...where, estimatedDailySales: null, dailySales: { none: {} } } }),
+    ]);
+  }
   const runBtn = canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined;
 
   return (
@@ -73,9 +83,20 @@ export default async function RecommendationsPage({ searchParams }: { searchPara
         </div>
       ) : total === 0 ? (
         <div className="app-card">
-          <EmptyState icon={ClipboardCheck} title={t("forecast.nothingToReorderRightNow")} compact>
-            {t("forecast.noProductIsBelowItsReorder")}
-          </EmptyState>
+          {missing.counts + missing.sales > 0 ? (
+            <EmptyState icon={ClipboardCheck} title={t("suggest.needData")} compact action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {missing.counts > 0 && <Link href="/app/inventory?filter=unknown" className="btn btn-primary btn-sm">{t("suggest.count", { n: missing.counts })}</Link>}
+                {missing.sales > 0 && <Link href="/app/sales" className={`btn btn-sm btn-${missing.counts > 0 ? "ghost" : "primary"}`}>{t("suggest.sales", { n: missing.sales })}</Link>}
+              </div>
+            }>
+              {t("suggest.needDataWhy")}
+            </EmptyState>
+          ) : (
+            <EmptyState icon={ClipboardCheck} title={t("forecast.nothingToReorderRightNow")} compact>
+              {t("forecast.noProductIsBelowItsReorder")}
+            </EmptyState>
+          )}
         </div>
       ) : (
         <>

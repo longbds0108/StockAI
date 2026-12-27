@@ -76,7 +76,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
 
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
         <PencilLine size={16} />{" "}{t("sales.recordSales")}
       </button>
       <Drawer

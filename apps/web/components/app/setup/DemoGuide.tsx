@@ -3,7 +3,7 @@ import { Check, Download, ExternalLink } from "lucide-react";
 import { getI18n } from "@/lib/i18n/server";
 import type { StoreAccess } from "@/lib/server/permissions/access";
 import { demoProgress } from "@/lib/server/services/demo-store";
-import { FAUCET } from "../chain/VaultSetup";
+import { FAUCET } from "@/lib/links";
 
 type Step = { key: "suggest" | "invoice" | "order" | "supplier" | "vault" | "pay"; done: boolean; href: string; real: boolean };
 

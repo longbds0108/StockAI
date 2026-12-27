@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Link2 } from "lucide-react";
 import { SupplierWalletSwitch } from "@/components/app/chain/VaultActions";
 import { ChainRef } from "@/components/app/chain/Address";
-import { useToast } from "@/components/ui/Toast";
+import { SendText } from "@/components/ui/SendText";
 import { apiWrite, type ApiError } from "@/lib/client/api";
 import type { OwnerSigner } from "@/lib/client/owner-wallet";
 import { useI18n } from "@/lib/i18n/client";
@@ -17,14 +17,13 @@ type Wallet = { id: string; address: string; status: string; allowed: boolean };
 export function SupplierWalletRequest({ storeId, supplierId, tone = "primary" }: { storeId: string; supplierId: string; tone?: "primary" | "ghost" }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
-  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [link, setLink] = useState<{ url: string; text: string; expiresAt: string } | null>(null);
   async function ask() {
     setBusy(true);
     setError(null);
-    const r = await apiWrite<{ url: string; expiresAt: string }>("POST", `/api/v1/stores/${storeId}/suppliers/${supplierId}/wallet-request`, {}, { key: crypto.randomUUID() });
+    const r = await apiWrite<{ url: string; text: string; expiresAt: string }>("POST", `/api/v1/stores/${storeId}/suppliers/${supplierId}/wallet-request`, {}, { key: crypto.randomUUID() });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setLink(r.data);
@@ -34,13 +33,15 @@ export function SupplierWalletRequest({ storeId, supplierId, tone = "primary" }:
     <div className="space-y-3">
       <ErrorBox error={error} />
       <p className="text-[13px] leading-relaxed text-muted">{t("swallet.requestHint")}</p>
-      <button type="button" className={`btn btn-${link ? "ghost" : tone}`} disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>
+      {!link && <button type="button" className={`btn btn-${tone}`} disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>}
       {link && (
-        <div className="space-y-3 rounded-xl border border-line-soft bg-white p-4">
+        <div className="space-y-4 rounded-xl border border-line-soft bg-white p-4">
+          <p className="text-[14px] font-[600]">{t("link.sendNow")}</p>
+          <SendText text={link.text} subject={t("swallet.title")} />
           <Labeled id="wallet-link" label={t("swallet.linkLabel")} hint={t("swallet.linkHint", { at: fmt.dateTime(link.expiresAt) })}>
             <input id="wallet-link" readOnly value={link.url} className="input" onFocus={(e) => e.currentTarget.select()} />
           </Labeled>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => navigator.clipboard?.writeText(link.url).then(() => toast(t("common.copied")))}>{t("treasury.copy")}</button>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={ask}>{t("orders.createANewLinkReplacesThe")}</button>
         </div>
       )}
     </div>

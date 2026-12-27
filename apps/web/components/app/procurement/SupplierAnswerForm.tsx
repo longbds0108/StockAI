@@ -9,7 +9,7 @@ import type { View } from "./SupplierOrderView";
 type Decision = "CONFIRMED" | "REJECTED" | "CHANGE_REQUESTED";
 
 /** The supplier's own answer on the public page. One answer per link: the server returns the first answer on repeat. */
-export function SupplierAnswerForm({ token, order }: { token: string; order: View["order"] }) {
+export function SupplierAnswerForm({ token, order, holdsFirst, onConfirmed }: { token: string; order: View["order"]; holdsFirst: boolean; onConfirmed: () => void }) {
   const { t, fmt } = useI18n();
   const idem = useIdempotencyKey();
   const [note, setNote] = useState("");
@@ -33,14 +33,16 @@ export function SupplierAnswerForm({ token, order }: { token: string; order: Vie
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setDone(r.data);
+    if (r.data.decision === "CONFIRMED") onConfirmed();
   }
 
   if (done) {
     return (
-      <p role="status" className="rounded-xl bg-primary-light p-4 text-[14px]">
-        {done.decision === "CHANGE_REQUESTED" ? t("sup.changeSent") : done.decision === "CONFIRMED" ? t("orders.thankYouYouConfirmedThisOrder") : t("orders.youDeclinedThisOrder")}
-        {done.replayed ? t("orders.yourEarlierAnswerStillStands") : null}
-      </p>
+      <div role="status" className="space-y-1.5 rounded-xl bg-primary-light p-4 text-[14px] leading-relaxed">
+        <p>{done.decision === "CHANGE_REQUESTED" ? t("sup.changeSent") : done.decision === "CONFIRMED" ? t("orders.thankYouYouConfirmedThisOrder") : t("orders.youDeclinedThisOrder")}
+        {done.replayed ? t("orders.yourEarlierAnswerStillStands") : null}</p>
+        {done.decision === "CONFIRMED" && <p>{t(holdsFirst ? "sup.nextHeld" : "sup.nextShip")}</p>}
+      </div>
     );
   }
   return (

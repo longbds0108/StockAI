@@ -1,7 +1,7 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
-import { CatalogForm, QuoteConfirmButton, QuoteDraft } from "@/components/app/procurement/SupplierCommercial";
+import { QuoteConfirmButton, QuoteDraft } from "@/components/app/procurement/SupplierCommercial";
 import { SupplierEditForm } from "@/components/app/procurement/SupplierEditForm";
 import { SupplierWallets } from "@/components/app/procurement/SupplierWallets";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -57,9 +57,11 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
       <section className="app-card p-5 sm:p-6">
         <h2 className="mb-3 text-[15px] font-[620]">{t("common.quotes")}</h2>
         {detail.quotes.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={t("common.noQuotesYet")} compact>
-            {t("orders.aDraftQuoteMustBeConfirmed")}
-          </EmptyState>
+          products.length === 0 ? (
+            <EmptyState icon={ClipboardList} title={t("common.noQuotesYet")} action={canManage ? <Link href="/app/products?new=1" className="btn btn-primary btn-sm">{t("common.addProduct")}</Link> : undefined} compact>
+              {t("orders.addProductsBeforeEnteringPrices")}
+            </EmptyState>
+          ) : <p className="text-[13.5px] leading-relaxed text-muted">{t("quote.first", { supplier: s.name })}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="data-table is-stacked">
@@ -102,10 +104,12 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
         )}
         {canQuote && products.length > 0 ? (
           <details className="mt-5 border-t border-line-soft pt-5" open={!usable && !detail.quotes.some((q) => q.status === "DRAFT")}>
-            <summary className="mb-3 cursor-pointer text-[14px] font-[620]">{t("qread.newDraft")}</summary>
+            <summary className="mb-3 cursor-pointer text-[14px] font-[620]">{t(detail.quotes.length ? "quote.new" : "quote.enter")}</summary>
             <QuoteDraft
               storeId={store.id}
               supplierId={s.id}
+              canConfirm={canConfirm}
+              products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: p.baseUnit }))}
               defaultExpiry={ymdFromNow(30, store.timezone)}
               catalog={catalog.map((c) => ({
                 productId: c.productId,
@@ -160,12 +164,6 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
               </table>
             </div>
           )}
-          {canManage ? (
-            <div className="mt-5 border-t border-line-soft pt-5">
-              <h3 className="mb-3 text-[14px] font-[620]">{t("orders.updateAPurchasePrice")}</h3>
-              <CatalogForm storeId={store.id} supplierId={s.id} products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, baseUnit: fmt.unit(p.baseUnit) }))} />
-            </div>
-          ) : null}
       </Fold>
       {canManage ? <Fold title={t("orders.supplierDetails")}><SupplierEditForm storeId={store.id} supplier={s} /></Fold> : null}
       <Fold title={t("supplier.reliability")} badge={<span className="badge badge-neutral">{trust.state === "SCORED" && trust.score !== null ? `${trust.score}/100` : t(TRUST_LABEL[trust.state] ?? trust.state)}</span>}>

@@ -24,6 +24,7 @@ export const MODE_LABEL = {
 export const ERROR_TEXT: Record<string, string> = {
   VALIDATION_FAILED: "common.pleaseCheckTheMarkedFields",
   AMOUNT_UNCLEAR: "region.amountUnclear",
+  QUOTE_EMPTY: "quote.empty",
   BELOW_MOQ: "common.theQuantityIsBelowTheSupplier",
   DUPLICATE_OPEN_ORDER: "common.thisProductIsAlreadyOnAn",
   QUOTE_EXPIRED: "common.theQuoteHasExpiredEnterA",

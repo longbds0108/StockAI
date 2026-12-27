@@ -67,3 +67,30 @@ Kiểm thử của các gói lõi, worker và hợp đồng không chạy lại 
 - Các lần bấm trong cửa sổ Circle và phí mạng do Circle và Arc quyết định, StockAI không rút ngắn được.
 - Đơn vượt trần cố định 2 USDC không trả qua két thử nghiệm được. Trang đặt hàng báo trước điều này.
 - Nếu người phân xử không quyết định, tiền có thể bị giữ lâu. Đây là giới hạn đã biết của hợp đồng testnet, không đổi trong đợt này.
+
+## 6. Đợt 2: đi trọn đường của người mới (27/12/2026)
+
+Thay đổi trên `d6b4342`. Đi từ đăng ký đến đơn đã trả tiền, cả vai chủ cửa hàng và vai nhà cung cấp, 63 màn hình trên điện thoại và 63 trên máy tính. Dữ liệu SYNTHETIC, chuỗi cục bộ, Circle mô phỏng: **không phải bằng chứng trên Arc Testnet**, và không có giao dịch Arc Testnet nào được gửi. Gói lõi, worker, hợp đồng và cơ sở dữ liệu không đổi.
+
+| Vấn đề khi đi thử | Cách sửa |
+|---|---|
+| Thiết lập xong không biết làm gì để có đơn đầu tiên | Tổng quan dẫn 4 việc: đếm hàng, ghi số bán (không bắt buộc), giá nhà cung cấp, tạo đơn |
+| Nhập giá phải qua nhiều biểu mẫu | Một bảng, gõ giá, bấm "Lưu và dùng giá này" |
+| Gửi liên kết cho nhà cung cấp phải tự soạn tin | Một lần bấm có sẵn tin nhắn để gửi hoặc sao chép |
+| Nhà cung cấp không biết khi nào nên giao, khi nào có tiền | Thanh 4 bước, câu "chưa gửi hàng khi tiền chưa được giữ" |
+| Mở liên kết trên trình duyệt không có ví thì không làm gì được | Ba bước hướng dẫn và nút sao chép liên kết |
+| Lời từ chối chỉ báo lỗi | Nói rõ cần làm gì tiếp |
+| Dễ nhầm cửa hàng mẫu với cửa hàng thật | Dải thông báo trên mọi trang |
+
+Kịch bản dùng thử: [kich-ban-10-phut.md](../kich-ban-10-phut.md). Thời gian trong đó là ước lượng, chưa đo với người thật.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Lint, kiểm tra kiểu, bản dựng | Đạt |
+| Máy chủ của web | 435 qua, 0 lỗi, 2 bỏ qua (đo hiệu năng) |
+| Gói lõi và worker | 245 qua, 0 lỗi |
+| Trình duyệt, lượt chạy tổng | 66/70 qua. 4 lỗi thuộc 3 bài, đều do bài thử; đã sửa bài thử và chạy lại riêng: đều qua. Không chạy lại cả 70 bài |
+| Luồng thanh toán trên chuỗi cục bộ | 2/2 qua |
+| Hợp đồng (Foundry) | Không chạy lại, không có dòng nào đổi. CI của `d6b4342` đạt |
+
+Bài thử đã sửa: đổi theo tên nút và vị trí mới; danh sách trường công khai của liên kết nhà cung cấp có thêm `holdsFirst` (chỉ cho biết cửa hàng có giữ tiền trước hay không). Thêm đường đến đơn đầu tiên ở cả máy chủ và trình duyệt. Không bỏ hay tắt bài nào.

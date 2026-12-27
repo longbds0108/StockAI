@@ -169,7 +169,7 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 
 | # | Ai | Làm gì | Phải thấy | Két | Khóa |
 |---|---|---|---|---|---|
-| 1 | Chủ | Trang Ngân quỹ: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
+| 1 | Chủ | Trang Ngân sách và két USDC: **Mở ví bằng mã email**, nhập 6 số Circle gửi, bấm xác nhận. Rồi xin faucet cho địa chỉ ví vừa hiện | "Đã tạo", và địa chỉ ví | – | – |
 | 2 | Chủ | Tạo két | Địa chỉ két (mục "Chi tiết kỹ thuật và dừng khẩn cấp"), có liên kết explorer | 0 | 0 |
 | 3 | Chủ | Nạp tiền: **10**. Xác nhận **hai lần**: cho phép đúng 10, rồi nạp 10 | "Bước 1/2", "Bước 2/2" | 10 | 0 |
 | 4 | Chủ | Đặt hạn mức: thử đơn thành **2,01**: phải bị từ chối. Rồi đặt đơn **2**, ngày **4**, 30 ngày **8**, khóa **4** | Báo vượt trần cố định; sau đó hạn mức mới hiện trên trang | 10 | 0 |
@@ -177,7 +177,7 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 | 6 | Chủ, NCC | Đơn A: 4 sản phẩm × 0,25 = **1 USDC**. Duyệt, NCC xác nhận qua liên kết | Đơn đã thống nhất | 10 | 0 |
 | 7 | Chủ | Giữ tiền cho đơn này | Đúng 1,00 USDC và đúng địa chỉ NCC | 10 | 0 |
 | 8 | Ví thực thi | Tự gọi `fundOrder`, không cần bấm gì | "Tiền đã được giữ", đúng **một** lần | 9 | 1 |
-| 9 | NCC | Nhận đơn và cam kết giao, Báo đã gửi hàng | "Đang giao" | 9 | 1 |
+| 9 | NCC | Nhận đơn và cam kết giao, Báo đã gửi hàng | "Nhà cung cấp đã gửi hàng" | 9 | 1 |
 | 10 | Chủ | Ghi nhận hàng nhập: 4 | Tồn kho +4. **Chưa trả tiền** | 9 | 1 |
 | 11 | Chủ | Trả tiền cho nhà cung cấp | "Đã trả nhà cung cấp". NCC +1 | 9 | 0 |
 | 12 | Chủ | Kiểm tra thanh toán | "Khớp hoàn toàn với số liệu trên mạng" | 9 | 0 |
@@ -199,4 +199,4 @@ Theo mục 12.1 của đặc tả. Cửa hàng mới, tên có chữ `(SYNTHETIC
 
 ## 4. Khi có gì bất thường
 
-Dừng, không ký lại. Trang Ngân quỹ, bấm Đóng băng: đơn mới không được trả, tiền vẫn rút được. Tắt dịch vụ `payment-worker` nếu nghi lộ khóa. Sau đó xem bảng "When something is wrong" trong [deployment.md](deployment.md#5-arc-testnet-payments).
+Dừng, không ký lại. Trang Ngân sách và két USDC, bấm Đóng băng: đơn mới không được trả, tiền vẫn rút được. Tắt dịch vụ `payment-worker` nếu nghi lộ khóa. Sau đó xem bảng "When something is wrong" trong [deployment.md](deployment.md#5-arc-testnet-payments).

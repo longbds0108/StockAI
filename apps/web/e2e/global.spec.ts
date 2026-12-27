@@ -42,17 +42,21 @@ test("a USDC store in English: product, foreign supplier, quote from a message, 
   // a supplier in another country
   await page.goto("/app/suppliers");
   await page.getByLabel("Supplier name").fill("Osaka Tea (SYNTHETIC)");
-  await page.getByText("Supplier in another country (optional)").click();
+  await page.getByText("More details (optional)").click();
   await page.getByLabel("Country").selectOption("JP");
   await page.getByLabel("Incoterm").selectOption("FOB");
   await page.getByRole("button", { name: "Add supplier" }).click();
-  await page.getByRole("link", { name: "Osaka Tea (SYNTHETIC)" }).first().click();
+  // a new supplier opens on their own page, where the prices go
+  await expect(page.getByRole("heading", { name: "Osaka Tea (SYNTHETIC)" })).toBeVisible();
 
   // a purchase price and a quote read from the supplier's message: USDC only, and a price in yen is not taken over
-  await page.getByText("Current purchase prices", { exact: true }).click();
-  await page.getByLabel("Purchase price (USDC per unit)").fill("0.5");
-  await page.getByRole("button", { name: "Save price" }).click();
+  await page.getByLabel("Price of Green tea (SYNTHETIC)").fill("0.5");
+  await page.getByRole("button", { name: "Save and use these prices" }).click();
+  await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
+  await page.locator("summary", { hasText: "Current purchase prices" }).click();
   await expect(page.getByText(/0\.50 USDC \/ bottle/)).toBeVisible();
+  await page.getByText("Enter new prices", { exact: true }).click();
+  await page.getByText("Or fill in from a message, photo or PDF").click();
   await page.getByLabel("Paste the supplier's message").fill("Green tea (SYNTHETIC) ¥150");
   await page.getByRole("button", { name: "Read the message" }).click();
   await expect(page.getByText("The price is in another currency. Ask for a price in USDC.")).toBeVisible();
@@ -61,9 +65,8 @@ test("a USDC store in English: product, foreign supplier, quote from a message, 
   await page.getByRole("button", { name: "Read the message" }).click();
   await expect(page.getByLabel("Price of Green tea (SYNTHETIC)")).toHaveValue("0.45");
   await expect(page.getByLabel(/^Shipping fee/)).toHaveValue("1.2");
-  await page.getByRole("button", { name: "Create draft quote" }).click();
-  await page.getByRole("button", { name: "Confirm quote" }).click();
-  await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Save and use these prices" }).click();
+  await expect(page.getByText("Superseded", { exact: true }).first()).toBeVisible();
 
   await page.goto("/app/orders/new");
   await page.getByLabel("Quantity of Green tea (SYNTHETIC)").fill("4");

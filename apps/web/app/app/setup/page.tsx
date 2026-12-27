@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, FileSpreadsheet, LineChart, ReceiptText, ScanLine, type LucideIcon } from "lucide-react";
+import { ArrowRight, FileSpreadsheet } from "lucide-react";
 import { AddProductPanel } from "@/components/app/AddProductPanel";
 import { VaultSetup } from "@/components/app/chain/VaultSetup";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
+import { FirstOrder } from "@/components/app/setup/FirstOrder";
 import { SkipVault } from "@/components/app/setup/SkipVault";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Stepper } from "@/components/ui/Stepper";
@@ -14,7 +15,7 @@ import { ownerSigner } from "@/lib/server/chain/signer";
 import { getDb } from "@/lib/server/db";
 import { circleWalletsConfigured, getEnv } from "@/lib/server/env";
 import { hasPermission, requireStoreAccess, type StoreAccess } from "@/lib/server/permissions/access";
-import { getSetup, SKIP_COOKIE, type Setup, type SetupStep } from "@/lib/server/services/setup";
+import { firstOrderPath, getSetup, SKIP_COOKIE, type Setup, type SetupStep } from "@/lib/server/services/setup";
 import { getTreasury, ownerWalletBalance } from "@/lib/server/services/treasury";
 
 export const generateMetadata = pageTitle("setup.pageTitle");
@@ -31,12 +32,12 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const note = (x: SetupStep) => (x === "VAULT" && s.later ? t("setup.later") : undefined);
   return (
     <div className="mx-auto max-w-[920px]">
-      <PageHeader title={t("setup.title")} subtitle={t("setup.subtitle")} />
+      <PageHeader title={t("setup.title")} subtitle={<span className="max-sm:hidden">{t("setup.subtitle")}</span>} />
       <div className="app-card mb-5 px-5 py-4 sm:px-6">
         <Stepper label={t("setup.title")} items={s.steps.map((x) => ({ key: x, label: t(`setup.${x}`), done: s.done[x], now: x === step, href: `/app/setup?step=${x}`, note: note(x) }))} />
       </div>
       <section className="app-card p-5 sm:p-7" aria-label={t(`setup.${step}`)}>
-        <p className="text-[12.5px] font-[600] text-primary-deep">{t("setup.stepOf", { n: s.steps.indexOf(step) + 1, all: s.steps.length })}</p>
+        <p className="hidden text-[12.5px] font-[600] text-primary-deep lg:block">{t("setup.stepOf", { n: s.steps.indexOf(step) + 1, all: s.steps.length })}</p>
         <h2 className="mt-1 text-[20px] font-[660] tracking-[-0.02em]">{t(`setup.${step}.title`)}</h2>
         <p className="mt-1.5 max-w-[640px] text-[14px] leading-relaxed text-muted">{t(`setup.${step}.why`)}</p>
         <div className="mt-6">
@@ -100,7 +101,7 @@ async function VaultStep({ access, email }: { access: StoreAccess; email: string
   const guide = await VaultSetup({ d, signer, balance, email, access: circleWalletsConfigured() ? { storeId: access.storeId, userId: access.userId, appId: getEnv().CIRCLE_APP_ID } : null });
   return (
     <div className="space-y-4">
-      <p className="alert-info">{t(d.local ? "treasury.localChain" : "treasury.testMoney")}</p>
+      {d.local && <p className="alert-info">{t("treasury.localChain")}</p>}
       {guide ?? <p className="text-[14px] font-[580]">{t("setup.vaultReady", { amount: fmt.money(d.vault!.state!.freeMinor, "USDC") })} <Link href="/app/treasury" className="text-primary-deep hover:underline">{t("setup.openVault")}</Link></p>}
     </div>
   );
@@ -108,26 +109,12 @@ async function VaultStep({ access, email }: { access: StoreAccess; email: string
 
 async function StartStep({ access, setup }: { access: StoreAccess; setup: Setup }) {
   const { t } = await getI18n();
-  const unknown = setup.products - setup.counted;
-  const options: { icon: LucideIcon; key: "count" | "invoice" | "sales" | "suggest"; href: string; show: boolean }[] = [
-    { icon: ClipboardCheck, key: "count", href: "/app/inventory?filter=unknown", show: unknown > 0 },
-    { icon: ScanLine, key: "invoice", href: "/app/documents", show: hasPermission(access, "document.upload") },
-    { icon: ReceiptText, key: "sales", href: "/app/sales", show: setup.products > 0 },
-    { icon: LineChart, key: "suggest", href: "/app/forecast/recommendations", show: hasPermission(access, "forecast.read") },
-  ];
+  const path = await firstOrderPath(access, setup);
   return (
-    <div className="space-y-6">
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {options.filter((o) => o.show).map(({ icon: Icon, key, href }) => (
-          <li key={key}>
-            <Link href={href} className="flex h-full gap-3 rounded-xl p-4 ring-1 ring-line-soft transition-colors hover:bg-canvas hover:ring-line">
-              <Icon size={19} strokeWidth={1.8} className="mt-0.5 shrink-0 text-primary" />
-              <span className="min-w-0"><span className="block text-[14px] font-[600]">{t(`setup.go.${key}`)}</span><span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted">{t(`setup.go.${key}.why`)}</span></span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <Link href="/app/dashboard" className="btn btn-primary">{t("setup.openOverview")}<ArrowRight size={16} /></Link>
+    <div className="space-y-5">
+      {path ? <FirstOrder path={path} /> : <p className="text-[14px]">{t("setup.allDone")}</p>}
+      {hasPermission(access, "document.upload") && <p className="text-[13px] text-muted">{t("setup.orInvoice")} <Link href="/app/documents" className="font-[560] text-primary-deep hover:underline">{t("setup.go.invoice")}</Link></p>}
+      <Link href="/app/dashboard" className="btn btn-ghost">{t("setup.openOverview")}<ArrowRight size={16} /></Link>
     </div>
   );
 }

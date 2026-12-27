@@ -12,7 +12,9 @@ import { getBuyPlan } from "@/lib/server/services/buy-plan";
 import { demoInvoice, demoProgress, openDemoStore } from "@/lib/server/services/demo-store";
 import { orderTodos, storeTodos } from "@/lib/server/services/next-actions";
 import * as orders from "@/lib/server/services/orders";
-import { getSetup } from "@/lib/server/services/setup";
+import { firstOrderPath, getSetup } from "@/lib/server/services/setup";
+import { createSupplier } from "@/lib/server/services/suppliers";
+import { confirmQuote, createQuote } from "@/lib/server/services/quotes";
 import { addMemberDirect, expectCode, makeProduct, makeStore, makeUser } from "./factories";
 
 const NOW = Date.UTC(2026, 11, 27);
@@ -157,7 +159,7 @@ describe("the sample store", () => {
   it("leads from a suggestion to one approved order inside the test limit, and the dashboard follows", async () => {
     const me = await makeUser("demo3");
     const { storeId } = await openDemoStore(me, "en", "UTC");
-    await drainForecastJobs({ db: getDb() });
+    await drainForecastJobs({ db: getDb() }, 500); // other test files may have left jobs in the queue
     const access = await requireStoreAccess(me, storeId, "order.create");
     expect((await storeTodos(access)).reorder?.n).toBeGreaterThan(0);
     const plan = await getBuyPlan(access, false);
@@ -191,5 +193,25 @@ describe("the sample store", () => {
     expect(d.lines.map((l) => [l.qty, l.unitCostMinor])).toEqual([[24, "8000"], [30, "4000"], [24, "3000"]]);
     const real = await makeStore("Real");
     await expectCode(demoInvoice(await requireStoreAccess(real.owner, real.store.id, "document.upload")), "NOT_FOUND");
+  });
+});
+
+describe("the path to the first order", () => {
+  it("follows the store's records, and is gone after the first order; a viewer has none", async () => {
+    const { store, owner } = await makeStore();
+    const access = await requireStoreAccess(owner, store.id, "store.read");
+    const done = async () => (await firstOrderPath(access, await getSetup(access, "")))?.steps.map((s) => [s.key, s.done]);
+    expect(await done()).toEqual([["count", false], ["sales", false], ["price", false], ["order", false]]);
+    const product = await makeProduct(owner, store.id);
+    const supplier = await createSupplier(access, { name: "NCC (SYNTHETIC)", preferredChannel: "PHONE" });
+    const q = await createQuote(access, { supplierId: supplier.id, expiresAt: new Date(Date.now() + 86_400_000).toISOString(), lines: [{ productId: product.id, unitPriceMinor: "5000", moqUnits: 1, leadDays: 1 }] });
+    expect(await done()).toEqual([["count", false], ["sales", false], ["price", false], ["order", false]]);
+    // the version that comes back with the draft is the one the confirmation needs
+    await confirmQuote(access, q.id, q.version);
+    expect((await done())?.[2]).toEqual(["price", true]);
+    const viewer = await addMemberDirect(store.id, "VIEWER");
+    expect(await firstOrderPath(await requireStoreAccess(viewer, store.id, "store.read"), { products: 1, counted: 0 })).toBeNull();
+    await orders.createOrder(access, { supplierId: supplier.id, quoteId: q.id, lines: [{ productId: product.id, qtyOrdered: 1 }], expectedDeliveryDate: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10) } as never);
+    expect(await done()).toBeUndefined();
   });
 });

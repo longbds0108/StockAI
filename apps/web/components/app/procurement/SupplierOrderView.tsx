@@ -6,6 +6,7 @@ import { useHashToken } from "@/lib/client/hash-token";
 import type { viewSupplierLink } from "@/lib/server/services/supplier-links";
 import { SupplierAnswerForm } from "./SupplierAnswerForm";
 import { SupplierEscrow } from "./SupplierEscrow";
+import { SupplierSteps } from "./SupplierSteps";
 
 export type View = Awaited<ReturnType<typeof viewSupplierLink>>;
 type State = { token: string; view?: View; code?: string };
@@ -51,6 +52,7 @@ export function SupplierOrderView() {
         <p role="alert" className="alert-error mt-4">
           {fmt.error(state.code ?? "INTERNAL")}
         </p>
+        <p className="mt-4 text-[14px] leading-relaxed text-muted">{t("sup.badLink")}</p>
       </main>
     );
   }
@@ -65,9 +67,20 @@ export function SupplierOrderView() {
   );
 }
 
+/** the supplier's step for each state of the money; none once it went back to the store */
+const STEP_AT: Record<string, number> = { Authorized: 1, Funded: 2, Confirmed: 2, Shipped: 3, Disputed: 3, Settled: 4, PartiallySettled: 4 };
+
 function Order({ view, token }: { view: View; token: string }) {
   const { t, fmt } = useI18n();
   const o = view.order;
+  const [state, setState] = useState(view.escrow?.state ?? null);
+  const [confirmed, setConfirmed] = useState(view.answer?.decision === "CONFIRMED");
+  const at = state ? (STEP_AT[state] ?? null) : confirmed ? 1 : view.state === "OPEN" ? 0 : null;
+  // an answered link stays open; one that was only made to follow the money ends at its time
+  const until = { at: fmt.dateTime(o.expiresAt) };
+  const note = view.state === "OPEN" && !confirmed ? t("orders.thisLinkExpiresOrAfterYou", { value: until.at })
+    : view.state === "FOLLOW" ? t("se.linkUntil", until)
+    : t(view.holdsFirst && at !== null && at < 4 ? "se.linkNote" : "sup.linkSeen");
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-5 py-10">
       <header>
@@ -76,6 +89,9 @@ function Order({ view, token }: { view: View; token: string }) {
         <p className="mt-1 text-[14px] text-muted">{t("orders.to", { supplierName: o.supplierName })}</p>
       </header>
 
+      {view.holdsFirst && at !== null && <SupplierSteps at={at} />}
+      {/* once the money is held the next step is above the goods; before that the supplier reads the order first */}
+      {view.escrow ? <SupplierEscrow first={view.escrow} token={token} onState={setState} /> : null}
       <section className="app-card overflow-x-auto p-4">
         <table className="data-table is-stacked">
           <thead>
@@ -111,19 +127,21 @@ function Order({ view, token }: { view: View; token: string }) {
         </dl>
       </section>
 
-      {view.state === "ANSWERED" && view.answer?.decision === "CHANGE_REQUESTED" ? (
-        <p role="status" className="rounded-xl bg-primary-light p-4 text-[14px]">{t("sup.changeSent")}</p>
-      ) : view.state === "ANSWERED" && view.answer ? (
-        <p role="status" className="rounded-xl bg-primary-light p-4 text-[14px]">
-          {t("orders.youThisOrderAtThankYou", { value: view.answer.decision === "CONFIRMED" ? t("orders.confirmed") : t("orders.declined2"), value2: fmt.dateTime(view.answer.at) })}
-        </p>
-      ) : view.state === "OPEN" ? (
+      {view.state === "OPEN" ? (
         <section className="app-card p-4">
-          <SupplierAnswerForm token={token} order={o} />
+          <SupplierAnswerForm token={token} order={o} holdsFirst={view.holdsFirst} onConfirmed={() => setConfirmed(true)} />
         </section>
+      ) : view.state === "ANSWERED" && !view.escrow ? (
+        <div role="status" className="space-y-1.5 rounded-xl bg-primary-light p-4 text-[14px] leading-relaxed">
+          {view.answer.decision === "CHANGE_REQUESTED" ? <p>{t("sup.changeSent")}</p> : (
+            <>
+              <p>{t("orders.youThisOrderAtThankYou", { value: view.answer.decision === "CONFIRMED" ? t("orders.confirmed") : t("orders.declined2"), value2: fmt.dateTime(view.answer.at) })}</p>
+              {view.answer.decision === "CONFIRMED" && <p>{t(view.holdsFirst ? "sup.nextHeld" : "sup.nextShip")}</p>}
+            </>
+          )}
+        </div>
       ) : null}
-      {view.escrow ? <SupplierEscrow first={view.escrow} token={token} /> : null}
-      <p className="text-[12px] text-subtle">{view.state === "OPEN" ? t("orders.thisLinkExpiresOrAfterYou", { value: fmt.dateTime(o.expiresAt) }) : t("se.linkNote", { at: fmt.dateTime(o.expiresAt) })}</p>
+      <p className="text-[12px] text-subtle">{note}</p>
     </main>
   );
 }
