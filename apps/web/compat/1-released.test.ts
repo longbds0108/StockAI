@@ -14,5 +14,7 @@ test("released code writes history", async () => {
     await imports.applyImport(await access(s), { kind: "SALES", fileName: "s.csv", content: `sku,date,qty\nA,${day(9)},4\nB,${day(9)},6` } as never);
     expect(await inv.reconcileStore(await access(s))).toEqual([]);
   }
-  save({ vnd, usdc, other });
+  // a release since M3.2 records costs itself; before that, the new one fills them in
+  const recordsCosts = await import("@/lib/server/services/costs").then(() => true, () => false);
+  save({ vnd, usdc, other, recordsCosts });
 });

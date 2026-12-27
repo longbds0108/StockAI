@@ -10,9 +10,9 @@ test("new code again: everything entered before the rollback is there, the gap i
     const revenue = 7n * price - 1000n;
     // the released code sold one B from the stock ledger only: reported, and the day's profit is withheld
     expect(today).toMatchObject({ totals: [{ revenueMinor: revenue.toString(), cogsMinor: null }], quality: { status: "INCOMPLETE", stockOnlySales: 1, linesWithoutPrice: 0 } });
-    // what was entered before the rollback is unchanged
-    expect(today.products).toMatchObject([{ productId: x.a, qty: 7, revenueMinor: revenue.toString(), cogsMinor: (7n * unitCost).toString(), grossProfitMinor: (revenue - 7n * unitCost).toString() }]);
-    expect((await fin.inventoryValuation(a)).quality.productsToSync).toBe(2);
+    // what was entered before the rollback is unchanged; costs in dong are never taken from revenue in USDC
+    expect(today.products).toMatchObject([{ productId: x.a, qty: 7, revenueMinor: revenue.toString(), ...(cur === "USDC" ? { cogsMinor: (7n * unitCost).toString(), grossProfitMinor: (revenue - 7n * unitCost).toString() } : { cogsMinor: null, grossProfitMinor: null }) }]);
+    expect((await fin.inventoryValuation(a)).quality.productsToSync).toBe(s.recordsCosts ? 0 : 2);
     await costs.syncStoreCosts(a);
     // 25 left, 3 sold by the old release, then 10 bought at the later price
     expect((await fin.inventoryValuation(a)).totals).toEqual([{ currency: cur, minor: (22n * unitCost + 10n * later).toString() }]);
