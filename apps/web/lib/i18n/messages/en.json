@@ -31,7 +31,7 @@
   "assistant.youCanAskForExample": "You can ask, for example:",
   "assistant.youHaveUsedAllYourQuestions": "You have used all your questions for now. Try again later.",
   "assistant.yourQuestionAndTheRelatedFigures": "Your question and the related figures (product names, stock, sales, prices, purchase order status) are sent to DeepSeek, an outside AI service based in China.",
-  "assistant.yourQuestionAndTheRelatedFigures2": "Your question and the related figures are sent to DeepSeek. AI can be wrong; check the numbers before you order.",
+  "assistant.yourQuestionAndTheRelatedFigures2": "Your question and the related figures are sent to an AI for analysis. AI can be wrong; check the numbers before you order.",
   "audit.activity": "Activity",
   "audit.activityLogPageTitle": "Activity log · StockAI",
   "audit.appendOnlyEntriesCannotBeEdited": "Append-only: entries cannot be edited or deleted",

@@ -31,7 +31,7 @@
   "assistant.youCanAskForExample": "Bạn có thể hỏi, ví dụ:",
   "assistant.youHaveUsedAllYourQuestions": "Đã hết số câu hỏi cho lúc này. Hãy thử lại sau.",
   "assistant.yourQuestionAndTheRelatedFigures": "Câu hỏi của bạn và số liệu liên quan (tên hàng, tồn kho, số bán, giá, trạng thái đơn nhập) được gửi tới DeepSeek, một dịch vụ AI bên ngoài đặt tại Trung Quốc.",
-  "assistant.yourQuestionAndTheRelatedFigures2": "Câu hỏi và số liệu liên quan được gửi tới DeepSeek. AI có thể sai, hãy xem lại số trước khi đặt hàng.",
+  "assistant.yourQuestionAndTheRelatedFigures2": "Câu hỏi và số liệu liên quan được gửi tới AI phân tích. AI có thể sai, hãy xem lại số trước khi đặt hàng.",
   "audit.activity": "Hoạt động",
   "audit.activityLogPageTitle": "Nhật ký · StockAI",
   "audit.appendOnlyEntriesCannotBeEdited": "Chỉ ghi thêm, không sửa hoặc xóa được",
