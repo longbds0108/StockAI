@@ -10,7 +10,7 @@ export async function DailyWork() {
   const f = sampleFormats(language);
   return (
     <section className="section container-page">
-      <h2 className="title max-w-[20ch]">{t("landing.dailyTitle")}</h2>
+      <h2 className="title mx-auto max-w-[22ch] text-center">{t("landing.dailyTitle")}</h2>
       <div className="mt-8 space-y-10 lg:mt-12 lg:space-y-24">
         <Job title={t("landing.countTitle")} text={t("landing.countText")} photo={PHOTOS.counting} alt={t("landing.altCount")} tag={<ShelfTag text={t("landing.left", { n: COLA.onHand })} value={String(COLA.onHand)} className="top-[22%] left-[8%]" />}>
           <h4 className="text-[14px] font-semibold">

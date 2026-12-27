@@ -82,7 +82,7 @@ for (const language of ["en", "vi"] as const) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(text["landing.heroTitle"]!);
     await expectOneLanguage(page, language);
 
-    await page.locator(".hero").getByRole("link", { name: text["landing.getStarted"], exact: true }).click();
+    await page.locator("#top").getByRole("link", { name: text["landing.getStarted"], exact: true }).first().click();
     await expect(page).toHaveURL(/\/login/);
     await expectOneLanguage(page, language);
     await signIn(page, newEmail());

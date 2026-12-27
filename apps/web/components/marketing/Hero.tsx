@@ -1,30 +1,52 @@
-import { COLA } from "@/lib/landing/sample";
+import type { CSSProperties } from "react";
+import Image from "next/image";
+import { ArrowRight, Sparkles } from "lucide-react";
+import { COLA, FRIDAY, sampleFormats } from "@/lib/landing/sample";
 import { PHOTOS } from "@/lib/landing/photos";
 import { getI18n } from "@/lib/i18n/server";
 import { LINKS } from "@/lib/links";
-import { Photo } from "./Photo";
 import { ShelfTag } from "./ShelfTag";
 
+const delay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
+
 export async function Hero() {
-  const { t } = await getI18n();
+  const { t, language } = await getI18n();
+  const f = sampleFormats(language);
+  const friday = f.weekdayLong(FRIDAY);
   return (
-    <section className="hero">
-      <Photo photo={PHOTOS.hero} alt={t("landing.altHero")} sizes="100vw" preload className="hero__photo" />
-      <div className="hero__shade" aria-hidden />
-      <ShelfTag text={t("landing.left", { n: COLA.onHand })} value={String(COLA.onHand)} className="hero__tag" />
-      <div className="container-page relative">
-        <div className="hero__copy">
-          <h1 className="text-[40px] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-white lg:text-[72px] lg:leading-[1] lg:tracking-[-0.04em]">{t("landing.heroTitle")}</h1>
-          <p className="mt-5 max-w-[26rem] text-[16px] leading-[1.55] text-white lg:mt-6 lg:max-w-[30rem] lg:text-[20px]">{t("landing.heroText")}</p>
-          <div className="mt-6 flex flex-wrap gap-3 lg:mt-8">
-            <a href={LINKS.getStarted} className="btn btn-primary">
-              {t("landing.getStarted")}
-            </a>
-            <a href={LINKS.how} className="btn btn-ghost">
-              {t("landing.seeHow")}
-            </a>
-          </div>
-        </div>
+    <section className="container-page relative pt-8 pb-10 text-center lg:pt-16 lg:pb-16">
+      <p className="rise mx-auto mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-white py-1.5 pr-4 pl-1.5 text-left text-[12px] font-medium sm:text-[14px] lg:mb-8">
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-deep text-white" aria-hidden>
+          <Sparkles size={13} />
+        </span>
+        {t("landing.pill", { item: t(COLA.item), days: t("landing.days", { n: f.number(COLA.daysLeft) }) })}
+      </p>
+      <h1 className="rise mx-auto max-w-[18ch] text-[40px] leading-[1.05] font-bold tracking-[-0.04em] text-balance lg:text-[72px] lg:leading-[1.02]" style={delay(60)}>
+        {t("landing.heroTitle")}
+      </h1>
+      <p className="rise mx-auto mt-5 max-w-[34rem] text-[16px] leading-[1.6] text-body lg:mt-6 lg:text-[20px]" style={delay(120)}>
+        {t("landing.heroText")}
+      </p>
+      <div className="rise mt-6 flex flex-wrap justify-center gap-3 lg:mt-8" style={delay(180)}>
+        <a href={LINKS.getStarted} className="btn btn-primary">
+          {t("landing.getStarted")}
+          <ArrowRight size={17} strokeWidth={2} className="max-sm:hidden" aria-hidden />
+        </a>
+        <a href={LINKS.how} className="btn btn-dark">
+          {t("landing.seeHow")}
+        </a>
+      </div>
+
+      {/* the shop itself: beside the headline on a wide screen, below the buttons on a phone */}
+      <div className="hero__photos">
+        <figure className="hero__photo hero__photo--left">
+          <Image {...PHOTOS.storeroom} alt={t("landing.altHero")} sizes="(min-width: 1280px) 230px, (min-width: 640px) 50vw, 60vw" preload className="h-full w-full object-cover object-[30%_0%]" />
+          <ShelfTag text={t("landing.left", { n: COLA.onHand })} value={String(COLA.onHand)} className="top-[42%] left-[8%]" />
+        </figure>
+        <figure className="hero__photo hero__photo--right">
+          <Image {...PHOTOS.eggs} alt={t("landing.altEggs")} sizes="(min-width: 1280px) 230px, (min-width: 640px) 50vw, 40vw" loading="eager" className="h-full w-full object-cover" />
+          <ShelfTag text={t("landing.status.arriving", { day: friday })} value={friday} className="bottom-[14%] left-[8%] max-sm:hidden" />
+        </figure>
       </div>
     </section>
   );

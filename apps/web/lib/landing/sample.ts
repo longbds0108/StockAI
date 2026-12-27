@@ -28,7 +28,10 @@ const MOVES = [
 export const HISTORY = MOVES.map((m, i) => ({ ...m, balance: MOVES.slice(0, i + 1).reduce((sum, x) => sum + x.qty, 0) }));
 export const RECEIPT = HISTORY.find((m) => m.kind === "received")!;
 
-const COLA_INPUT: Item = { onHand: HISTORY.at(-1)!.balance, perDay: 12, leadDays: 2, reviewDays: 3, safety: 12, packSize: 12 };
+/** sold per day in the last two weeks, today last: its average is the "per day" of the example */
+export const SOLD = [13, 15, 14, 10, 10, 11, 11, 12, 14, 13, 9, 12, 12, 12];
+
+const COLA_INPUT: Item = { onHand: HISTORY.at(-1)!.balance, perDay: SOLD.reduce((sum, n) => sum + n, 0) / SOLD.length, leadDays: 2, reviewDays: 3, safety: 12, packSize: 12 };
 export const COLA = { item: "landing.item.cola", ...COLA_INPUT, ...plan(COLA_INPUT) } as const;
 /** what is left at the end of each day: counted until today, then expected */
 export const COLA_WEEK = [
@@ -73,6 +76,14 @@ export const WAITING = ORDERS.filter((o) => o.status === "approval").length;
 
 export const PRODUCTS = 248;
 export const STOCK_VALUE = 182_400_000;
+/** shares of the stock value, in percent */
+export const CATEGORIES = [
+  { name: "landing.cat.drinks", share: 38 },
+  { name: "landing.cat.dairy", share: 21 },
+  { name: "landing.cat.snacks", share: 18 },
+  { name: "landing.cat.household", share: 13 },
+  { name: "landing.cat.other", share: 10 },
+] as const;
 
 const LOCALE = { en: "en-US", vi: "vi-VN" } as const;
 const day = (date: string) => new Date(`${date}T00:00:00Z`);

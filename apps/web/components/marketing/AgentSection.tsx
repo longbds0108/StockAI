@@ -14,8 +14,8 @@ export async function AgentSection() {
   ].map((s, i, all) => ({ ...s, count: t("landing.step", { n: i + 1, total: all.length }) }));
   return (
     <section className="section container-page" id="how-it-works">
-      <h2 className="title max-w-[18ch] lg:max-w-[22ch]">{t("landing.flowTitle")}</h2>
-      <p className="mt-4 max-w-[36rem] text-[16px] leading-[1.6] text-muted lg:text-[20px]">{t("landing.flowText")}</p>
+      <h2 className="title mx-auto max-w-[22ch] text-center">{t("landing.flowTitle")}</h2>
+      <p className="mx-auto mt-4 max-w-[36rem] text-center text-[16px] leading-[1.6] text-muted lg:text-[20px]">{t("landing.flowText")}</p>
       <AgentStory steps={steps} />
     </section>
   );
@@ -81,12 +81,12 @@ async function Calculate() {
           </div>
         ))}
       </dl>
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <p className="text-[14px] text-muted">
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-primary-deep px-5 py-4 text-white">
+        <p className="text-[14px]">
           {t("landing.math.round", { n: COLA.packSize })}
-          <span className="block text-[16px] font-semibold text-ink">{t("landing.packs", { n: COLA.packs })}</span>
+          <span className="block text-[16px] font-semibold">{t("landing.packs", { n: COLA.packs })}</span>
         </p>
-        <p className="text-[32px] leading-none whitespace-nowrap font-bold tracking-[-0.03em] text-primary-deep lg:text-[48px]">{t("landing.units", { n: COLA.units })}</p>
+        <p className="text-[32px] leading-none whitespace-nowrap font-bold tracking-[-0.03em] lg:text-[48px]">{t("landing.units", { n: COLA.units })}</p>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { DashboardPreview } from "@/components/marketing/DashboardPreview";
 import { FinalCta } from "@/components/marketing/FinalCta";
 import { Footer } from "@/components/marketing/Footer";
 import { Hero } from "@/components/marketing/Hero";
+import { HeroBackground } from "@/components/marketing/HeroBackground";
 import { Navbar } from "@/components/marketing/Navbar";
 import { Problem } from "@/components/marketing/Problem";
 import { getI18n } from "@/lib/i18n/server";
@@ -26,9 +27,12 @@ export default async function LandingPage() {
           language: t("region.language"),
         }}
       />
-      <main id="top">
-        <Hero />
-        <DashboardPreview />
+      <main id="top" className="overflow-x-clip">
+        <div className="relative">
+          <HeroBackground />
+          <Hero />
+          <DashboardPreview />
+        </div>
         <Problem />
         <AgentSection />
         <DailyWork />

@@ -7,6 +7,8 @@ describe("landing page sample data", () => {
     expect(s.COLA).toMatchObject({ onHand: 18, perDay: 12, daysLeft: 1.5, reorderPoint: 36, target: 72, gap: 54, packs: 5, units: 60 });
     expect(s.FORECAST_TOTAL).toBe(84);
     expect(s.FORECAST).toHaveLength(7);
+    expect(s.SOLD.slice(-3)).toEqual(s.HISTORY.filter((m) => m.kind === "sold").map((m) => -m.qty));
+    expect(s.CATEGORIES.reduce((sum, c) => sum + c.share, 0)).toBe(100);
   });
   it("supplier A arrives before the shelf is empty, B after it", () => {
     expect(s.SUPPLIER_A.total).toBe(480_000);

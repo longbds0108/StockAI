@@ -1,14 +1,14 @@
-/** Landing page photos: a wide crop and one for phones. Sources and licences: public/images/warehouse/CREDITS.md */
-const at = (name: string, width: number, height: number, phoneHeight: number, phoneWidth = 1000) => ({
-  wide: { src: `/images/warehouse/${name}.jpg`, width, height },
-  phone: { src: `/images/warehouse/${name}-mobile.jpg`, width: phoneWidth, height: phoneHeight },
-});
+/** Landing page photos: a wide crop and, where the layout differs, one for phones. Sources and licences: public/images/warehouse/CREDITS.md */
+const file = (name: string, width: number, height: number) => ({ src: `/images/warehouse/${name}.jpg`, width, height });
+const pair = (name: string, width: number, height: number, phoneWidth: number, phoneHeight: number) => ({ wide: file(name, width, height), phone: file(`${name}-mobile`, phoneWidth, phoneHeight) });
+
 export const PHOTOS = {
-  hero: at("storeroom-hero", 2400, 1280, 1135),
-  empty: at("empty-shelf", 1800, 1426, 732),
-  counting: at("counting-stock", 1500, 1167, 689),
-  delivery: at("delivery-check", 1600, 1111, 720),
-  trolley: at("boxes-on-trolley", 1600, 1170, 791),
-  full: at("full-shelves", 1920, 1017, 1208, 998),
+  storeroom: file("storeroom", 1000, 1135),
+  eggs: file("egg-shelf", 800, 1036),
+  empty: pair("empty-shelf", 1800, 1426, 1000, 732),
+  counting: pair("counting-stock", 1500, 1167, 1000, 689),
+  delivery: pair("delivery-check", 1600, 1111, 1000, 720),
+  trolley: pair("boxes-on-trolley", 1600, 1170, 1000, 791),
+  shelves: pair("storeroom-shelves", 1531, 1438, 904, 1206),
 };
-export type Photo = (typeof PHOTOS)[keyof typeof PHOTOS];
+export type Photo = ReturnType<typeof pair>;

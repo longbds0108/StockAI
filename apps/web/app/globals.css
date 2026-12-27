@@ -178,13 +178,125 @@
     }
   }
 
-  /* ---------- Photos with text on them ---------- */
-  .hero {
-    position: relative;
-    isolation: isolate;
-    background: var(--color-ink);
-    padding-block: 15.5rem 4.75rem;
+  /* ---------- Hero: coral light at both sides, the shop beside the headline ---------- */
+  .light-field {
+    position: absolute;
+    inset: -72px 0 auto;
+    height: min(1240px, 100%);
+    overflow: hidden;
+    pointer-events: none;
+    /* the middle stays clean for the headline, and the light ends before the next section */
+    --edge: 1%;
+    --clear: 14%;
+    mask-image: linear-gradient(90deg, #000 var(--edge), transparent var(--clear), transparent calc(100% - var(--clear)), #000 calc(100% - var(--edge))), linear-gradient(180deg, #000 60%, transparent);
+    mask-composite: intersect;
   }
+  .streak {
+    position: absolute;
+    width: calc(var(--w) * 0.5px);
+    background: linear-gradient(180deg, rgb(255 196 181 / 0) 0%, rgb(255 156 131 / 0.9) 36%, rgb(244 81 44 / 0.9) 62%, rgb(255 156 131 / 0.6) 84%, rgb(255 196 181 / 0) 100%);
+    mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.35) 25%, #000 50%, rgb(0 0 0 / 0.35) 75%, transparent);
+    transform-origin: 50% 100%;
+    animation: streak-drift var(--dur) ease-in-out infinite alternate;
+  }
+  .hero__photos {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+  .hero__photo {
+    position: relative;
+    height: 10rem;
+    overflow: hidden;
+    border-radius: 16px;
+  }
+  @media (min-width: 640px) {
+    .hero__photos {
+      grid-template-columns: 1fr 1fr;
+    }
+    .hero__photo {
+      height: 15rem;
+    }
+  }
+  @media (min-width: 768px) {
+    .streak {
+      width: calc(var(--w) * 1px);
+    }
+  }
+  @media (min-width: 1280px) {
+    .light-field {
+      --edge: 22%;
+      --clear: 38%;
+    }
+    .hero__photo {
+      position: absolute;
+      top: 5rem;
+      width: 230px;
+      height: 300px;
+      border: 6px solid #fff;
+      box-shadow: 0 24px 48px -20px rgb(16 24 40 / 0.4);
+    }
+    .hero__photo--left {
+      left: 1rem;
+      transform: rotate(-3deg);
+    }
+    .hero__photo--right {
+      right: 1rem;
+      transform: rotate(3deg);
+    }
+  }
+
+  /* ---------- Dashboard: leans back, flattens while scrolling ---------- */
+  .tilt-stage {
+    perspective: 1800px;
+  }
+  .tilt-target {
+    transform-origin: 50% 0%;
+  }
+  @media (min-width: 1024px) {
+    .tilt-target {
+      transform: rotateX(calc((1 - var(--p, 1)) * 20deg)) scale(calc(0.94 + var(--p, 1) * 0.06));
+    }
+  }
+  .dash-frame {
+    padding: 6px;
+    border: 1px solid var(--color-line);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow:
+      0 24px 48px -20px rgb(16 24 40 / 0.18),
+      0 60px 120px -40px rgb(244 81 44 / 0.4);
+  }
+
+  /* ---------- Agent flow ---------- */
+  @media (min-width: 1024px) {
+    .story-rail::before,
+    .story-rail::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 15px;
+      width: 2px;
+      background: var(--color-line);
+    }
+    .story-rail::after {
+      background: var(--color-primary);
+      transform: scaleY(var(--at));
+      transform-origin: top;
+      transition: transform 400ms ease;
+    }
+  }
+  .story-glow {
+    position: absolute;
+    inset: -3rem -4rem;
+    background:
+      radial-gradient(closest-side, rgb(255 156 131 / 0.65), transparent) 0 20% / 45% 80% no-repeat,
+      radial-gradient(closest-side, rgb(244 81 44 / 0.5), transparent) 100% 60% / 45% 80% no-repeat;
+  }
+
+  /* ---------- Closing photo with text on it ---------- */
   .closing {
     position: relative;
     isolation: isolate;
@@ -192,7 +304,7 @@
     background: var(--color-ink);
     padding-block: 15.5rem 2.5rem;
   }
-  .hero__photo {
+  .closing__photo {
     position: absolute;
     inset: 0;
     z-index: -2;
@@ -202,51 +314,32 @@
     object-position: 50% 0%;
   }
   /* phone: the shelves stay clear above, the text stands on ink below */
-  .hero__shade {
+  .closing__shade {
     position: absolute;
     inset: 0;
     z-index: -1;
     background: linear-gradient(180deg, rgb(16 24 40 / 0) 0, rgb(16 24 40 / 0.05) 10rem, rgb(16 24 40 / 0.86) 15.5rem, rgb(16 24 40) 22rem);
   }
-  .hero__tag {
-    top: 6.5rem;
-    left: 6%;
-  }
   @media (min-width: 768px) {
-    .hero {
-      padding-block: 6rem 9rem;
-    }
     .closing {
       padding-block: 8rem;
     }
-    .hero__copy {
-      max-width: 40rem;
-    }
-    .hero__photo {
+    .closing__photo {
       height: 100%;
-      object-position: 50% 40%;
+      object-position: 50% 60%;
     }
-    .hero__shade {
+    .closing__shade {
       background: linear-gradient(90deg, rgb(16 24 40 / 0.92) 0, rgb(16 24 40 / 0.84) 56%, rgb(16 24 40 / 0.3) 80%, rgb(16 24 40 / 0.1) 100%);
-    }
-    .hero__tag {
-      top: 30%;
-      right: 7%;
-      left: auto;
     }
   }
   @media (min-width: 1024px) {
-    .hero {
-      padding-block: 5.5rem 15rem;
-    }
     .closing {
       margin-top: 6rem;
       padding-block: 9rem;
     }
   }
   @media (min-width: 1280px) {
-    /* dark only behind the text, daylight on the shelves */
-    .hero__shade {
+    .closing__shade {
       background: linear-gradient(90deg, rgb(16 24 40 / 0.92) 0, rgb(16 24 40 / 0.82) 36%, rgb(16 24 40 / 0.5) 47%, rgb(16 24 40 / 0.06) 62%, rgb(16 24 40 / 0) 100%);
     }
   }
@@ -280,13 +373,6 @@
   }
 
   /* ---------- Still pictures of the app ---------- */
-  .board {
-    padding: 1rem;
-    border: 1px solid var(--color-line);
-    border-radius: 16px;
-    background: var(--color-surface);
-    box-shadow: 0 24px 48px -24px rgb(16 24 40 / 0.35);
-  }
   .tile {
     padding: 0.875rem 1rem;
     border: 1px solid var(--color-line);
@@ -294,12 +380,23 @@
     background: #fff;
   }
   @media (min-width: 1024px) {
-    .board {
-      padding: 1.5rem;
-    }
     .tile {
       padding: 1rem 1.25rem;
     }
+  }
+}
+@keyframes streak-drift {
+  to {
+    transform: translateY(-3%) scaleY(1.06);
+  }
+}
+.rise {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--rise-delay, 0ms) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
   }
 }
 .story-panel {
@@ -312,8 +409,13 @@
   html {
     scroll-behavior: auto;
   }
-  .story-panel {
+  .story-panel,
+  .story-rail::after {
     transition: none;
+  }
+  .streak,
+  .rise {
+    animation: none;
   }
 }
 
