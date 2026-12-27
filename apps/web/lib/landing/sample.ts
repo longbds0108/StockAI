@@ -3,9 +3,10 @@ import type { UiLanguage } from "@stockai/shared";
 /**
  * Every figure in the landing page mockups. One made-up store, SYNTHETIC. Only the inputs are written down;
  * totals, days left and order quantities are calculated here, so that no two mockups can disagree.
+ * A day is a number of days from today, so the example always plays today.
  */
-export const TODAY = "2026-12-24"; // a Thursday
-export const FRIDAY = "2026-12-25";
+export const TODAY = 0;
+export const TOMORROW = 1;
 
 type Item = { onHand: number; perDay: number; leadDays: number; reviewDays: number; safety: number; packSize: number };
 
@@ -19,11 +20,11 @@ export function plan(i: Item) {
 }
 
 const MOVES = [
-  { date: "2026-12-21", kind: "count", qty: 30 },
-  { date: "2026-12-22", kind: "received", qty: 24 },
-  { date: "2026-12-22", kind: "sold", qty: -12 },
-  { date: "2026-12-23", kind: "sold", qty: -12 },
-  { date: "2026-12-24", kind: "sold", qty: -12 },
+  { day: -3, kind: "count", qty: 30 },
+  { day: -2, kind: "received", qty: 24 },
+  { day: -2, kind: "sold", qty: -12 },
+  { day: -1, kind: "sold", qty: -12 },
+  { day: TODAY, kind: "sold", qty: -12 },
 ] as const;
 export const HISTORY = MOVES.map((m, i) => ({ ...m, balance: MOVES.slice(0, i + 1).reduce((sum, x) => sum + x.qty, 0) }));
 export const RECEIPT = HISTORY.find((m) => m.kind === "received")!;
@@ -35,20 +36,12 @@ const COLA_INPUT: Item = { onHand: HISTORY.at(-1)!.balance, perDay: SOLD.reduce(
 export const COLA = { item: "landing.item.cola", ...COLA_INPUT, ...plan(COLA_INPUT) } as const;
 /** what is left at the end of each day: counted until today, then expected */
 export const COLA_WEEK = [
-  ...[...new Map(HISTORY.map((m) => [m.date, m.balance]))].map(([date, stock]) => ({ date, stock, expected: false })),
-  { date: FRIDAY, stock: Math.max(0, COLA.onHand - COLA.perDay), expected: true },
-  { date: "2026-12-26", stock: Math.max(0, COLA.onHand - 2 * COLA.perDay), expected: true },
+  ...[...new Map(HISTORY.map((m) => [m.day, m.balance]))].map(([day, stock]) => ({ day, stock, expected: false })),
+  { day: TOMORROW, stock: Math.max(0, COLA.onHand - COLA.perDay), expected: true },
+  { day: 2, stock: Math.max(0, COLA.onHand - 2 * COLA.perDay), expected: true },
 ];
 
-export const FORECAST = [
-  { date: "2026-12-25", units: 13 },
-  { date: "2026-12-26", units: 15 },
-  { date: "2026-12-27", units: 14 },
-  { date: "2026-12-28", units: 10 },
-  { date: "2026-12-29", units: 10 },
-  { date: "2026-12-30", units: 11 },
-  { date: "2026-12-31", units: 11 },
-];
+export const FORECAST = [13, 15, 14, 10, 10, 11, 11].map((units, i) => ({ day: i + 1, units }));
 export const FORECAST_TOTAL = FORECAST.reduce((sum, d) => sum + d.units, 0);
 
 const MILK: Item = { onHand: 9, perDay: 5, leadDays: 2, reviewDays: 3, safety: 6, packSize: 12 };
@@ -87,10 +80,10 @@ export const CATEGORIES = [
 ] as const;
 
 const LOCALE = { en: "en-US", vi: "vi-VN" } as const;
-const day = (date: string) => new Date(`${date}T00:00:00Z`);
 
-/** Dates and amounts of the mockups, in the language of the page. */
-export function sampleFormats(language: UiLanguage) {
+/** Dates and amounts of the mockups, in the language of the page. `today` is a date such as "2026-12-24". */
+export function sampleFormats(language: UiLanguage, today: string) {
+  const at = (day: number) => new Date(Date.parse(`${today}T00:00:00Z`) + day * 86_400_000);
   const intl = (options: Intl.DateTimeFormatOptions, locale: string = LOCALE[language]) => new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
   const number = (n: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(LOCALE[language], options).format(n);
   return {
@@ -98,10 +91,10 @@ export function sampleFormats(language: UiLanguage) {
     money: (cents: number) => `${number(cents / 100, { minimumFractionDigits: 2 })} USDC`,
     moneyRound: (cents: number) => `${number(Math.round(cents / 100))} USDC`,
     /** "Thu", "Th 5" */
-    weekday: (date: string) => intl({ weekday: "short" }).format(day(date)),
+    weekday: (day: number) => intl({ weekday: "short" }).format(at(day)),
     /** "Friday", "Thứ Sáu" */
-    weekdayLong: (date: string) => intl({ weekday: "long" }).format(day(date)),
+    weekdayLong: (day: number) => intl({ weekday: "long" }).format(at(day)),
     /** "Thu, 24 Dec", "Th 5, 24 thg 12" */
-    date: (date: string) => `${intl({ weekday: "short" }).format(day(date))}, ${intl({ day: "numeric", month: "short" }, language === "vi" ? "vi-VN" : "en-GB").format(day(date))}`,
+    date: (day: number) => `${intl({ weekday: "short" }).format(at(day))}, ${intl({ day: "numeric", month: "short" }, language === "vi" ? "vi-VN" : "en-GB").format(at(day))}`,
   };
 }

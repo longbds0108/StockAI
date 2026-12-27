@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import { Copy, Link2, Mail, MessageCircle, MessageSquare, Send } from "lucide-react";
-import { COLA, DELIVERED, FRIDAY, HISTORY, ORDER, RECEIPT, sampleFormats, SUPPLIER_A } from "@/lib/landing/sample";
+import { COLA, DELIVERED, TOMORROW, HISTORY, ORDER, RECEIPT, SUPPLIER_A } from "@/lib/landing/sample";
 import { type Photo as Source, PHOTOS } from "@/lib/landing/photos";
 import { getI18n } from "@/lib/i18n/server";
+import { landingFormats } from "@/lib/landing/formats";
 import { Photo } from "./Photo";
 import { ShelfTag } from "./ShelfTag";
 
 export async function DailyWork() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
+  const { t } = await getI18n();
+  const f = await landingFormats();
   // the ways SendText offers in the app
   const ways = [["WhatsApp", MessageCircle], ["Telegram", Send], [t("common.email"), Mail], ["SMS", MessageSquare], [t("landing.send.copy"), Copy]] as const;
   return (
@@ -23,7 +24,7 @@ export async function DailyWork() {
           <ol className="mt-2 divide-y divide-line-soft text-[14px] tabular-nums">
             {HISTORY.map((m, i) => (
               <li key={i} className="grid grid-cols-[3rem_1fr_auto_2.5rem] gap-2 py-2.5 last:pb-0">
-                <span className="text-muted">{f.weekday(m.date)}</span>
+                <span className="text-muted">{f.weekday(m.day)}</span>
                 <span>{t(`landing.move.${m.kind}`)}</span>
                 <span className={m.kind === "received" ? "text-success-ink" : "text-muted"}>{m.kind === "count" ? "" : m.qty > 0 ? `+${m.qty}` : `−${-m.qty}`}</span>
                 <span className="text-right font-semibold">{m.balance}</span>
@@ -63,7 +64,7 @@ export async function DailyWork() {
               </span>
               <p className="leading-[1.4] font-semibold">
                 {t("landing.send.card")}
-                <span className="block text-[12px] font-normal text-muted">{t("landing.send.summary", { units: COLA.units, total: f.money(SUPPLIER_A.total), day: f.weekdayLong(FRIDAY) })}</span>
+                <span className="block text-[12px] font-normal text-muted">{t("landing.send.summary", { units: COLA.units, total: f.money(SUPPLIER_A.total), day: f.weekdayLong(TOMORROW) })}</span>
               </p>
             </div>
           </div>

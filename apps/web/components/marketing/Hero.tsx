@@ -1,18 +1,19 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
 import { ArrowRight, Sparkles } from "lucide-react";
-import { COLA, FRIDAY, sampleFormats } from "@/lib/landing/sample";
+import { COLA, TOMORROW } from "@/lib/landing/sample";
 import { PHOTOS } from "@/lib/landing/photos";
 import { getI18n } from "@/lib/i18n/server";
+import { landingFormats } from "@/lib/landing/formats";
 import { LINKS } from "@/lib/links";
 import { ShelfTag } from "./ShelfTag";
 
 const delay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
 
 export async function Hero() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
-  const friday = f.weekdayLong(FRIDAY);
+  const { t } = await getI18n();
+  const f = await landingFormats();
+  const tomorrow = f.weekdayLong(TOMORROW);
   return (
     <section className="container-page relative pt-8 pb-10 text-center lg:pt-16 lg:pb-16">
       <p className="rise mx-auto mb-6 inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-white py-1.5 pr-4 pl-1.5 text-left text-[12px] font-medium sm:text-[14px] lg:mb-8">
@@ -45,7 +46,7 @@ export async function Hero() {
         </figure>
         <figure className="hero__photo hero__photo--right">
           <Image {...PHOTOS.eggs} alt={t("landing.altEggs")} sizes="(min-width: 1280px) 230px, (min-width: 640px) 50vw, 40vw" loading="eager" className="h-full w-full object-cover" />
-          <ShelfTag text={t("landing.status.arriving", { day: friday })} value={friday} className="bottom-[14%] left-[8%] max-sm:hidden" />
+          <ShelfTag text={t("landing.status.arriving", { day: tomorrow })} value={tomorrow} className="bottom-[14%] left-[8%] max-sm:hidden" />
         </figure>
       </div>
     </section>

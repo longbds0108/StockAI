@@ -1,5 +1,6 @@
-import { COLA, COLA_WEEK, FORECAST, ORDER, sampleFormats, SUPPLIER_A, SUPPLIER_B, TODAY } from "@/lib/landing/sample";
+import { COLA, COLA_WEEK, FORECAST, ORDER, SUPPLIER_A, SUPPLIER_B, TODAY } from "@/lib/landing/sample";
 import { getI18n } from "@/lib/i18n/server";
+import { landingFormats } from "@/lib/landing/formats";
 import { AgentStory } from "./AgentStory";
 
 /** Coca-Cola from a low shelf to an order that waits for approval. Drawn on the server; only the scrolling runs in the browser. */
@@ -20,8 +21,8 @@ export async function AgentSection() {
 }
 
 async function Detect() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
+  const { t } = await getI18n();
+  const f = await landingFormats();
   const top = Math.max(...COLA_WEEK.map((d) => d.stock));
   const height = (stock: number) => `${(stock / top) * 88}%`; // the rest is room for the figure on top
   return (
@@ -30,13 +31,13 @@ async function Detect() {
         {t(COLA.item)}
         <span className="block text-[12px] font-normal text-muted">{t("landing.risk.stock")}</span>
       </figcaption>
-      <div className="relative mt-6 h-[180px] lg:h-[260px]" role="img" aria-label={t("landing.risk.chart", { reorder: COLA.reorderPoint })}>
+      <div className="relative mt-6 h-[180px] lg:h-[260px]" role="img" aria-label={t("landing.risk.chart", { reorder: COLA.reorderPoint, day: f.weekdayLong(COLA_WEEK.find((d) => d.stock === 0)!.day) })}>
         <div className="absolute inset-x-0 border-t border-dashed border-primary-deep" style={{ bottom: height(COLA.reorderPoint) }}>
           <span className="absolute right-0 bottom-1 text-[12px] font-medium text-primary-deep">{t("landing.risk.reorder", { n: COLA.reorderPoint })}</span>
         </div>
         <ol className="grid h-full grid-cols-6 items-end gap-2 sm:gap-3">
           {COLA_WEEK.map((d) => (
-            <li key={d.date} className="relative flex h-full flex-col justify-end text-center">
+            <li key={d.day} className="relative flex h-full flex-col justify-end text-center">
               <span className="text-[14px] font-semibold tabular-nums">{d.stock}</span>
               <span
                 className={`mt-1 block rounded-t-[4px] ${d.expected ? "border border-b-0 border-dashed border-primary-deep bg-blush" : d.stock < COLA.reorderPoint ? "bg-primary" : "bg-primary-soft"}`}
@@ -48,9 +49,9 @@ async function Detect() {
       </div>
       <ol className="grid grid-cols-6 gap-2 border-t border-line pt-2 text-center text-[12px] text-muted sm:gap-3" aria-hidden>
         {COLA_WEEK.map((d) => (
-          <li key={d.date} className={d.date === TODAY || d.stock === 0 ? "font-semibold text-ink" : ""}>
-            {f.weekday(d.date)}
-            {(d.date === TODAY || d.stock === 0) && <span className="block leading-tight">{t(d.stock === 0 ? "landing.risk.empty" : "landing.risk.today")}</span>}
+          <li key={d.day} className={d.day === TODAY || d.stock === 0 ? "font-semibold text-ink" : ""}>
+            {f.weekday(d.day)}
+            {(d.day === TODAY || d.stock === 0) && <span className="block leading-tight">{t(d.stock === 0 ? "landing.risk.empty" : "landing.risk.today")}</span>}
           </li>
         ))}
       </ol>
@@ -91,11 +92,11 @@ async function Calculate() {
 }
 
 async function Compare() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
-  const arrives = (days: number) => FORECAST[days - 1]!.date;
-  const days = [TODAY, ...FORECAST.slice(0, 3).map((d) => d.date)];
-  const emptyOn = COLA_WEEK.find((d) => d.stock === 0)!.date;
+  const { t } = await getI18n();
+  const f = await landingFormats();
+  const arrives = (days: number) => FORECAST[days - 1]!.day;
+  const days = [TODAY, ...FORECAST.slice(0, 3).map((d) => d.day)];
+  const emptyOn = COLA_WEEK.find((d) => d.stock === 0)!.day;
   return (
     <div className="space-y-4">
       {[SUPPLIER_A, SUPPLIER_B].map((s) => {
@@ -136,8 +137,8 @@ async function Compare() {
 }
 
 async function Approve() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
+  const { t } = await getI18n();
+  const f = await landingFormats();
   return (
     <div>
       <div className="flex items-start justify-between gap-3">

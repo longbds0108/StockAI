@@ -174,6 +174,9 @@ test("the landing page keeps to the product: no links to nowhere, no words about
     for (const id of ["how-it-works", "product", "top"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
     const visible = (await page.locator("body").innerText()) + (await page.title());
     expect(visible).not.toMatch(/github|\bdemo\b|testnet|₫|\bVND\b|\bwallet\b|\bví\b|escrow|ký quỹ|on-chain|blockchain|\barc\b|circle/i);
+    const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "numeric", month: "numeric" }).formatToParts();
+    const part = (type: string) => today.find((p) => p.type === type)!.value;
+    if (language === "vi") await expect(page.locator("#product")).toContainText(`, ${Number(part("day"))} thg ${Number(part("month"))}`);
     expect(visible).not.toMatch(/zalo/i); // hardly known outside Vietnam
     expect(html).not.toMatch(/href="[^"]*(github|circle\.com|arc\.network|arcscan)/i);
   }

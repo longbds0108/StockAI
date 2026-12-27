@@ -1521,7 +1521,7 @@
   "landing.receiveText": "Tồn kho chỉ tăng đúng số thực nhận.",
   "landing.receiveTitle": "Nhận hàng giao tới",
   "landing.rights": "© {year} StockAI",
-  "landing.risk.chart": "Hôm nay tồn kho xuống dưới mức cần nhập {reorder} và về 0 vào thứ Bảy",
+  "landing.risk.chart": "Hôm nay tồn kho xuống dưới mức cần nhập {reorder} và về 0 vào {day}",
   "landing.risk.empty": "Hết hàng",
   "landing.risk.reorder": "Mức cần nhập {n}",
   "landing.risk.stock": "Tồn kho cuối mỗi ngày",

@@ -1,12 +1,13 @@
-import { COLA, sampleFormats } from "@/lib/landing/sample";
+import { COLA } from "@/lib/landing/sample";
 import { PHOTOS } from "@/lib/landing/photos";
 import { getI18n } from "@/lib/i18n/server";
+import { landingFormats } from "@/lib/landing/formats";
 import { Photo } from "./Photo";
 import { ShelfTag } from "./ShelfTag";
 
 export async function Problem() {
-  const { t, language } = await getI18n();
-  const daysLeft = t("landing.days", { n: sampleFormats(language).number(COLA.daysLeft) });
+  const { t } = await getI18n();
+  const daysLeft = t("landing.days", { n: (await landingFormats()).number(COLA.daysLeft) });
   return (
     <section className="section container-page grid items-center gap-8 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
       <div className="relative">

@@ -1521,7 +1521,7 @@
   "landing.receiveText": "Stock goes up only by what really arrived.",
   "landing.receiveTitle": "Receive a delivery",
   "landing.rights": "© {year} StockAI",
-  "landing.risk.chart": "Stock falls below the reorder point of {reorder} today and reaches zero on Saturday",
+  "landing.risk.chart": "Stock falls below the reorder point of {reorder} today and reaches zero on {day}",
   "landing.risk.empty": "Empty",
   "landing.risk.reorder": "Reorder point {n}",
   "landing.risk.stock": "Stock at the end of each day",

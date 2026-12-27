@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Boxes, ClipboardList, Coins, PackageMinus, Sparkles } from "lucide-react";
-import { CATEGORIES, COLA, FORECAST, FORECAST_TOTAL, FRIDAY, LOW_STOCK, OPEN_ORDERS, ORDER, ORDERS, PRODUCTS, RECEIPT, sampleFormats, SOLD, STOCK_VALUE, SUPPLIER_A, TODAY, WAITING } from "@/lib/landing/sample";
+import { CATEGORIES, COLA, FORECAST, FORECAST_TOTAL, TOMORROW, LOW_STOCK, OPEN_ORDERS, ORDER, ORDERS, PRODUCTS, RECEIPT, SOLD, STOCK_VALUE, SUPPLIER_A, TODAY, WAITING } from "@/lib/landing/sample";
 import { getI18n } from "@/lib/i18n/server";
+import { landingFormats } from "@/lib/landing/formats";
 import { LogoMark } from "./Logo";
 import { TiltOnScroll } from "./TiltOnScroll";
 
@@ -10,9 +11,9 @@ const SHADES = ["#c23a19", "#f4512c", "#ff9c83", "#ffc4b5", "#d0d5dd"];
 
 /** A still picture of the overview: nothing in it can be pressed, so nothing in it looks like a button. */
 export async function DashboardPreview() {
-  const { t, language } = await getI18n();
-  const f = sampleFormats(language);
-  const status = { approval: t("landing.status.approval"), arriving: t("landing.status.arriving", { day: f.weekdayLong(FRIDAY) }), received: t("landing.status.received", { n: RECEIPT.qty }) };
+  const { t } = await getI18n();
+  const f = await landingFormats();
+  const status = { approval: t("landing.status.approval"), arriving: t("landing.status.arriving", { day: f.weekdayLong(TOMORROW) }), received: t("landing.status.received", { n: RECEIPT.qty }) };
   const days = (n: number) => t("landing.days", { n: f.number(n, { maximumFractionDigits: 1 }) });
 
   return (
@@ -133,7 +134,7 @@ function Kpi({ icon, label, value, note, className = "" }: { icon: ReactNode; la
         {icon}
       </span>
       <p className="text-[12px] text-muted md:mt-3">{label}</p>
-      <p className="mt-0.5 text-[20px] font-semibold tracking-[-0.02em] whitespace-nowrap tabular-nums">{value}</p>
+      <p className="mt-0.5 text-[18px] font-semibold sm:text-[20px] tracking-[-0.02em] whitespace-nowrap tabular-nums">{value}</p>
       {note && <p className="mt-1 text-[12px] leading-tight text-muted">{note}</p>}
     </Card>
   );
