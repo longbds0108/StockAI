@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Logo, LogoMark } from "@/components/marketing/Logo";
+import { CompanionProvider } from "@/components/app/companion/Companion";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useModalBehaviour } from "@/components/ui/Drawer";
 import { BOTTOM_NAV, locate, NAV_SECTIONS, type NavSection } from "./nav";
@@ -19,11 +20,13 @@ type Props = {
   user: ShellUser;
   canAudit: boolean;
   canFinance: boolean;
+  /** null: this person may not ask the assistant */
+  assistant: { mode: "deepseek" | "mock" | null } | null;
   signOut: () => Promise<void>;
   children: React.ReactNode;
 };
 
-export function AppShell({ initialCollapsed, stores, store, user, canAudit, canFinance, signOut, children }: Props) {
+export function AppShell({ initialCollapsed, stores, store, user, canAudit, canFinance, assistant, signOut, children }: Props) {
   const { t } = useI18n();
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -40,6 +43,7 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
   return (
     <ToastProvider>
       <div className="app-ui min-h-dvh bg-canvas" style={{ "--sb": collapsed ? "72px" : "240px" } as React.CSSProperties}>
+        <WithCompanion store={store} assistant={assistant}>
         {/* Desktop sidebar */}
         <aside
           className="fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line-soft bg-white transition-[width] duration-200 ease-out lg:flex"
@@ -89,8 +93,19 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
 
         <MobileDrawer open={drawer} onClose={() => setDrawer(false)} sections={sections} here={here?.section ?? null} storeName={store.name} />
         <BottomNav sections={sections} here={here?.section ?? null} onMenu={() => setDrawer(true)} />
+        </WithCompanion>
       </div>
     </ToastProvider>
+  );
+}
+
+/** The assistant that goes along from page to page. Without the permission to ask it there is none. */
+function WithCompanion({ store, assistant, children }: Pick<Props, "store" | "assistant" | "children">) {
+  if (!assistant) return children;
+  return (
+    <CompanionProvider store={store} mode={assistant.mode}>
+      {children}
+    </CompanionProvider>
   );
 }
 

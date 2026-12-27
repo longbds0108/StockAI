@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { makeBlankPdf, makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
 import { enterCode } from "./sign-in";
+import { uploadInvoice } from "./upload";
 
 async function newStoreWithCatalog(page: Page) {
   await page.goto("/login");
@@ -33,7 +34,7 @@ test("invoice PDF: draft, correct, confirm into stock; duplicate refused", async
   await expect(page.locator("#doc-camera")).toHaveAttribute("capture", "environment");
 
   const pdf = Buffer.from(makeTextPdf(SYNTHETIC_INVOICE_LINES));
-  await page.locator("#doc-file").setInputFiles({ name: "hoa-don-synthetic.pdf", mimeType: "application/pdf", buffer: pdf });
+  await uploadInvoice(page, { name: "hoa-don-synthetic.pdf", mimeType: "application/pdf", buffer: pdf });
   await expect(page).toHaveURL(/\/app\/documents\/[0-9a-f-]{36}$/);
   const docUrl = page.url();
 
@@ -71,7 +72,7 @@ test("invoice PDF: draft, correct, confirm into stock; duplicate refused", async
 test("unreadable document: clear reason, manual entry next to the original", async ({ page }) => {
   await newStoreWithCatalog(page);
   await page.goto("/app/documents");
-  await page.locator("#doc-file").setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from(makeBlankPdf()) });
+  await uploadInvoice(page, { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from(makeBlankPdf()) });
   await expect(page.getByText("Không đọc được chứng từ")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/PDF là bản scan/)).toBeVisible();
   await page.getByRole("button", { name: "Nhập tay" }).click();
@@ -137,7 +138,7 @@ test("a photo above 4 MB uses the large-file path; with local storage it falls b
   const noise = await sharp(randomBytes(1500 * 1200 * 3), { raw: { width: 1500, height: 1200, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer();
   expect(noise.length).toBeGreaterThan(4.5 * 1024 * 1024);
   const asked = page.waitForResponse((r) => /\/stores\/[^/]+\/uploads$/.test(r.url()) && r.request().method() === "POST");
-  await page.locator("#doc-file").setInputFiles({ name: "anh-lon-synthetic.png", mimeType: "image/png", buffer: noise });
+  await uploadInvoice(page, { name: "anh-lon-synthetic.png", mimeType: "image/png", buffer: noise });
   expect((await (await asked).json()).data.mode).toBe("multipart");
   await expect(page).toHaveURL(/\/app\/documents\/[0-9a-f-]{36}$/);
 });

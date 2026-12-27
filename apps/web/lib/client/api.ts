@@ -54,6 +54,26 @@ export async function apiWrite<T>(
 
 /** Above this size the file goes straight to storage: Vercel refuses request bodies over 4.5 MB. */
 const DIRECT_UPLOAD_BYTES = 4 * 1024 * 1024;
+const CANCELLED = { ok: false, error: { code: "CANCELLED", message: "Cancelled" } } as const;
+
+/** Sends a body with XMLHttpRequest: fetch cannot tell how much of an upload has left the browser. */
+function sendWithProgress(method: "POST" | "PUT", url: string, headers: Record<string, string>, body: XMLHttpRequestBodyInit, opts: { onProgress?: (part: number) => void; signal?: AbortSignal }) {
+  return new Promise<{ ok: boolean; text: string }>((resolve, reject) => {
+    if (opts.signal?.aborted) return reject(new Error("aborted"));
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => e.lengthComputable && opts.onProgress?.(e.loaded / e.total);
+    xhr.upload.onload = () => opts.onProgress?.(1);
+    xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, text: xhr.responseText });
+    xhr.onerror = xhr.onabort = () => reject(new Error("not sent"));
+    xhr.onloadend = () => opts.signal?.removeEventListener("abort", abort);
+    opts.signal?.addEventListener("abort", abort);
+    xhr.send(body);
+  });
+}
+
 type DirectUpload = { mode: "multipart" } | { mode: "direct"; uploadId: string; url: string; headers: Record<string, string> };
 
 /**
@@ -63,19 +83,28 @@ type DirectUpload = { mode: "multipart" } | { mode: "direct"; uploadId: string; 
 export async function apiUpload<T>(
   storeId: string,
   file: File,
-  opts: { purpose: "INVOICE" | "EVIDENCE"; key: string; fields?: Record<string, string> },
+  opts: {
+    purpose: "INVOICE" | "EVIDENCE";
+    key: string;
+    fields?: Record<string, string>;
+    /** 0 to 1: the part of the file that has really left the browser. 1 does not mean that the server accepted it. */
+    onProgress?: (part: number) => void;
+    /** stops the upload; the result is then the error CANCELLED */
+    signal?: AbortSignal;
+  },
 ): Promise<ApiResult<T>> {
   const base = `/api/v1/stores/${storeId}`;
   if (file.size > DIRECT_UPLOAD_BYTES) {
     const begun = await apiWrite<DirectUpload>("POST", `${base}/uploads`, { purpose: opts.purpose, size: file.size, contentType: file.type, fileName: file.name }, { key: crypto.randomUUID() });
+    if (opts.signal?.aborted) return CANCELLED;
     if (!begun.ok) return begun;
     if (begun.data.mode === "direct") {
       try {
-        // no cookies, no referrer: this request leaves the app
-        const put = await fetch(begun.data.url, { method: "PUT", headers: begun.data.headers, body: file, credentials: "omit", referrerPolicy: "no-referrer" });
+        // this request leaves the app: no cookies (withCredentials stays off), and never the path of the page
+        const put = await sendWithProgress("PUT", begun.data.url, begun.data.headers, file, opts);
         if (!put.ok) return { ok: false, error: { code: "SERVICE_UNAVAILABLE", message: "Storage refused the upload" } };
       } catch {
-        return { ok: false, error: { code: "NETWORK", message: "Network error" } };
+        return opts.signal?.aborted ? CANCELLED : { ok: false, error: { code: "NETWORK", message: "Network error" } };
       }
       return apiWrite<T>("POST", `${base}/uploads/${begun.data.uploadId}/complete`, opts.fields ?? {}, { key: opts.key });
     }
@@ -85,12 +114,20 @@ export async function apiUpload<T>(
     const form = new FormData();
     form.set("file", file);
     for (const [k, v] of Object.entries(opts.fields ?? {})) form.set(k, v);
-    const res = await fetch(url, { method: "POST", headers: { "idempotency-key": opts.key }, body: form, credentials: "same-origin" });
-    const json = await res.json().catch(() => null);
+    const res = await sendWithProgress("POST", url, { "idempotency-key": opts.key }, form, opts);
+    const json = parseJson(res.text);
     if (res.ok && json && "data" in json) return { ok: true, data: json.data as T };
     return { ok: false, error: json?.error ?? { code: "INTERNAL", message: "Unexpected response" } };
   } catch {
-    return { ok: false, error: { code: "NETWORK", message: "Network error" } };
+    return opts.signal?.aborted ? CANCELLED : { ok: false, error: { code: "NETWORK", message: "Network error" } };
+  }
+}
+
+function parseJson(text: string) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
 }
 

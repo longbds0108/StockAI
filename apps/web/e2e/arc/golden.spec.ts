@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
 import { addBrowserWallet, agreeOrder, fits, newArcStore, openLink, openTreasury, orderState, plusDays, proveSupplierWallet, refusal, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
+import { uploadInvoice } from "../upload";
 import { SUPPLIER } from "./keys";
 
 /**
@@ -20,7 +21,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
       ids[sku] = (await api("POST", "products", { sku, name, baseUnit, packSize, leadDays: 2 })).id;
     }
     await page.goto("/app/documents");
-    await page.locator("#doc-file").setInputFiles({ name: "hoa-don-synthetic.pdf", mimeType: "application/pdf", buffer: Buffer.from(makeTextPdf(SYNTHETIC_INVOICE_LINES)) });
+    await uploadInvoice(page, { name: "hoa-don-synthetic.pdf", mimeType: "application/pdf", buffer: Buffer.from(makeTextPdf(SYNTHETIC_INVOICE_LINES)) });
     await expect(page.getByRole("heading", { name: "Thông tin hóa đơn" })).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "Xác nhận nhập kho" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Nhập kho" }).click();

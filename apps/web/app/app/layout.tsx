@@ -3,6 +3,7 @@ import { getI18n, getRegion } from "@/lib/i18n/server";
 import { cookies } from "next/headers";
 import { AppShell } from "@/components/app/shell/AppShell";
 import { getAppContext } from "@/lib/server/active-store";
+import { assistantMode } from "@/lib/server/env";
 import { signOut } from "@/lib/server/auth/auth";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
@@ -33,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         user={{ email: actor.email ?? t("common.account"), roleLabel: t(ROLE_LABEL[store.role]) }}
         canAudit={hasPermission(access, "audit.read")}
         canFinance={hasPermission(access, "finance.read")}
+        assistant={hasPermission(access, "forecast.read") ? { mode: assistantMode() } : null}
         signOut={doSignOut}
       >
         {children}

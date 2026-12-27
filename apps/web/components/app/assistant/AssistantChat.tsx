@@ -8,6 +8,9 @@ import { AlertTriangle, ArrowRight, Loader2, Send } from "lucide-react";
 import { ASSISTANT_QUESTION_MAX, type ASSISTANT_PAGES } from "@stockai/shared";
 import { OrderProposals } from "@/components/app/procurement/OrderProposals";
 import { apiWrite } from "@/lib/client/api";
+import type { MessageKey } from "@/lib/i18n/core";
+import { useTellCompanion } from "@/components/app/companion/context";
+import { DEFAULT_QUESTIONS } from "@/components/app/companion/suggestions";
 import type { AssistantAnswer } from "@/lib/server/services/assistant";
 
 const PAGE: Record<(typeof ASSISTANT_PAGES)[number], { href: string; label: string }> = {
@@ -21,14 +24,18 @@ const PAGE: Record<(typeof ASSISTANT_PAGES)[number], { href: string; label: stri
   incoming: { href: "/app/incoming", label: "common.incomingGoods" },
   documents: { href: "/app/documents", label: "common.documents" },
 };
-const EXAMPLES = ["assistant.whatShouldIOrderToday", "assistant.whichItemsAreRunningOut", "assistant.whichItemsSellSlowlyAndAre", "assistant.areAnyPurchaseOrdersWaiting"];
 const CONSENT_KEY = "stockai.assistant.consent";
 
 type Turn = { role: "user"; text: string } | { role: "assistant"; text: string; info: AssistantAnswer };
 
-/** The chat lives in this page only: nothing is saved, and leaving the page clears it. */
-export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: boolean }) {
+type Props = { storeId: string; isMock: boolean; /** inside the companion's panel: fills it, with the question at the bottom */ panel?: boolean; examples?: MessageKey[] };
+
+/** The chat lives in the browser's memory only: nothing is saved, and leaving the page (or the app, for the panel) clears it. */
+export function AssistantChat({ storeId, isMock, panel = false, examples = DEFAULT_QUESTIONS }: Props) {
   const { t, fmt } = useI18n();
+  const tell = useTellCompanion();
+  const here = useRef(false);
+  const fieldId = panel ? "companion-question" : "assistant-question";
   const [consent, setConsent] = useState<boolean | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
@@ -39,6 +46,14 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only in the browser
   useEffect(() => setConsent(localStorage.getItem(CONSENT_KEY) === "yes"), []);
   useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      // an answer that is still on its way has nowhere to go
+      tell({ type: "drop" });
+    };
+  }, [tell]);
+  useEffect(() => {
     if (turns.length > 0) end.current?.scrollIntoView({ block: "nearest" });
   }, [turns, pending]);
 
@@ -47,9 +62,12 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
     if (question.length < 2 || pending) return;
     setPending(true);
     setError(null);
+    tell({ type: "ask" });
     const history = turns.slice(-6).map((t) => ({ role: t.role, text: t.text.slice(0, 2000) }));
     const r = await apiWrite<AssistantAnswer>("POST", `/api/v1/stores/${storeId}/assistant`, { question, history, consent: true }, { key: crypto.randomUUID() });
+    if (!here.current) return;
     setPending(false);
+    tell(r.ok ? { type: "answer", length: r.data.answer.length } : { type: "fail" });
     if (!r.ok) {
       setDraft(question);
       return setError(r.error.code === "RATE_LIMITED" ? t("assistant.youHaveUsedAllYourQuestions") : fmt.error(r.error.code));
@@ -58,10 +76,10 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
     setTurns((t) => [...t, { role: "user", text: question }, { role: "assistant", text: r.data.answer, info: r.data }]);
   }
 
-  if (consent === null) return <div className="app-card p-5" aria-busy />;
+  if (consent === null) return <div className={panel ? "p-5" : "app-card p-5"} aria-busy />;
   if (!consent) {
     return (
-      <section className="app-card p-5" aria-label={t("assistant.beforeYouStart")}>
+      <section className={panel ? "overflow-y-auto p-5" : "app-card p-5"} aria-label={t("assistant.beforeYouStart")}>
         <h2 className="card-title">{t("assistant.beforeYouUseTheAiAssistant")}</h2>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[14px] text-muted">
           <li>{t("assistant.yourQuestionAndTheRelatedFigures")}</li>
@@ -84,7 +102,8 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
   }
 
   return (
-    <section className="app-card p-4 sm:p-5" aria-label={t("assistant.chatWithTheAiAssistant")}>
+    <section className={panel ? "flex min-h-0 flex-1 flex-col" : "app-card p-4 sm:p-5"} aria-label={t("assistant.chatWithTheAiAssistant")}>
+      <div className={panel ? "min-h-0 flex-1 overflow-y-auto overscroll-contain p-5" : undefined}>
       {isMock && (
         <p className="mb-4 flex items-center gap-2 text-[13px] text-muted">
           <span className="badge badge-neutral">DEMO</span>{" "}{t("assistant.sampleAnswerNoRealAiWas")}
@@ -94,7 +113,7 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
         <div>
           <p className="text-[14px] text-muted">{t("assistant.youCanAskForExample")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {EXAMPLES.map((q) => (
+            {examples.map((q) => (
               <button key={q} type="button" className="btn btn-ghost btn-sm" onClick={() => void ask(t(q))}>
                 {t(q)}
               </button>
@@ -153,6 +172,8 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
           {error}
         </p>
       )}
+      </div>
+      <div className={panel ? "shrink-0 border-t border-line-soft px-5 pb-4" : undefined}>
       <Form
         className="mt-4 flex items-end gap-2"
         onSubmit={(e) => {
@@ -161,11 +182,11 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
         }}
       >
         <div className="min-w-0 flex-1">
-          <label htmlFor="assistant-question" className="sr-only">
+          <label htmlFor={fieldId} className="sr-only">
             {t("assistant.question")}
           </label>
           <input
-            id="assistant-question"
+            id={fieldId}
             className="input"
             value={draft}
             maxLength={ASSISTANT_QUESTION_MAX}
@@ -179,6 +200,7 @@ export function AssistantChat({ storeId, isMock }: { storeId: string; isMock: bo
         </button>
       </Form>
       <p className="hint mt-3">{t("assistant.yourQuestionAndTheRelatedFigures2")}</p>
+      </div>
     </section>
   );
 }

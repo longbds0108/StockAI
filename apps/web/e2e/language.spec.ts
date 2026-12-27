@@ -112,6 +112,56 @@ for (const language of ["en", "vi"] as const) {
   });
 }
 
+for (const [first, second] of [["en", "vi"], ["vi", "en"]] as const) {
+  test(`the companion speaks ${first}, and ${second} as soon as that is chosen`, async ({ page }) => {
+    const [a, b] = [CATALOG[first], CATALOG[second]];
+    const bot = page.getByTestId("companion");
+    const greeting = (language: Language) => bot.getByText(language === "en" ? /^Good (morning|afternoon|evening), Corner shop!/ : /^Chào buổi (sáng|chiều|tối), Corner shop!/);
+    const choose = (language: Language) => page.getByRole("button", { name: language === "en" ? "English" : "Tiếng Việt" }).click();
+    await setLanguage(page, first);
+    await page.goto("/login");
+    await signIn(page, newEmail());
+    await createStore(page, first);
+
+    await page.goto("/app/dashboard");
+    await expect(greeting(first)).toBeVisible();
+    await expect(greeting(second)).toHaveCount(0);
+    await expect(bot).toHaveAttribute("data-spot", /corner|aside/);
+    await expect(bot.getByRole("button")).toHaveAccessibleName(a["companion.ask"]!);
+
+    // the panel: consent, suggestions, answer
+    await bot.getByRole("button").click();
+    const panel = page.locator("#companion-panel");
+    await panel.getByRole("button", { name: a["assistant.iAgreeStart"] }).click();
+    await expectOneLanguage(page, first);
+    await panel.getByRole("button", { name: a["assistant.whichItemsAreRunningOut"] }).click();
+    await expect(panel.getByRole("log").getByText(a["assistant.mockAnswer"]!)).toBeVisible();
+    await expectOneLanguage(page, first);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    // the other language, without loading the page again
+    await choose(second);
+    await expect(bot.getByRole("button")).toHaveAccessibleName(b["companion.ask"]!);
+    await bot.getByRole("button").click();
+    await expect(panel).toHaveAccessibleName(b["common.aiAssistant"]!);
+    await expectOneLanguage(page, second);
+    await panel.getByRole("button", { name: b["assistant.whichItemsAreRunningOut"] }).click();
+    await expect(panel.getByRole("log").getByText(b["assistant.mockAnswer"]!)).toBeVisible();
+    await expectOneLanguage(page, second);
+
+    // the welcome of the next session
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(greeting(second)).toBeVisible();
+    await page.context().addCookies([{ name: "stockai_lang", value: first, url: "http://localhost:3100" }]);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expect(greeting(first)).toBeVisible();
+  });
+}
+
 test("the landing page keeps to the product: no links to nowhere, no words about payments under the hood", async ({ page }) => {
   for (const language of ["en", "vi"] as const) {
     await setLanguage(page, language);
