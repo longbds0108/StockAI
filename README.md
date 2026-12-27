@@ -12,8 +12,8 @@ counted in → the owner releases the payment, or an independent resolver divide
 
 | Part | Status |
 |---|---|
-| Stock, invoices, forecast, suppliers, orders, finance (M0 to M3.2) | Live at the version before the USDC change |
-| USDC only, budget, quote reading, order proposals, vault, escrow, payment worker (M4, M5, M6) | Built and tested on local chains. **Not on the public site yet.** See [the final report](docs/evidence/MVP-FINAL.md) |
+| Stock, invoices, forecast, suppliers, orders, finance (M0 to M3.2) | On the public site: https://stockai-bay.vercel.app |
+| USDC only, budget, quote reading, order proposals, vault, escrow, payment worker (M4, M5, M6) | On the public site since 2026-12-27, for new stores, with test USDC only. [User guide](docs/huong-dan-su-dung.md) (Vietnamese) · [final report](docs/evidence/MVP-FINAL.md) |
 | Contract and first real transactions on Arc Testnet | One order paid, one divided after a dispute, from the owner's computer. Some bad cases still to try |
 | Pilot with stores, independent audit | Not done |
 
