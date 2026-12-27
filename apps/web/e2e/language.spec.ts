@@ -95,12 +95,21 @@ for (const language of ["en", "vi"] as const) {
     await createStore(page, language);
     await page.goto("/app/dashboard");
     await expectOneLanguage(page, language);
+    // the guide is in the menu, and opens beside the work
+    const guide = page.getByRole("link", { name: text["docs.title"], exact: true });
+    await expect(guide).toBeVisible();
+    await expect(guide).toHaveAttribute("href", "/docs");
+    await expect(guide).toHaveAttribute("target", "_blank");
     // the button also fits next to the store's name on a phone
     await page.setViewportSize({ width: 375, height: 812 });
     await page.reload();
     await expect(page.getByRole("button", { name: text["common.account"], exact: true })).toBeInViewport({ ratio: 1 });
     // the sidebar's room closes in 200 ms
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { timeout: 5_000 }).toBe(375);
+
+    await page.getByRole("banner").getByRole("button", { name: text["common.openMenu"], exact: true }).click();
+    await expect(guide).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // the same button in the dashboard, and back on the landing page
     const other = language === "en" ? "vi" : "en";
@@ -170,7 +179,7 @@ test("the landing page keeps to the product: no links to nowhere, no words about
     await page.goto("/");
     const html = await page.content();
     const links = await page.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
-    expect([...new Set(links)].sort()).toEqual(["#how-it-works", "#product", "#top", "/login"]);
+    expect([...new Set(links)].sort()).toEqual(["/#how-it-works", "/#product", "/#top", "/docs", "/login"]);
     for (const id of ["how-it-works", "product", "top"]) await expect(page.locator(`#${id}`)).toHaveCount(1);
     const visible = (await page.locator("body").innerText()) + (await page.title());
     expect(visible).not.toMatch(/github|\bdemo\b|testnet|₫|\bVND\b|\bwallet\b|\bví\b|escrow|ký quỹ|on-chain|blockchain|\barc\b|circle/i);
@@ -179,5 +188,29 @@ test("the landing page keeps to the product: no links to nowhere, no words about
     if (language === "vi") await expect(page.locator("#product")).toContainText(`, ${Number(part("day"))} thg ${Number(part("month"))}`);
     expect(visible).not.toMatch(/zalo/i); // hardly known outside Vietnam
     expect(html).not.toMatch(/href="[^"]*(github|circle\.com|arc\.network|arcscan)/i);
+  }
+});
+
+test("the user guide is one press away, in both languages, and names the buttons as the app does", async ({ page }) => {
+  for (const language of ["en", "vi"] as const) {
+    const text = CATALOG[language];
+    await setLanguage(page, language);
+    await page.goto("/");
+    await page.getByRole("navigation", { name: text["landing.nav"] }).getByRole("link", { name: text["docs.nav"], exact: true }).click();
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(text["docs.title"]!);
+    await expectOneLanguage(page, language);
+    // every entry of the contents leads to a section, and no name was left unfilled
+    const contents = page.getByRole("navigation", { name: text["docs.contents"] }).getByRole("link");
+    const targets = await contents.evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+    expect(targets).toHaveLength(7);
+    for (const id of targets) await expect(page.locator(`section${id}`)).toHaveCount(1);
+    expect(await page.locator("main").innerText()).not.toMatch(/[{}]|docs\./);
+    await expect(page.locator("#orders strong").first()).toHaveText(text["buy.approve"]!);
+    await page.getByText(text["docs.help.code"]!).click();
+    await expect(page.getByText(text["docs.help.codeAnswer"]!)).toBeVisible();
+    // and back to a part of the landing page
+    await page.getByRole("navigation", { name: text["landing.nav"] }).getByRole("link", { name: text["landing.how"], exact: true }).click();
+    await expect(page).toHaveURL(/\/#how-it-works$/);
   }
 });

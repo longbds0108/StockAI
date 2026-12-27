@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { LINKS } from "@/lib/links";
 import { Logo } from "./Logo";
 
-type Labels = Record<"home" | "nav" | "openMenu" | "closeMenu" | "product" | "how" | "logIn" | "getStarted" | "language", string>;
+type Labels = Record<"home" | "nav" | "openMenu" | "closeMenu" | "product" | "how" | "docs" | "logIn" | "getStarted" | "language", string>;
 
 /** Labels come from the server, so the browser does not download both catalogs. */
 export function Navbar({ labels, language }: { labels: Labels; language: "en" | "vi" }) {
@@ -23,6 +24,7 @@ export function Navbar({ labels, language }: { labels: Labels; language: "en" | 
   const items = [
     { label: labels.product, href: LINKS.product },
     { label: labels.how, href: LINKS.how },
+    { label: labels.docs, href: LINKS.docs },
   ];
 
   useEffect(() => {
@@ -39,9 +41,9 @@ export function Navbar({ labels, language }: { labels: Labels; language: "en" | 
   return (
     <header className={`sticky top-0 z-50 border-b transition-colors duration-200 ${scrolled || open ? "border-line-soft bg-white" : "border-transparent"}`}>
       <nav className="container-page flex h-16 items-center gap-2 md:h-[72px]" aria-label={labels.nav}>
-        <a href="#top" aria-label={labels.home} onClick={() => setOpen(false)} className="mr-auto inline-flex min-h-11 items-center md:mr-8">
+        <Link href="/#top" aria-label={labels.home} onClick={() => setOpen(false)} className="mr-auto inline-flex min-h-11 items-center md:mr-8">
           <Logo />
-        </a>
+        </Link>
 
         <ul className="mr-auto hidden items-center gap-2 md:flex">
           {items.map((item) => (

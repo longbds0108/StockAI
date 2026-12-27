@@ -7,6 +7,7 @@ export async function Footer() {
   const links = [
     [t("landing.product"), LINKS.product],
     [t("landing.how"), LINKS.how],
+    [t("docs.nav"), LINKS.docs],
     [t("landing.logIn"), LINKS.login],
   ];
   return (

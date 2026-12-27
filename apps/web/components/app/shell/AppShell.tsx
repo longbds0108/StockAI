@@ -5,7 +5,8 @@ import { Portal } from "@/components/ui/Portal";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { BookOpen, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { LINKS } from "@/lib/links";
 import { Logo, LogoMark } from "@/components/marketing/Logo";
 import { CompanionProvider } from "@/components/app/companion/Companion";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -63,7 +64,8 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
               ))}
             </ul>
           </nav>
-          <div className="border-t border-line-soft p-3">
+          <div className="space-y-1 border-t border-line-soft p-3">
+            <GuideLink collapsed={collapsed} />
             <button
               onClick={toggle}
               className={`side-link w-full ${collapsed ? "justify-center px-0" : ""}`}
@@ -127,6 +129,17 @@ function SectionLink({ section, active, collapsed }: { section: NavSection; acti
   );
 }
 
+/** The user guide, in its own tab so that the work here stays open. */
+function GuideLink({ collapsed = false, className = "" }: { collapsed?: boolean; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <a href={LINKS.docs} target="_blank" rel="noopener" aria-label={collapsed ? t("docs.title") : undefined} data-tip={collapsed ? t("docs.title") : undefined} className={`side-link ${collapsed ? "justify-center px-0" : ""} ${className}`}>
+      <BookOpen size={18} strokeWidth={1.8} className="shrink-0" />
+      {!collapsed && <span className="truncate">{t("docs.title")}</span>}
+    </a>
+  );
+}
+
 /** The pages of one section, side by side. Plain links, so they work without JavaScript. */
 function SectionTabs({ section, path }: { section: NavSection; path: string }) {
   const { t } = useI18n();
@@ -178,6 +191,7 @@ function MobileDrawer({ open, onClose, sections, here, storeName }: { open: bool
               )}
             </div>
           ))}
+          <GuideLink className="h-11" />
         </nav>
       </div>
     </div>
