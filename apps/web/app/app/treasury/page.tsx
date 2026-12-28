@@ -1,11 +1,11 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import Link from "next/link";
-import { Banknote, ChevronDown, ExternalLink, Lock, Unplug } from "lucide-react";
+import { Banknote, ChevronDown, Lock, Unplug } from "lucide-react";
 import { ChainRef } from "@/components/app/chain/Address";
 import { OperationList } from "@/components/app/chain/OperationList";
 import { ChangeLimits, Deposit, FreezeSwitch, ReconcileButton, SupplierWalletSwitch, SwitchWorker, SyncButton, Withdraw } from "@/components/app/chain/VaultActions";
 import { VaultSetup, vaultStep } from "@/components/app/chain/VaultSetup";
-import { FAUCET } from "@/lib/links";
+import { WalletAddress } from "@/components/app/chain/WalletAddress";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -190,15 +190,14 @@ async function OwnerWalletCard({ d, signer, balance }: { d: TreasuryDto; signer:
   const { t, fmt } = await getI18n();
   const w = d.wallet!;
   return (
-    <section className="app-card" aria-label={t("treasury.ownerWallet")}>
+    <section id="wallet" className="app-card scroll-mt-28" aria-label={t("treasury.ownerWallet")}>
       <div className="card-head">
         <h2 className="card-title">{t("treasury.ownerWallet")}</h2>
         <span className="badge badge-success badge-dot">{t("treasury.created")}</span>
       </div>
       <div className="space-y-4 px-5 py-5 sm:px-6">
-        <div className="flex items-baseline justify-between gap-4 text-[13.5px]"><span className="text-muted">{t("treasury.walletBalance")}</span><span className="num text-[16px] font-[620]">{balance === null ? t("treasury.balanceUnknown") : fmt.money(balance, "USDC")}</span></div>
-        <div><p className="label">{t("treasury.walletAddress")}</p><ChainRef value={w.address} explorerUrl={w.explorerUrl} /></div>
-        {!d.local && <a className="inline-flex items-center gap-1 text-[12.5px] font-[560] text-primary hover:text-primary-hover" href={FAUCET} target="_blank" rel="noopener noreferrer">{t("treasury.getTestUsdcCircleFaucet")}{" "}<ExternalLink size={13} /></a>}
+        <div className="flex items-baseline justify-between gap-4 text-[13.5px]"><span className="text-muted">{t("treasury.walletBalance")}</span><span className="num text-[20px] font-[660]">{balance === null ? t("treasury.balanceUnknown") : fmt.money(balance, "USDC")}</span></div>
+        <WalletAddress address={w.address} explorerUrl={w.explorerUrl} faucet={!d.local} />
         <p className="border-t border-line-soft pt-4 text-[13px] leading-relaxed text-muted">{signer ? <>{t("wallet.payHint")} {t("wallet.emailIsKey")}</> : t("treasury.noSignerHere")}</p>
       </div>
     </section>

@@ -45,7 +45,7 @@ export const GUIDE: GuideSection[] = [
     id: "money",
     icon: Wallet,
     title: "docs.money",
-    steps: [{ text: "docs.money.1", names: { page: "nav.vault", wallet: "wallet.createButton" } }, { text: "docs.money.2" }, { text: "docs.money.3", names: { create: "treasury.createVault", deposit: "treasury.deposit", limits: "treasury.setLimits" } }],
+    steps: [{ text: "docs.money.1", names: { page: "nav.vault", wallet: "wallet.createButton" } }, { text: "docs.money.2", names: { page: "common.overview", receive: "receive.button" } }, { text: "docs.money.3", names: { create: "treasury.createVault", deposit: "treasury.deposit", limits: "treasury.setLimits" } }],
     notes: [{ text: "docs.money.test" }, { text: "docs.money.limits" }],
   },
   {

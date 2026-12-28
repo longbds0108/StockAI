@@ -3,7 +3,7 @@
 import { useI18n } from "@/lib/i18n/client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store, Wallet } from "lucide-react";
 import { LogoMark } from "@/components/marketing/Logo";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { Menu, menuItemClass } from "@/components/ui/Menu";
@@ -57,7 +57,7 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
           <StoreSwitcher stores={stores} store={store} />
           <LanguageToggle language={language} label={t("region.language")} />
           <div className="shrink-0">
-            <Profile user={user} signOut={signOut} />
+            <Profile user={user} walletAddress={store.walletAddress ?? null} signOut={signOut} />
           </div>
         </div>
       </div>
@@ -138,7 +138,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
   );
 }
 
-function Profile({ user, signOut }: { user: ShellUser; signOut: () => Promise<void> }) {
+function Profile({ user, walletAddress, signOut }: { user: ShellUser; walletAddress: string | null; signOut: () => Promise<void> }) {
   const { t } = useI18n();
   const initial = user.email.trim().charAt(0).toUpperCase();
   return (
@@ -155,6 +155,11 @@ function Profile({ user, signOut }: { user: ShellUser; signOut: () => Promise<vo
             <p className="text-[12px] text-muted">{user.roleLabel}</p>
           </div>
           <div className="my-1 h-px bg-line-soft" />
+          {walletAddress && (
+            <Link href="/app/treasury#wallet" onClick={close} className={menuItemClass}>
+              <Wallet size={15} className="text-muted" />{" "}{t("nav.myWallet")}<span className="ml-auto font-mono text-[12px] text-muted">{walletAddress.slice(0, 6)}…{walletAddress.slice(-4)}</span>
+            </Link>
+          )}
           <Link href="/app/settings" onClick={close} className={menuItemClass}>
             <Settings size={15} className="text-muted" />{" "}{t("common.settings")}
           </Link>

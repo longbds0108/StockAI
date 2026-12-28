@@ -1,7 +1,9 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
+import { Suspense } from "react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowRight, ClipboardList, PackageMinus, PackagePlus, ScanLine, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { MyMoney } from "@/components/app/chain/MyMoney";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { percent } from "@/components/app/finance/MoneyText";
 import { RevenueTrend } from "@/components/app/finance/RevenueTrend";
@@ -81,6 +83,9 @@ export default async function DashboardPage() {
 
       {/* an empty store has one job: the setup above */}
       {!path && (setup.products > 0 || orders.mine.length + orders.waiting.length > 0) && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
+
+      {/* the balance is read from the chain; the page does not wait for it */}
+      {store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") && <Suspense fallback={null}><MyMoney access={access} /></Suspense>}
 
       <section aria-label={t("dashboard.keyFigures")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure href="/app/inventory?filter=low"><MetricCard icon={PackageMinus} label={t("dashboard.stockState")} value={known ? String(todos.out + todos.low) : "—"} muted={!known} note={known ? t("dashboard.stockStateNote", { out: todos.out, low: todos.low }) : t("dashboard.noStockFiguresYetDoA")} /></Figure>

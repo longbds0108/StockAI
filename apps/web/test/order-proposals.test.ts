@@ -36,7 +36,7 @@ async function lowStock() {
   const today = localToday(store.timezone);
   for (let i = 1; i <= 21; i++) await recordDailySales(access, { date: addDays(today, -i), deductStock: false, lines: [{ productId: cola.id, qty: 9 + (i % 3) }] });
   await fc.requestForecastRun(access);
-  await drainForecastJobs({ db: getDb() });
+  await drainForecastJobs({ db: getDb() }, 500); // other test files may have left jobs in the queue
   const quote = async (name: string, unitPriceMinor: string, moqUnits: number, confirm = true) => {
     const s = await createSupplier(access, { name });
     const q = await quotes.createQuote(access, { supplierId: s.id, expiresAt: new Date(Date.now() + 9 * 86_400_000).toISOString(), shippingFeeMinor: "0", lines: [{ productId: cola.id, unitPriceMinor, moqUnits, leadDays: 2 }] });

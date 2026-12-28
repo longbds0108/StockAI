@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Hex } from "viem";
 import { makeTextPdf, SYNTHETIC_INVOICE_LINES } from "@stockai/documents/fixtures";
 import { addBrowserWallet, agreeOrder, fits, newArcStore, openLink, openTreasury, orderState, plusDays, proveSupplierWallet, refusal, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
 import { uploadInvoice } from "../upload";
@@ -96,6 +97,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     expect(total).toBeLessThan(1_500_000n);
   });
   let link = "";
+  let ownerWallet: Hex = "0x";
   await test.step("13: approval, and the supplier agrees to exactly that order", async () => {
     link = await agreeOrder(page, supplier, orderId);
     // the supplier hears that the wallet is confirmed through a link of its own, and this page offers no wallet
@@ -108,6 +110,7 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
 
   await test.step("14–17: wallet by email code, vault, deposit, limits", async () => {
     const wallet = await openTreasury(page, 5_000_000n);
+    ownerWallet = wallet;
     await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("3"), review: "3,00 USDC", twice: true });
     await expect(page.getByText("3,00 USDC").first()).toBeVisible();
     expect(await usdcOf(wallet)).toBe(2_000_000n);
@@ -200,9 +203,9 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await shot(page, "06-transactions");
   });
 
+  const shown = (v: bigint) => `${(Number(v) / 1e6).toFixed(6).replace(/0+$/, "").replace(/^(\d+\.\d?)$/, (s) => s.padEnd(4, "0")).replace(".", ",")} USDC`;
   await test.step("28: finance and dashboard use the vault's real balance", async () => {
-    const left = 3_000_000n - total;
-    const text = `${(Number(left) / 1e6).toFixed(6).replace(/0+$/, "").replace(/^(\d+\.\d?)$/, (s) => s.padEnd(4, "0")).replace(".", ",")} USDC`;
+    const text = shown(3_000_000n - total);
     for (const url of ["/app/finance?tab=budget", "/app/dashboard"]) {
       await page.goto(url);
       const budget = page.getByRole("region", { name: "Ngân sách nhập hàng" });
@@ -211,6 +214,31 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
       await fits(page);
       await shot(page, `07-${url.split("/").pop()!.split("?")[0]}`);
     }
+  });
+  await test.step("29: the owner sees all their money, and the wallet's address with its code", async () => {
+    await page.goto("/app/dashboard");
+    const mine = page.getByRole("region", { name: "Tiền của bạn" });
+    const wallet = await usdcOf(ownerWallet);
+    await expect(mine.getByTestId("money-total")).toHaveText(shown(wallet + 3_000_000n - total));
+    await expect(mine).toContainText(shown(wallet));
+    await mine.getByRole("button", { name: "Nhận USDC" }).click();
+    const receive = page.getByRole("dialog", { name: "Nhận USDC" });
+    await expect(receive.locator("code")).toHaveText(ownerWallet);
+    await expect(receive.getByRole("img", { name: "Mã QR địa chỉ ví của bạn" })).toBeVisible();
+    await shot(page, "08-receive");
+    await receive.getByRole("button", { name: "Đóng" }).click();
+    await page.getByRole("button", { name: "Tài khoản" }).click();
+    await page.getByRole("link", { name: /Ví của tôi/ }).click();
+    await expect(page.getByRole("region", { name: "Ví chủ cửa hàng" }).getByRole("img", { name: "Mã QR địa chỉ ví của bạn" })).toBeVisible();
+    await fits(page);
+    await shot(page, "09-wallet");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fits(page);
+    await shot(page, "09-wallet-phone");
+    await page.goto("/app/dashboard");
+    await expect(mine.getByTestId("money-total")).toBeVisible();
+    await fits(page);
+    await shot(page, "10-money-phone");
   });
   await other.close();
 });
