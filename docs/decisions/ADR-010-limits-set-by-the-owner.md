@@ -2,7 +2,9 @@
 
 - Date: 2026-12-28. Asked for by the owner: a store that buys more must not be stopped by a fixed number.
 - Changes: ADR-006 section 4.2 and answer N3 (ceilings of 2, 4, 8 and 4 USDC fixed at deployment).
-- Status: the code is ready. The new factory is **not deployed**; that transaction needs the owner's separate approval.
+- Status: released on 2026-12-28. The owner deployed the factory `0x51fbe2066000e286da7c28e3b0762c1b723d89e9` (block
+  79645568, `contracts/deployments/arc-testnet.json`); the web app and the payment worker use it. No vault has been
+  created from it yet.
 
 ## Decision
 

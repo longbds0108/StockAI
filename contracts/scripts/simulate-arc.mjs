@@ -12,10 +12,19 @@ const call = async (method, params) => {
 if (Number(await call("eth_chainId", [])) !== 5042002) throw new Error("this is not Arc Testnet");
 const artifact = JSON.parse(readFileSync(new URL("../out/ArcSmoke.sol/ArcSmoke.json", import.meta.url), "utf8"));
 // eth_call needs a sender that holds 3 test USDC: any recent sender does. Nothing is taken from it.
-const block = await call("eth_getBlockByNumber", ["latest", true]);
+// One block can be empty or hold only small wallets, so it looks back over a few.
+const latest = Number(await call("eth_blockNumber", []));
+const seen = new Set();
 let from;
-for (const { from: a } of block.transactions) if (BigInt(await call("eth_getBalance", [a, "latest"])) > 4n * 10n ** 18n) { from = a; break; }
-if (!from) throw new Error("no recent sender with enough test USDC in this block; run it again");
+for (let n = latest; !from && n > latest - 40 && n >= 0; n--) {
+  const block = await call("eth_getBlockByNumber", [`0x${n.toString(16)}`, true]);
+  for (const { from: a } of block?.transactions ?? []) {
+    if (seen.has(a)) continue;
+    seen.add(a);
+    if (BigInt(await call("eth_getBalance", [a, "latest"])) > 4n * 10n ** 18n) { from = a; break; }
+  }
+}
+if (!from) throw new Error("no sender with enough test USDC in the last 40 blocks; run it again");
 const out = await call("eth_call", [{ from, value: `0x${(3n * 10n ** 18n).toString(16)}`, data: artifact.bytecode.object }, "latest"]);
 const [supplier, owner, free, locked, balance, number] = out.slice(2).match(/.{64}/g).map((x) => BigInt(`0x${x}`));
 const usdc = (v) => Number(v) / 1e6;

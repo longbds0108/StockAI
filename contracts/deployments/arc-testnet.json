@@ -13,5 +13,20 @@
     "compiler": "solc 0.8.30, optimizer 200, shanghai",
     "commit": "4628be1be5047c230505559a26b9836c628527db",
     "explorer": "https://explorer.testnet.arc.io/tx/0xb829958945e9d274513ca1229910be43496d3e9a1d933436388abeac38beb835"
+  },
+  {
+    "contract": "MerchantVaultFactory",
+    "chainId": 5042002,
+    "address": "0x51fbe2066000e286da7c28e3b0762c1b723d89e9",
+    "transaction": "0x94348ee94320577aa9ea66f5f2ae67c7e6525b92c7b6b6f503bb0156d0b15c04",
+    "block": 79645568,
+    "deployer": "0x67fe208a93503713d51375dd8b00ccb93da2fd4a",
+    "constructorArgs": [
+      "0x3600000000000000000000000000000000000000",
+      "(999999999000000, 999999999000000, 999999999000000, 999999999000000)"
+    ],
+    "compiler": "solc 0.8.30, optimizer 200, shanghai",
+    "commit": "69911c367916ab55b4591a68f36353f923300a1b",
+    "explorer": "https://explorer.testnet.arc.io/tx/0x94348ee94320577aa9ea66f5f2ae67c7e6525b92c7b6b6f503bb0156d0b15c04"
   }
 ]
