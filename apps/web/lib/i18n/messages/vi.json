@@ -113,7 +113,6 @@
   "banner.createOwn": "Tạo cửa hàng của bạn",
   "banner.sample": "Cửa hàng mẫu.",
   "banner.sampleWhy": "Số liệu giả lập để tập thử, không phải số liệu thật.",
-  "banner.testMoney": "Thanh toán ở đây dùng USDC thử nghiệm, không phải tiền thật.",
   "banner.toOwn": "Về {name}",
   "budget.available": "Tiền hiện có",
   "budget.availableHint": "Số tiền bạn dành để nhập hàng lúc này. StockAI không đọc tài khoản ngân hàng.",

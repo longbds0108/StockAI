@@ -113,7 +113,6 @@
   "banner.createOwn": "Create your own store",
   "banner.sample": "Sample store.",
   "banner.sampleWhy": "Made-up figures for practice, not real figures.",
-  "banner.testMoney": "Payments here use test USDC, which has no real value.",
   "banner.toOwn": "Go to {name}",
   "budget.available": "Available money",
   "budget.availableHint": "The money you set aside for stock now. StockAI does not read your bank account.",

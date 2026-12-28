@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useSwitchStore } from "./switch-store";
 import type { ShellStore } from "./Header";
 
-/** Says at all times which kind of store is open: the sample store, with the way out of it, or a real one that works with test USDC. */
+/** Says at all times that the sample store is open, with the way out of it. A real store has no banner; test money is named where money is shown. */
 export function StoreBanner({ store, stores }: { store: ShellStore; stores: ShellStore[] }) {
   const { t } = useI18n();
   const change = useSwitchStore(store.id);
@@ -20,6 +20,5 @@ export function StoreBanner({ store, stores }: { store: ShellStore; stores: Shel
       </div>
     );
   }
-  if (store.mode !== "ARC_TESTNET") return null;
-  return <div data-testid="store-banner" className="border-t border-line-soft bg-canvas px-4 py-1.5 text-center text-[12px] text-muted sm:px-6">{t("banner.testMoney")}</div>;
+  return null;
 }
