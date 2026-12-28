@@ -180,10 +180,12 @@ export async function viewSupplierLink(token: string) {
   const escrow = stale ? null : await supplierEscrow(link.storeId, order.id);
   /** this store holds the money first, so the supplier waits for that before sending goods */
   const holdsFirst = store.mode === "ARC_TESTNET";
-  if (answer) return { state: "ANSWERED" as const, answer, region, holdsFirst, order: view, escrow };
-  if (escrow) return { state: "FOLLOW" as const, answer: null, region, holdsFirst, order: view, escrow };
+  /** the supplier still has to prove where the money goes. Only a yes or no: this link never shows or changes an address (ADR-006 section 7) */
+  const needsWallet = holdsFirst && !escrow && order.currency === "USDC" && (await db.supplierWallet.count({ where: { storeId: link.storeId, supplierId: order.supplierId, status: "VERIFIED" } })) === 0;
+  if (answer) return { state: "ANSWERED" as const, answer, region, holdsFirst, needsWallet, order: view, escrow };
+  if (escrow) return { state: "FOLLOW" as const, answer: null, region, holdsFirst, needsWallet, order: view, escrow };
   if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
-  return { state: "OPEN" as const, answer: null, region, holdsFirst, order: view, escrow: null };
+  return { state: "OPEN" as const, answer: null, region, holdsFirst, needsWallet, order: view, escrow: null };
 }
 
 /**

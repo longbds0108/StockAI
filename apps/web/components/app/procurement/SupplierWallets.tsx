@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Link2 } from "lucide-react";
 import { SupplierWalletSwitch } from "@/components/app/chain/VaultActions";
 import { ChainRef } from "@/components/app/chain/Address";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
 import { SendText } from "@/components/ui/SendText";
 import { apiWrite, type ApiError } from "@/lib/client/api";
 import type { OwnerSigner } from "@/lib/client/owner-wallet";
@@ -32,6 +33,7 @@ export function SupplierWalletRequest({ storeId, supplierId, tone = "primary" }:
   return (
     <div className="space-y-3">
       <ErrorBox error={error} />
+      {link && <AutoRefresh seconds={20} />}
       <p className="text-[13px] leading-relaxed text-muted">{t("swallet.requestHint")}</p>
       {!link && <button type="button" className={`btn btn-${tone}`} disabled={busy} onClick={ask}><Link2 size={16} />{t("swallet.request")}</button>}
       {link && (

@@ -98,6 +98,12 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
   let link = "";
   await test.step("13: approval, and the supplier agrees to exactly that order", async () => {
     link = await agreeOrder(page, supplier, orderId);
+    // the supplier hears that the wallet is confirmed through a link of its own, and this page offers no wallet
+    await expect(supplier.locator('[data-step="wallet"]')).toHaveAttribute("data-state", "now");
+    await expect(supplier.getByText("Cửa hàng sẽ gửi bạn một liên kết riêng")).toBeVisible();
+    await expect(supplier.getByRole("button", { name: "Kết nối ví" })).toHaveCount(0);
+    // the owner can ask for it at once, before their own vault is ready
+    await expect(page.getByTestId("pay-readiness").getByRole("button", { name: "Yêu cầu ví" })).toBeVisible();
   });
 
   await test.step("14–17: wallet by email code, vault, deposit, limits", async () => {
@@ -121,7 +127,14 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
     await shot(page, "02-treasury");
   });
 
-  await test.step("18: the supplier's wallet", () => proveSupplierWallet(page, supplier, supplierId, supplierWallet));
+  await test.step("18: the supplier's wallet", async () => {
+    await proveSupplierWallet(page, supplier, supplierId, supplierWallet);
+    // the order link no longer names that step
+    await supplier.goto("about:blank");
+    await supplier.goto(link);
+    await expect(supplier.locator('[data-step="held"]')).toHaveAttribute("data-state", "now");
+    await expect(supplier.locator('[data-step="wallet"]')).toHaveCount(0);
+  });
 
   await test.step("19: over the limit nothing is signed; the limit is changed right there, then the owner authorizes", async () => {
     await page.goto(`/app/orders/${orderId}`);

@@ -60,6 +60,13 @@ export async function PayReadiness({ access, order: o, e, email, again }: { acce
         })}
       </ul>
       {first && <div className="space-y-3 rounded-xl bg-canvas p-4">{fix()}</div>}
+      {/* the supplier needs time for this, so it does not wait until the owner's own steps are done */}
+      {d.configured && first !== "SUPPLIER_WALLET" && first !== "TOO_LARGE" && has("SUPPLIER_WALLET") && (
+        <div className="space-y-3 rounded-xl bg-canvas p-4">
+          <h3 className="text-[14px] font-[620]">{t("ready.walletMeanwhile", { name: o.supplier.name })}</h3>
+          <SupplierWalletRequest storeId={access.storeId} supplierId={o.supplier.id} tone="ghost" />
+        </div>
+      )}
       {!first && !signer && <p className="alert-info">{t("treasury.noSignerHere")}</p>}
     </div>
   );

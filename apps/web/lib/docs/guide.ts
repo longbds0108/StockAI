@@ -34,6 +34,7 @@ export const GUIDE: GuideSection[] = [
     steps: [
       { text: "docs.orders.1", names: { approve: "buy.approve" } },
       { text: "docs.orders.2", names: { link: "orders.createConfirmationLink" } },
+      { text: "docs.orders.wallet", names: { ask: "swallet.request", allow: "treasury.allow" } },
       { text: "docs.orders.3", names: { hold: "escrow.authorize" } },
       { text: "docs.orders.4", names: { receive: "common.receiveGoods" } },
       { text: "docs.orders.5", names: { pay: "escrow.accept", report: "report.open" } },

@@ -6,6 +6,7 @@ import { useHashToken } from "@/lib/client/hash-token";
 import type { viewSupplierLink } from "@/lib/server/services/supplier-links";
 import { SupplierAnswerForm } from "./SupplierAnswerForm";
 import { SupplierEscrow } from "./SupplierEscrow";
+import { SupplierNext } from "./SupplierNext";
 import { SupplierSteps } from "./SupplierSteps";
 
 export type View = Awaited<ReturnType<typeof viewSupplierLink>>;
@@ -89,7 +90,7 @@ function Order({ view, token }: { view: View; token: string }) {
         <p className="mt-1 text-[14px] text-muted">{t("orders.to", { supplierName: o.supplierName })}</p>
       </header>
 
-      {view.holdsFirst && at !== null && <SupplierSteps at={at} />}
+      {view.holdsFirst && at !== null && <SupplierSteps at={at} needsWallet={view.needsWallet} />}
       {/* once the money is held the next step is above the goods; before that the supplier reads the order first */}
       {view.escrow ? <SupplierEscrow first={view.escrow} token={token} onState={setState} /> : null}
       <section className="app-card overflow-x-auto p-4">
@@ -129,14 +130,14 @@ function Order({ view, token }: { view: View; token: string }) {
 
       {view.state === "OPEN" ? (
         <section className="app-card p-4">
-          <SupplierAnswerForm token={token} order={o} holdsFirst={view.holdsFirst} onConfirmed={() => setConfirmed(true)} />
+          <SupplierAnswerForm token={token} order={o} next={view} onConfirmed={() => setConfirmed(true)} />
         </section>
       ) : view.state === "ANSWERED" && !view.escrow ? (
         <div role="status" className="space-y-1.5 rounded-xl bg-primary-light p-4 text-[14px] leading-relaxed">
           {view.answer.decision === "CHANGE_REQUESTED" ? <p>{t("sup.changeSent")}</p> : (
             <>
               <p>{t("orders.youThisOrderAtThankYou", { value: view.answer.decision === "CONFIRMED" ? t("orders.confirmed") : t("orders.declined2"), value2: fmt.dateTime(view.answer.at) })}</p>
-              {view.answer.decision === "CONFIRMED" && <p>{t(view.holdsFirst ? "sup.nextHeld" : "sup.nextShip")}</p>}
+              {view.answer.decision === "CONFIRMED" && <SupplierNext {...view} />}
             </>
           )}
         </div>
