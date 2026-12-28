@@ -6,8 +6,6 @@ Trang web: https://stockai.fun. Bản trên web, có cả tiếng Anh: https://s
 
 ## Dành cho chủ cửa hàng
 
-**Muốn xem thử trước?** Khi tạo cửa hàng, chọn **Mở cửa hàng mẫu**. Hàng hóa và số bán có sẵn, không cần ví và không cần USDC.
-
 **Lần đầu**
 
 1. Đăng nhập bằng Google hoặc mã gửi qua email, rồi tạo cửa hàng.

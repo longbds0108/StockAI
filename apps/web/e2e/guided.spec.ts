@@ -9,6 +9,14 @@ async function signUp(page: Page) {
   await enterCode(page);
 }
 const stores = async (page: Page) => (await (await page.request.get("/api/v1/stores")).json()).data as { id: string; isSynthetic: boolean }[];
+/** Nothing offers a sample store any more; the ones people already have must keep working. */
+async function openSample(page: Page) {
+  const origin = new URL(page.url()).origin;
+  const made = await page.request.post("/api/v1/stores/demo", { headers: { origin, "idempotency-key": randomUUID() }, data: { language: "vi", timezone: "Asia/Ho_Chi_Minh" }, timeout: 45_000 });
+  expect(made.status()).toBe(201);
+  await page.request.post("/app/switch", { headers: { origin }, multipart: { storeId: (await made.json()).data.storeId } });
+  await page.goto("/app/dashboard");
+}
 const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 test("setup guide: store, products, budget; leaving half-way comes back to the missing step; then the path to the first order", async ({ page }) => {
@@ -84,8 +92,9 @@ test("setup guide: store, products, budget; leaving half-way comes back to the m
 
 test("sample store: from a suggestion to an approved order on one page, and the next step is always named", async ({ page }) => {
   await signUp(page);
-  await page.getByRole("button", { name: "Mở cửa hàng mẫu" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/, { timeout: 45_000 });
+  await expect(page.getByLabel("Tên cửa hàng")).toBeVisible();
+  await expect(page.getByRole("button", { name: /mẫu/ })).toHaveCount(0);
+  await openSample(page);
   await expect(page.getByTestId("demo-guide")).toContainText("DEMO");
   await expect(page.getByText("không phải số liệu thật", { exact: false }).first()).toBeVisible();
   const [store] = await stores(page);
@@ -127,10 +136,8 @@ test("sample store: from a suggestion to an approved order on one page, and the 
   await page.getByTestId("next-actions").getByRole("link", { name: "Gửi nhà cung cấp" }).click();
   await expect(page).toHaveURL(/\/app\/orders\/[0-9a-f-]{36}$/);
 
-  // a second press does not make a second sample store
-  await page.goto("/onboarding");
-  await page.getByRole("button", { name: "Mở cửa hàng mẫu" }).click();
-  await expect(page).toHaveURL(/\/app\/dashboard/);
+  // asking again does not make a second sample store
+  await openSample(page);
   expect(await stores(page)).toHaveLength(1);
   // the sample store always says what it is, and offers the way to a store of one's own
   await expect(page.getByTestId("store-banner")).toContainText("Cửa hàng mẫu");

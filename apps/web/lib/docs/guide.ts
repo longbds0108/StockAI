@@ -19,7 +19,6 @@ export const GUIDE: GuideSection[] = [
     icon: Rocket,
     title: "docs.start",
     steps: [{ text: "docs.start.1" }, { text: "docs.start.2" }, { text: "docs.start.3", names: { page: "common.overview" } }, { text: "docs.start.4", names: { count: "first.count.do", sales: "first.sales.do", price: "first.price.do", order: "first.order.do" } }],
-    notes: [{ text: "docs.start.sample", names: { sample: "demo.open" } }],
   },
   {
     id: "daily",
