@@ -53,6 +53,7 @@ function Proof({ request, token }: { request: Request; token: string }) {
   const { t, fmt } = useI18n();
   const wallets = useBrowserWallets();
   const [step, setStep] = useState<{ address: Address; message: string } | null>(null);
+  const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +71,9 @@ function Proof({ request, token }: { request: Request; token: string }) {
     setBusy(false);
   }
   const pick = () => run(async () => {
-    const address = await connect(wallets.wallet!);
+    const address = await connect(wallets.wallet!, asked);
+    setAsked(true);
+    setStep(null);
     const r = await load(token, address);
     if (!r.data?.message) return r.code ?? "INTERNAL";
     setStep({ address, message: r.data.message });
@@ -78,7 +81,10 @@ function Proof({ request, token }: { request: Request; token: string }) {
   const sign = () => run(async () => {
     const signature = await signMessage(wallets.wallet!, step!.address, step!.message);
     const r = await apiWrite("POST", "/api/v1/supplier-wallet", { address: step!.address, signature }, { key: crypto.randomUUID(), bearer: token });
-    if (!r.ok) return r.error.code;
+    if (!r.ok) {
+      if (r.error.code === "WALLET_ROLE_TAKEN") setStep(null); // signing again with this wallet cannot help
+      return r.error.code;
+    }
     setDone(true);
   });
 
@@ -99,7 +105,7 @@ function Proof({ request, token }: { request: Request; token: string }) {
           <>
             <p className="flex gap-2 text-[13.5px] leading-relaxed"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /><span>{t("sw.free")} {t("sw.never")}</span></p>
             {error && <p role="alert" className="alert-error">{error}</p>}
-            <WalletChoice state={wallets} />
+            <WalletChoice state={{ ...wallets, choose: (id) => { wallets.choose(id); setStep(null); setAsked(false); setError(null); } }} />
             {step && (
               <>
                 <div><p className="label">{t("sw.address")}</p><code className="block break-all rounded-lg bg-canvas px-3 py-2 text-[13px]">{step.address}</code></div>
@@ -108,7 +114,7 @@ function Proof({ request, token }: { request: Request; token: string }) {
             )}
             {wallets.wallet && <div className="flex flex-wrap items-center gap-3">
               {step && <button type="button" className="btn btn-primary" disabled={busy} onClick={sign}>{t("sw.sign")}</button>}
-              <button type="button" className={`btn ${step ? "btn-quiet" : "btn-primary"}`} disabled={busy || !wallets.wallet} onClick={pick}>{t(step ? "bw.choose" : "bw.connect")}</button>
+              <button type="button" className={`btn ${step ? "btn-quiet" : "btn-primary"}`} disabled={busy || !wallets.wallet} onClick={pick}>{t(asked ? "bw.other" : "bw.connect")}</button>
               {busy && <span role="status" className="flex items-center gap-2 text-[13px] text-muted"><Loader2 size={16} className="animate-spin" />{t("sw.busy")}</span>}
             </div>}
           </>

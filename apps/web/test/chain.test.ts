@@ -274,8 +274,14 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     // a signature for another link, another signer, and a reserved address
     await expectCode(proveWallet({ token: second, address, signature }), "SIGNATURE_INVALID");
     await expectCode(proveWallet({ token: second, address, signature: await resolver.signMessage({ message: await text(second) }) }), "SIGNATURE_INVALID");
-    const own = (await viewWalletRequest({ token: second, address: resolver.account.address })).message!;
-    await expectCode(proveWallet({ token: second, address: resolver.account.address, signature: await resolver.signMessage({ message: own }) }), "VALIDATION_FAILED");
+    // the resolver is told before signing, and refused after it as well
+    const reserved = resolver.account.address;
+    await expectCode(viewWalletRequest({ token: second, address: reserved }), "WALLET_ROLE_TAKEN");
+    const own = (await text(second)).replace(address, reserved);
+    expect(own).toContain(reserved);
+    await expectCode(proveWallet({ token: second, address: reserved, signature: await resolver.signMessage({ message: own }) }), "WALLET_ROLE_TAKEN");
+    // an owner's wallet is nobody's business until the person proves it is theirs
+    expect((await viewWalletRequest({ token: second, address: walletAddress })).message).toContain("Wallet: ");
     await getDb().supplierWalletRequest.updateMany({ where: { storeId, usedAt: null, revokedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expectCode(proveWallet({ token: second, address, signature: await supplierWallet.signMessage({ message: "x" }) }), "LINK_EXPIRED");
     const third = await token();

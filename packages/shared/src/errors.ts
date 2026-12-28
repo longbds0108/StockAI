@@ -92,6 +92,8 @@ export const ERROR_STATUS = {
   ESCROW_OPEN: 409,
   SUPPLIER_WALLET_REQUIRED: 409,
   SIGNATURE_INVALID: 400,
+  /** the address belongs to an owner, the resolver, a contract or another supplier, so it cannot be paid as this supplier */
+  WALLET_ROLE_TAKEN: 409,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

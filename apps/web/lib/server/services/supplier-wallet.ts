@@ -73,7 +73,10 @@ function parseAddress(v: unknown) {
 /** What the supplier sees; with an address, also the text to sign. */
 export async function viewWalletRequest(input: { token: unknown; address?: unknown }) {
   const r = await findRequest(input.token);
-  return { storeName: r.store.name, supplierName: r.supplier.name, language: r.supplier.language ?? r.store.locale, expiresAt: r.expiresAt.toISOString(), message: input.address === undefined ? null : walletMessage(r, parseAddress(input.address)) };
+  const address = input.address === undefined ? null : parseAddress(input.address);
+  // said before anyone signs. The other refusals wait for the signature: a link must not tell whose address is whose
+  if (address && isReserved(address)) throw roleTaken();
+  return { storeName: r.store.name, supplierName: r.supplier.name, language: r.supplier.language ?? r.store.locale, expiresAt: r.expiresAt.toISOString(), message: address && walletMessage(r, address) };
 }
 
 export async function proveWallet(input: { token: unknown; address: unknown; signature: unknown }, requestId?: string) {
@@ -95,17 +98,22 @@ export async function proveWallet(input: { token: unknown; address: unknown; sig
   return { address, supplierName: r.supplier.name };
 }
 
+const roleTaken = () => new AppError("WALLET_ROLE_TAKEN", "This address already has another role in StockAI. Use the supplier's own wallet.");
+/** The public addresses of StockAI itself; the resolver decides disputes and so can never be a side of one. */
+function isReserved(address: string) {
+  const c = requireChainConfig();
+  return [c.factory, c.executor, c.resolver, USDC, ENTRY_POINT, zeroAddress].some((x) => x.toLowerCase() === address.toLowerCase());
+}
+
 /** Addresses that must never be paid as a supplier. */
 async function assertPayable(r: Row, address: string) {
   const db = getDb();
   const a = address.toLowerCase();
-  const c = requireChainConfig();
   const [wallet, earlier, vault, other] = await Promise.all([
     db.ownerWallet.findFirst({ where: { address: a }, select: { id: true } }),
     db.chainWalletRef.findFirst({ where: { address: { equals: a, mode: "insensitive" } }, select: { id: true } }),
     db.chainVault.findFirst({ where: { OR: [{ address: a }, { executor: a }, { resolver: a }, { factory: a }] }, select: { id: true } }),
     db.supplierWallet.findFirst({ where: { storeId: r.storeId, address: a, supplierId: { not: r.supplierId } }, select: { id: true } }),
   ]);
-  const reserved = [c.factory, c.executor, c.resolver, USDC, ENTRY_POINT, zeroAddress].some((x) => x.toLowerCase() === a);
-  if (wallet || earlier || vault || other || reserved) throw new AppError("VALIDATION_FAILED", "This address already has another role in StockAI. Use the supplier's own wallet.", [{ path: "address", message: "Not allowed" }]);
+  if (wallet || earlier || vault || other || isReserved(a)) throw roleTaken();
 }

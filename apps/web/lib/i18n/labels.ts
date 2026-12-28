@@ -46,6 +46,7 @@ export const ERROR_TEXT: Record<string, string> = {
   ESCROW_OPEN: "error.escrowOpen",
   SUPPLIER_WALLET_REQUIRED: "error.supplierWallet",
   SIGNATURE_INVALID: "error.signature",
+  WALLET_ROLE_TAKEN: "error.walletRole",
   CANCEL_HAS_RECEIPTS: "common.goodsWereAlreadyReceivedSoThe",
   DUPLICATE_RECEIPT: "common.thisDeliveryNoteNumberWasAlready",
   RECEIPT_EXCEEDS_OPEN: "common.theReceivedQuantityIsMoreThan",

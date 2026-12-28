@@ -41,8 +41,14 @@ async function ask<T>(p: Provider, method: string, params?: unknown): Promise<T>
   }
 }
 
-export async function connect(w: BrowserWallet): Promise<Address> {
+/** `choose`: the person wants another account than the one the wallet gave before, so the wallet shows its list again. */
+export async function connect(w: BrowserWallet, choose = false): Promise<Address> {
   const { getAddress } = await import("viem");
+  if (choose) {
+    await ask(w.provider, "wallet_requestPermissions", [{ eth_accounts: {} }]).catch((e) => {
+      if (e instanceof BrowserWalletError) throw e; // canceled; a wallet without this call just answers below
+    });
+  }
   const [a] = await ask<string[]>(w.provider, "eth_requestAccounts");
   if (!a) throw new BrowserWalletError("bw.canceled");
   return getAddress(a);
