@@ -16,7 +16,10 @@ test("negative flows (LOCAL CHAIN, SYNTHETIC): refusal refunds, a short delivery
   await fits(page);
   await sign(page, "Nạp tiền", { form: () => page.locator("#vault-deposit").fill("4"), twice: true });
   await expect(page.getByText("Khi hạn mức còn bằng 0", { exact: false }).first()).toBeVisible();
-  await setLimits(page, "2", "4", "8", "4");
+  // any amount, not a fixed ceiling
+  await setLimits(page, "5000", "20000", "80000", "50000");
+  await expect(page.getByRole("region", { name: "Hạn mức chi" })).toContainText("5.000,00 USDC");
+  await shot(page, "12-free-limits");
   await test.step("the resolver's wallet cannot be a supplier's: said before signing, and another one can be chosen", async () => {
     await resolver.goto(((await api("POST", `suppliers/${supplierId}/wallet-request`)) as { url: string }).url);
     await resolver.getByRole("button", { name: "Kết nối ví" }).click();

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createTestClient, createWalletClient, http, parseAbi, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { buildCalls, type VaultAction } from "./calls";
-import { chainClient } from "./client";
+import { chainClient, type Ceilings } from "./client";
 import { arcTestnet, CEILINGS, CHAIN_ID, USDC } from "./constants";
 import { factoryAbi } from "./abi";
 
@@ -41,11 +41,14 @@ export async function startLocalChain(port: number, deployerKey?: Hex) {
     return createWalletClient({ account, chain: arcTestnet, transport: http(rpcUrl) });
   };
   const deployer = await wallet(deployerKey);
-  const hash = await deployer.deployContract({ abi: factoryAbi, bytecode: artifact("MerchantVaultFactory.sol", "MerchantVaultFactory").bytecode.object, args: [USDC, CEILINGS] });
-  const factory = (await client.waitForTransactionReceipt({ hash })).contractAddress!;
+  const deployFactory = async (ceilings: Ceilings) => {
+    const hash = await deployer.deployContract({ abi: factoryAbi, bytecode: artifact("MerchantVaultFactory.sol", "MerchantVaultFactory").bytecode.object, args: [USDC, ceilings] });
+    return (await client.waitForTransactionReceipt({ hash })).contractAddress!;
+  };
+  const factory = await deployFactory(CEILINGS);
 
   return {
-    rpcUrl, client, admin, factory, wallet,
+    rpcUrl, client, admin, factory, deployFactory, wallet,
     mint: async (to: Address, amount: bigint) => {
       const h = await deployer.writeContract({ address: USDC, abi: mintAbi, functionName: "mint", args: [to, amount] });
       await client.waitForTransactionReceipt({ hash: h });

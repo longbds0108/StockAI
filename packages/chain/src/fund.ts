@@ -2,6 +2,7 @@ import type { Db, Prisma } from "@stockai/db";
 import { createHash } from "node:crypto";
 import type { Address, Hex } from "viem";
 import { buildCalls, type Call, type VaultAction } from "./calls";
+import { EARLIER_FACTORIES } from "./constants";
 import { assertChain, checkVault, readCanFund, readOrder, type ChainClient } from "./client";
 import { FUND_JOB, settleOperation, syncVault, UNSEEN_AFTER_MS } from "./db";
 
@@ -25,7 +26,7 @@ const SOON_MS = 3_000;
 /** limits free up over time and money may be deposited: look again until the authorization expires */
 const WAIT_REASONS: Record<string, number> = { DailyCapExceeded: 10 * 60_000, PeriodCapExceeded: 60 * 60_000, LockedCapExceeded: 60_000, InsufficientAvailable: 60_000, InvalidState: 10_000 };
 
-export type FundDeps = { db: Db; client: ChainClient; factory: Address; executor: Executor; log: (msg: string, meta?: Record<string, unknown>) => void };
+export type FundDeps = { db: Db; client: ChainClient; factory: Address; /** for tests; else the list in constants.ts */ earlierFactories?: readonly string[]; executor: Executor; log: (msg: string, meta?: Record<string, unknown>) => void };
 type Step = { result: "done" } | { result: "wait"; ms: number; reason: string } | { result: "failed"; reason: string };
 const wait = (ms: number, reason: string): Step => ({ result: "wait", ms, reason });
 const failed = (reason: string): Step => ({ result: "failed", reason });
@@ -58,13 +59,16 @@ export async function fundStep(d: FundDeps, termId: string): Promise<Step> {
     return order.state === "None" ? wait(10_000, "NOT_AUTHORIZED_YET") : { result: "done" }; // funded or revoked meanwhile
   }
   if (order.amount !== term.paymentAmountUnits || order.supplier !== supplier.toLowerCase() || order.termsHash.toLowerCase() !== term.termsHash) return failed("TERMS_MISMATCH");
-  const wrong = await checkVault(d.client, d.factory, vault, { owner: term.vault.owner, executor: d.executor.address, resolver: term.vault.resolver });
+  // a vault stays with the factory that made it, and only factories of StockAI count
+  const factory = term.vault.factory as Address;
+  if (![d.factory.toLowerCase(), ...(d.earlierFactories ?? EARLIER_FACTORIES)].includes(factory.toLowerCase())) return failed("NOT_FROM_FACTORY");
+  const wrong = await checkVault(d.client, factory, vault, { owner: term.vault.owner, executor: d.executor.address, resolver: term.vault.resolver });
   if (wrong.length > 0) return failed(wrong.join(","));
   if (term.operations.filter((o) => o.state === "FAILED").length >= MAX_ATTEMPTS) return failed(latest?.lastError ?? "TOO_MANY_ATTEMPTS");
   const can = await readCanFund(d.client, vault, id);
   if (!can.ok) return WAIT_REASONS[can.reason!] ? wait(WAIT_REASONS[can.reason!]!, can.reason!) : failed(can.reason!);
 
-  const calls = buildCalls({ vault, factory: d.factory }, action);
+  const calls = buildCalls({ vault, factory }, action);
   // written down before the provider hears of it; the row's id is the provider's idempotency key
   const op = await d.db.$transaction(async (tx) => {
     const row = await tx.chainOperation.create({
@@ -76,7 +80,7 @@ export async function fundStep(d: FundDeps, termId: string): Promise<Step> {
     await tx.auditEvent.create({ data: { storeId: term.storeId, actorType: "SYSTEM", action: "chain.fund_requested", resource: "chain_operation", resourceId: row.id, afterHash: row.payloadHash } });
     return row;
   });
-  return submit(d, op, action, vault, d.factory);
+  return submit(d, op, action, vault, factory);
 }
 
 type Op = { id: string; state: string; circleTxId: string | null; txHash: string | null; submittedAt: Date | null; storeId: string };

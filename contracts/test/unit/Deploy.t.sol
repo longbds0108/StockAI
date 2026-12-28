@@ -25,9 +25,18 @@ contract DeployTest is Test {
         MerchantVault vault =
             MerchantVault(factory.createVault(makeAddr("owner"), makeAddr("executor"), makeAddr("resolver")));
         assertTrue(factory.isVault(address(vault)));
-        assertEq(vault.ceilingOrder(), 2e6);
-        assertEq(vault.ceilingDaily(), 4e6);
-        assertEq(vault.ceilingPeriod(), 8e6);
-        assertEq(vault.ceilingLocked(), 4e6);
+        assertEq(vault.ceilingOrder(), 999_999_999e6);
+        assertEq(vault.ceilingDaily(), 999_999_999e6);
+        assertEq(vault.ceilingPeriod(), 999_999_999e6);
+        assertEq(vault.ceilingLocked(), 999_999_999e6);
+        // still nothing can be paid before the owner sets limits, and only the owner can set them
+        (MerchantVault.Limits memory limits,,,) = vault.getPolicy();
+        assertEq(limits.maxOrder, 0);
+        vm.expectRevert(MerchantVault.Unauthorized.selector);
+        vault.setPolicy(1, 1, 1, 1);
+        vm.prank(makeAddr("owner"));
+        vault.setPolicy(5_000e6, 20_000e6, 100_000e6, 50_000e6);
+        (limits,,,) = vault.getPolicy();
+        assertEq(limits.maxOrder, 5_000e6);
     }
 }

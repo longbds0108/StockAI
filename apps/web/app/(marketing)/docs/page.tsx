@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ChevronDown, ExternalLink } from "lucide-react";
-import { CEILINGS } from "@stockai/chain";
 import { Footer } from "@/components/marketing/Footer";
 import { SiteNavbar } from "@/components/marketing/SiteNavbar";
 import { GUIDE, type GuideText } from "@/lib/docs/guide";
@@ -13,13 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DocsPage() {
-  const { t, fmt } = await getI18n();
-  const usdc = (minor: bigint) => fmt.number(Number(minor) / 1_000_000);
-  const limits = { order: usdc(CEILINGS.maxOrder), day: usdc(CEILINGS.maxDaily), period: usdc(CEILINGS.maxPeriod) };
+  const { t } = await getI18n();
 
   /** The names of buttons and pages stand out, the rest is plain text. */
   const write = ({ text, names = {} }: GuideText) => {
-    const marked = t(text, { ...limits, ...Object.fromEntries(Object.entries(names).map(([k, key]) => [k, `\n${t(key)}\n`])) });
+    const marked = t(text, Object.fromEntries(Object.entries(names).map(([k, key]) => [k, `\n${t(key)}\n`])));
     return marked.split("\n").map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-ink">{part}</strong> : part));
   };
 

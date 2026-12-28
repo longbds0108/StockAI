@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  buildCalls, CEILINGS, chainOrderId, CHAIN_ID, explorerAddress, explorerTx, MAX_ORDER_LIFE_S, MIN_STAGE_S, readProposal, readUsdc, termsHash, USDC, USDC_DECIMALS, vaultAbi, factoryAbi,
+  buildCalls, chainOrderId, CHAIN_ID, explorerAddress, explorerTx, MAX_ORDER_LIFE_S, MIN_STAGE_S, NO_CEILING, readCeilings, readProposal, readUsdc, termsHash, USDC, USDC_DECIMALS, vaultAbi, factoryAbi,
   type VaultAction, type VaultState,
 } from "@stockai/chain";
 import { reconcileVault, settleOperation, syncVault } from "@stockai/chain/db";
@@ -414,6 +414,23 @@ export async function reconcileTreasury(access: StoreAccess) {
 
 const DAY = 86_400;
 /** The treasury page, from the stored copy. Amounts are test USDC with 6 decimals. */
+type LimitFigures = { maxOrderMinor: string; maxDailyMinor: string; maxPeriodMinor: string; maxLockedMinor: string };
+const ceilings = new Map<string, LimitFigures | null>();
+/**
+ * What the owner's limits cannot go above, for a vault from before ADR-010; null when there is nothing of that kind to
+ * say. They never change, so each vault is asked once. Without an answer the page says nothing about them: the call is
+ * simulated before anyone signs, and the vault itself refuses.
+ */
+async function ceilingsOf(vault: Address): Promise<LimitFigures | null> {
+  const known = ceilings.get(vault);
+  if (known !== undefined) return known;
+  const c = await onChain((client) => readCeilings(client, vault)).catch(() => undefined);
+  if (!c) return null;
+  const out = c.maxOrder >= NO_CEILING ? null : { maxOrderMinor: c.maxOrder.toString(), maxDailyMinor: c.maxDaily.toString(), maxPeriodMinor: c.maxPeriod.toString(), maxLockedMinor: c.maxLocked.toString() };
+  ceilings.set(vault, out);
+  return out;
+}
+
 export async function getTreasury(access: StoreAccess) {
   if (!hasPermission(access, "treasury.read")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
   const db = getDb();
@@ -435,7 +452,7 @@ export async function getTreasury(access: StoreAccess) {
     configured: config !== null,
     local: config?.local ?? false,
     config: config && { factory: config.factory, executor: config.executor, resolver: config.resolver, rpcUrl: config.local ? config.rpcUrl : null },
-    ceilings: { maxOrderMinor: CEILINGS.maxOrder.toString(), maxDailyMinor: CEILINGS.maxDaily.toString(), maxPeriodMinor: CEILINGS.maxPeriod.toString(), maxLockedMinor: CEILINGS.maxLocked.toString() },
+    ceilings: vault && config ? await ceilingsOf(vault.address as Address) : null,
     wallet: wallet && { address: wallet.address, explorerUrl: explorerAddress(wallet.address, rpc) },
     vault: vault && {
       address: vault.address, explorerUrl: explorerAddress(vault.address, rpc), owner: vault.owner, resolver: vault.resolver, deploymentTx: vault.deploymentTx, syncedAt: vault.syncedAt?.toISOString() ?? null, syncedBlock: vault.syncedBlock?.toString() ?? null,

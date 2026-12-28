@@ -58,6 +58,19 @@ export async function readCanFund(client: ChainClient, vault: Address, id: Hex):
   return { ok, reason: ok ? null : (errorName(selector) ?? "Unknown") };
 }
 
+export type Ceilings = { maxOrder: bigint; maxDaily: bigint; maxPeriod: bigint; maxLocked: bigint };
+/** What no limit of this vault can go above. Fixed when the vault was made, so one reading is enough for ever. */
+export async function readCeilings(client: ChainClient, vault: Address): Promise<Ceilings> {
+  const at = { address: vault, abi: vaultAbi } as const;
+  const [maxOrder, maxDaily, maxPeriod, maxLocked] = await Promise.all([
+    client.readContract({ ...at, functionName: "ceilingOrder" }),
+    client.readContract({ ...at, functionName: "ceilingDaily" }),
+    client.readContract({ ...at, functionName: "ceilingPeriod" }),
+    client.readContract({ ...at, functionName: "ceilingLocked" }),
+  ]);
+  return { maxOrder, maxDaily, maxPeriod, maxLocked };
+}
+
 /** Test USDC of an address, ERC-20 view with 6 decimals. */
 export const readUsdc = (client: ChainClient, who: Address, blockNumber?: bigint) => client.readContract({ address: USDC, abi: erc20Abi, functionName: "balanceOf", args: [who], blockNumber });
 

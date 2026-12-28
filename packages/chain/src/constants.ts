@@ -17,8 +17,11 @@ const SCALE = 10n ** 12n;
 /** gas amounts for display, in USDC units, rounded up so a cost is never shown too low */
 export const nativeToUsdcCeil = (wei: bigint): bigint => (wei + SCALE - 1n) / SCALE;
 
-/** Limits fixed at deployment (test USDC, 6 decimals): 2 per order, 4 per day, 8 per 30 days, 4 locked at once. */
-export const CEILINGS = { maxOrder: 2_000_000n, maxDaily: 4_000_000n, maxPeriod: 8_000_000n, maxLocked: 4_000_000n } as const;
+/** The contract needs ceilings. From here on they mean "none": the largest amount the app can enter (ADR-010). */
+export const NO_CEILING = 999_999_999_000_000n;
+export const CEILINGS = { maxOrder: NO_CEILING, maxDaily: NO_CEILING, maxPeriod: NO_CEILING, maxLocked: NO_CEILING } as const;
+/** Factories of StockAI before the present one. Their vaults keep their own low ceilings and go on working. */
+export const EARLIER_FACTORIES: readonly string[] = ["0x0bd45a90a94d8d5b68cccc637e07d739571cb2c1"];
 export const RESOLVER_PERIOD_S = 7 * 86_400;
 export const MIN_STAGE_S = 3_600;
 export const MAX_ORDER_LIFE_S = 90 * 86_400;

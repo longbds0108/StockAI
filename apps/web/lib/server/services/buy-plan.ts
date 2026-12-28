@@ -51,7 +51,7 @@ export async function getBuyPlan(access: StoreAccess, arc: boolean) {
       spendableMinor: budget?.spendableMinor ?? null,
       vaultMinor: v?.freeMinor ?? null,
       maxOrderMinor: v && v.maxOrderMinor !== "0" ? v.maxOrderMinor : null,
-      ceilingMinor: treasury?.ceilings.maxOrderMinor ?? null,
+      ceilingMinor: treasury?.ceilings?.maxOrderMinor ?? null,
       seesVault: treasury !== null,
     },
   };

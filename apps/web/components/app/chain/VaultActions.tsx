@@ -41,18 +41,20 @@ export const Deposit = (p: Omit<React.ComponentProps<typeof MoveMoney>, "kind">)
 export const Withdraw = (p: Omit<React.ComponentProps<typeof MoveMoney>, "kind">) => <MoveMoney kind="WITHDRAW" {...p} />;
 
 type Limits = { maxOrderMinor: string; maxDailyMinor: string; maxPeriodMinor: string; maxLockedMinor: string };
-export function ChangeLimits({ signer, now, ceilings }: { signer: OwnerSigner; now: Limits; ceilings: Limits }) {
+/** `ceilings`: only for a vault that has some; every other vault takes whatever the owner decides. */
+export function ChangeLimits({ signer, now, ceilings }: { signer: OwnerSigner; now: Limits & { freeMinor: string }; ceilings: Limits | null }) {
   const { t, fmt } = useI18n();
-  // nothing set yet: start from what the contract allows at most, so there is something to lower; the owner reads and signs it
+  // nothing set yet: start from the money in the vault, which one order may then use up; the owner reads, changes and signs it
   const unset = now.maxOrderMinor === "0";
-  const from = unset ? ceilings : now;
+  const month = (BigInt(now.freeMinor) * 4n).toString();
+  const from = !unset ? now : (ceilings ?? { maxOrderMinor: now.freeMinor, maxDailyMinor: now.freeMinor, maxPeriodMinor: month, maxLockedMinor: now.freeMinor });
   const money = (v: string) => fmt.moneyInput(v, "USDC");
   const [v, setV] = useState({ maxOrderMinor: money(from.maxOrderMinor), maxDailyMinor: money(from.maxDailyMinor), maxPeriodMinor: money(from.maxPeriodMinor), maxLockedMinor: money(from.maxLockedMinor) });
   const minor = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fmt.parseMoney(x, "USDC")])) as Record<keyof Limits, string | null>;
-  const field = (k: keyof Limits, label: string) => <AmountInput id={`limit-${k}`} label={t(label)} hint={`≤ ${fmt.money(ceilings[k], "USDC")}`} value={v[k]} onValue={(x) => setV((old) => ({ ...old, [k]: x }))} />;
+  const field = (k: keyof Limits, label: string) => <AmountInput id={`limit-${k}`} label={t(label)} hint={ceilings ? `≤ ${fmt.money(ceilings[k], "USDC")}` : undefined} value={v[k]} onValue={(x) => setV((old) => ({ ...old, [k]: x }))} />;
   return (
     <OwnerAction signer={signer} label={t(unset ? "treasury.setLimits" : "treasury.changeLimits")} tone={unset ? "primary" : "ghost"} icon={<SlidersHorizontal size={16} />} valid={Object.values(minor).every((x) => x !== null && x !== "0")} request={() => ({ kind: "SET_POLICY", ...minor })}>
-      {unset && <p className="hint">{t("treasury.limitsSuggested")}</p>}
+      <p className="hint">{t(ceilings ? "treasury.limitsCeiling" : unset ? "treasury.limitsSuggested" : "treasury.limitsHint", { order: ceilings && fmt.money(ceilings.maxOrderMinor, "USDC") })}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {field("maxOrderMinor", "wallet.perOrder")}
         {field("maxDailyMinor", "wallet.perDay")}

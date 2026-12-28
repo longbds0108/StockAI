@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getAddress, keccak256, toHex, type Address, type Hex } from "viem";
-import { buildCalls, chainOrderId, CEILINGS, checkVault, explorerTx, findTransaction, nativeToUsdcCeil, OWNER_KINDS, readCanFund, readOrder, readVaultState, sameCalls, termsHash, USDC, verifyAction, type VaultAction } from "./index";
+import { buildCalls, chainOrderId, CEILINGS, checkVault, NO_CEILING, readCeilings, explorerTx, findTransaction, nativeToUsdcCeil, OWNER_KINDS, readCanFund, readOrder, readVaultState, sameCalls, termsHash, USDC, verifyAction, type VaultAction } from "./index";
 import { collectProof } from "./proof";
 import { localChainReady, startLocalChain, type LocalChain } from "./testing";
 
@@ -70,6 +70,19 @@ describe.skipIf(!localChainReady())("on a local chain", () => {
     const expected = { owner, executor: executor.account.address, resolver: resolver.account.address };
     expect(await checkVault(chain.client, chain.factory, vault, expected)).toEqual([]);
     expect(await checkVault(chain.client, chain.factory, vault, { ...expected, resolver: owner })).toEqual(["WRONG_RESOLVER"]);
+  });
+
+  it("a new vault takes any limit; one from an earlier factory keeps its low ceilings", async () => {
+    expect(await readCeilings(chain.client, vault)).toEqual({ maxOrder: NO_CEILING, maxDaily: NO_CEILING, maxPeriod: NO_CEILING, maxLocked: NO_CEILING });
+    const low = { maxOrder: 2_000_000n, maxDaily: 4_000_000n, maxPeriod: 8_000_000n, maxLocked: 4_000_000n };
+    const factory = await chain.deployFactory(low);
+    const action: VaultAction = { kind: "CREATE_VAULT", owner, executor: executor.account.address, resolver: resolver.account.address };
+    const [call] = buildCalls({ vault: null, factory }, action);
+    const txHash = await ownerWallet.sendTransaction({ to: call!.to, data: call!.data });
+    await chain.client.waitForTransactionReceipt({ hash: txHash });
+    const made = await verifyAction(chain.client, { action, signer: owner, vault: null, factory, txHash });
+    expect(made.status).toBe("CONFIRMED");
+    expect(await readCeilings(chain.client, (made as { vault: typeof vault }).vault)).toEqual(low);
   });
 
   it("follows one order from deposit to payment", async () => {

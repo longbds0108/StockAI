@@ -171,7 +171,8 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
   });
 
   it("refuses what the contract would refuse before anybody signs, and hides everything from other roles", async () => {
-    const over = { kind: "SET_POLICY", maxOrderMinor: "9000000", maxDailyMinor: "9000000", maxPeriodMinor: "9000000", maxLockedMinor: "9000000" } as const;
+    // more for one order than for the whole day
+    const over = { kind: "SET_POLICY", maxOrderMinor: "9000000", maxDailyMinor: "8000000", maxPeriodMinor: "9000000", maxLockedMinor: "9000000" } as const;
     await prepareOperation(access, over).then(() => expect.fail(), (e) => expect(e).toMatchObject({ code: "CHAIN_REFUSED", details: { reason: "InvalidPolicy" } }));
     await expect(prepareOperation(access, { kind: "FUND_ORDER", orderId: randomUUID() } as never)).rejects.toThrow();
     await expect(prepareOperation(access, { kind: "WITHDRAW", amountMinor: "1", to: supplierWallet.account.address } as never)).resolves.toMatchObject({ operation: { action: { kind: "WITHDRAW", amount: "1" } } });
@@ -300,6 +301,7 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     // with every limit at zero nothing can be authorized
     await expectCode(prepareOperation(access, { kind: "AUTHORIZE_ORDER", orderId: o.id }), "CHAIN_REFUSED");
     await sign({ kind: "SET_POLICY", maxOrderMinor: CEILINGS.maxOrder.toString(), maxDailyMinor: CEILINGS.maxDaily.toString(), maxPeriodMinor: CEILINGS.maxPeriod.toString(), maxLockedMinor: CEILINGS.maxLocked.toString() });
+    expect((await getTreasury(access)).ceilings).toBeNull(); // nothing above the owner's own limits
     expect((await sign({ kind: "AUTHORIZE_ORDER", orderId: o.id })).state).toBe("CONFIRMED");
     await expectCode(prepareOperation(access, { kind: "AUTHORIZE_ORDER", orderId: o.id }), "ESCROW_OPEN");
     await expectCode(cancelOrder(access, o.id, "changed my mind", (await getOrder(access, o.id)).version), "ESCROW_OPEN");
@@ -307,7 +309,11 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     // the executor funds it once, however often the step is repeated
     const term = (await getDb().escrowTerm.findFirstOrThrow({ where: { orderId: o.id }, orderBy: { attempt: "desc" } })).id;
     const before = executor.calls;
-    expect(await fundStep(deps(), term)).toMatchObject({ result: "wait" });
+    // after a new factory the vault is still paid through the one that made it, but never through an unknown one
+    const newer = { ...deps(), factory: USDC as Address };
+    expect(await fundStep({ ...newer, earlierFactories: [] }, term)).toEqual({ result: "failed", reason: "NOT_FROM_FACTORY" });
+    expect(executor.calls).toBe(before);
+    expect(await fundStep({ ...newer, earlierFactories: [chain.factory.toLowerCase()] }, term)).toMatchObject({ result: "wait" });
     expect(await fundStep(deps(), term)).toEqual({ result: "done" });
     expect(await fundStep(deps(), term)).toEqual({ result: "done" });
     expect(await drain()).toBe(true);

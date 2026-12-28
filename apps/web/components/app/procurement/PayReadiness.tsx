@@ -25,7 +25,7 @@ export async function PayReadiness({ access, order: o, e, email, again }: { acce
   const usdc = (v: string) => fmt.money(v, "USDC");
   const v = d.vault?.state ?? null;
   if (o.currency !== "USDC") return <p className="alert-info">{t("escrow.notUsdc")}</p>;
-  const gaps = payGaps({ amountMinor: o.totalMinor, vault: v, ceilingMinor: d.ceilings.maxOrderMinor, wallet: e.supplierWallet, now: new Date().getTime() });
+  const gaps = payGaps({ amountMinor: o.totalMinor, vault: v, ceilingMinor: d.ceilings?.maxOrderMinor ?? null, wallet: e.supplierWallet, now: new Date().getTime() });
   const setup = vaultStep(d, balance);
   // a vault without money for any order yet is still being set up
   if (setup !== null && !gaps.includes("VAULT") && setup !== "DEPOSIT") gaps.unshift("VAULT");
@@ -40,7 +40,7 @@ export async function PayReadiness({ access, order: o, e, email, again }: { acce
   if (!first && signer) return <AuthorizeOrder signer={signer} orderId={o.id} number={o.number} again={again} />;
 
   const fix = () => {
-    if (first === "TOO_LARGE") return <p className="alert-error">{t("ready.tooLarge", { max: usdc(d.ceilings.maxOrderMinor) })}</p>;
+    if (first === "TOO_LARGE") return <p className="alert-error">{t("ready.tooLarge", { max: usdc(d.ceilings!.maxOrderMinor) })}</p>;
     if (first === "VAULT") return <VaultSetup d={d} signer={signer} balance={balance} email={email} access={circleWalletsConfigured() ? { storeId: access.storeId, userId: access.userId, appId: getEnv().CIRCLE_APP_ID } : null} />;
     if (first === "SUPPLIER_WALLET") return <SupplierWalletRequest storeId={access.storeId} supplierId={o.supplier.id} />;
     if (!signer) return <p className="alert-info">{t("treasury.noSignerHere")}</p>;

@@ -1,6 +1,6 @@
 # AGENTS.md — rules for coding agents in this repo
 
-Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: languages, regions; ADR-006: vault and payments; ADR-008: USDC only; ADR-009: sign-in and owner's wallet by email code).
+Source of truth: `StockAI_MVP_Technical_Specification.md`, as changed by `docs/decisions/` (ADR-005: languages, regions; ADR-006: vault and payments; ADR-008: USDC only; ADR-009: sign-in and owner's wallet by email code; ADR-010: no fixed ceilings).
 Do not add features outside the spec without approval.
 
 ## Hard rules

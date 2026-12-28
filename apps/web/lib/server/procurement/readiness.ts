@@ -10,11 +10,11 @@ export type VaultFigures = {
   frozen: boolean; dayEnd: string; periodEnd: string;
 };
 
-export function payGaps(i: { amountMinor: string; vault: VaultFigures | null; ceilingMinor: string; wallet: { allowed: boolean } | null; now: number }): PayGap[] {
+export function payGaps(i: { amountMinor: string; vault: VaultFigures | null; ceilingMinor: string | null; wallet: { allowed: boolean } | null; now: number }): PayGap[] {
   const amount = BigInt(i.amountMinor);
   const gaps: PayGap[] = [];
-  // no wallet or limits can help an order that is larger than the contract ever pays
-  if (amount > BigInt(i.ceilingMinor)) gaps.push("TOO_LARGE");
+  // no wallet or limits can help an order that is larger than this vault ever pays
+  if (i.ceilingMinor !== null && amount > BigInt(i.ceilingMinor)) gaps.push("TOO_LARGE");
   const v = i.vault;
   if (!v || v.maxOrderMinor === "0") gaps.push("VAULT");
   else if (v.frozen) gaps.push("FROZEN");

@@ -108,7 +108,7 @@ async function Vault({ access, email }: { access: StoreAccess; email: string }) 
                     <dd className="num shrink-0">{usdc(v)}</dd>
                   </div>
                 ))}
-                <p className="hint">{t("treasury.limitsHint", { order: usdc(d.ceilings.maxOrderMinor), day: usdc(d.ceilings.maxDailyMinor), period: usdc(d.ceilings.maxPeriodMinor), locked: usdc(d.ceilings.maxLockedMinor) })}</p>
+                <p className="hint">{t(d.ceilings ? "treasury.limitsCeiling" : "treasury.limitsHint", { order: d.ceilings && usdc(d.ceilings.maxOrderMinor) })}</p>
               </dl>
             </section>
           )}

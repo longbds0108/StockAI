@@ -12,11 +12,12 @@ contract DeployFactory is Script {
     uint256 internal constant ARC_TESTNET = 5042002;
     address internal constant USDC = 0x3600000000000000000000000000000000000000;
 
-    // ADR-006 section 4.2: nobody can raise these for a vault of this factory
-    uint128 internal constant MAX_ORDER = 2e6;
-    uint128 internal constant MAX_DAILY = 4e6;
-    uint128 internal constant MAX_PERIOD = 8e6;
-    uint128 internal constant MAX_LOCKED = 4e6;
+    // ADR-010: the owner alone decides the limits. The contract needs ceilings, so these are above any real amount;
+    // it is also the largest number the app can enter
+    uint128 internal constant MAX_ORDER = 999_999_999e6;
+    uint128 internal constant MAX_DAILY = 999_999_999e6;
+    uint128 internal constant MAX_PERIOD = 999_999_999e6;
+    uint128 internal constant MAX_LOCKED = 999_999_999e6;
 
     error WrongChain(uint256 chainId);
     error WrongToken();

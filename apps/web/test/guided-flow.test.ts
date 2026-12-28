@@ -86,6 +86,8 @@ describe("what stands between an order and its payment", () => {
   it("nothing is missing, up to the limit itself", () => expect(gaps()).toEqual([]));
   it("names every limit that is passed", () => {
     expect(gaps({}, 2.000001)).toEqual(["TOO_LARGE", "LIMIT_ORDER"]);
+    // a vault without ceilings: a larger order only needs a higher limit, which the owner sets
+    expect(payGaps({ amountMinor: u(5000), vault: { ...vault, freeMinor: u(9000) }, ceilingMinor: null, wallet: { allowed: true }, now: NOW })).toEqual(["LIMIT_ORDER", "LIMIT_DAY", "LIMIT_PERIOD", "LIMIT_LOCKED"]);
     expect(gaps({ spentTodayMinor: u(3) })).toEqual(["LIMIT_DAY"]);
     expect(gaps({ spentPeriodMinor: u(7) })).toEqual(["LIMIT_PERIOD"]);
     expect(gaps({ lockedMinor: u(3) })).toEqual(["LIMIT_LOCKED"]);

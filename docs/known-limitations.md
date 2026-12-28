@@ -15,7 +15,7 @@ Date: 2026-12-25. What the product does not do, or does only in part. Maintenanc
 | Limit | Meaning |
 |---|---|
 | Test USDC only | Not money. There is no setting for a real network |
-| Fixed ceilings: 2 USDC an order, 4 a day, 8 in 30 days, 4 locked | Part of the contract. Higher ones need a new factory and new vaults |
+| Vaults of the first factory have fixed ceilings: 2 USDC an order, 4 a day, 8 in 30 days, 4 locked | Part of the contract. Vaults of the next factory have none ([ADR-010](decisions/ADR-010-limits-set-by-the-owner.md)) |
 | The limit "30 days" is a fixed window counted from 1970, not a calendar month and not rolling | Around the change of window, two windows' worth can be spent close together |
 | The resolver can divide the money of a disputed order as they see fit | They cannot take it. The owner has to choose somebody whom both sides trust. If they do not act within 7 days, buyer and supplier can still settle together, and the vault never decides by itself |
 | A supplier cannot open a dispute from the page while the buyer still has time to check the goods | They can propose to cancel. Once that time is over, the page offers to bring the order before the resolver |

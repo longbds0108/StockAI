@@ -22,7 +22,7 @@ Trang web: https://stockai.fun. Bản trên web, có cả tiếng Anh: https://s
 3. Hàng về, đếm rồi bấm **Ghi nhận hàng nhập**.
 4. Hàng đúng thì bấm **Trả tiền cho nhà cung cấp**. Hàng thiếu hoặc hỏng thì bấm **Báo cáo vấn đề**, tiền vẫn được giữ.
 
-Hạn mức thử nghiệm: 2 USDC mỗi đơn, 4 mỗi ngày, 8 trong 30 ngày.
+Hạn mức chi do bạn tự đặt và đổi lúc nào cũng được. Riêng két tạo trước khi bỏ mức trần (ADR-010) chỉ trả tối đa 2 USDC mỗi đơn, 4 mỗi ngày, 8 trong 30 ngày.
 
 ## Dành cho nhà cung cấp
 
