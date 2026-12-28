@@ -129,11 +129,15 @@ test("golden flow (LOCAL CHAIN, SYNTHETIC): invoice, forecast, order, vault, esc
 
   await test.step("18: the supplier's wallet", async () => {
     await proveSupplierWallet(page, supplier, supplierId, supplierWallet);
-    // the order link no longer names that step
+    // the order link shows that step as done
     await supplier.goto("about:blank");
     await supplier.goto(link);
     await expect(supplier.locator('[data-step="held"]')).toHaveAttribute("data-state", "now");
-    await expect(supplier.locator('[data-step="wallet"]')).toHaveCount(0);
+    await expect(supplier.locator('[data-step="wallet"]')).toHaveAttribute("data-state", "done");
+    await expect(supplier.getByText("Ví nhận USDC của bạn đã được xác nhận")).toBeVisible();
+    // goods may arrive before the money is held, but the owner is told so
+    await page.goto(`/app/orders/${orderId}/receive`);
+    await expect(page.getByText("Tiền cho đơn này chưa được giữ")).toBeVisible();
   });
 
   await test.step("19: over the limit nothing is signed; the limit is changed right there, then the owner authorizes", async () => {

@@ -4,13 +4,13 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { ErrorBox, INVALID_AMOUNT } from "./shared";
-import { SupplierNext } from "./SupplierNext";
+import { SupplierNext, type Next } from "./SupplierNext";
 import type { View } from "./SupplierOrderView";
 
 type Decision = "CONFIRMED" | "REJECTED" | "CHANGE_REQUESTED";
 
 /** The supplier's own answer on the public page. One answer per link: the server returns the first answer on repeat. */
-export function SupplierAnswerForm({ token, order, next, onConfirmed }: { token: string; order: View["order"]; next: Pick<View, "holdsFirst" | "needsWallet">; onConfirmed: () => void }) {
+export function SupplierAnswerForm({ token, order, next, onConfirmed }: { token: string; order: View["order"]; next: Next; onConfirmed: () => void }) {
   const { t, fmt } = useI18n();
   const idem = useIdempotencyKey();
   const [note, setNote] = useState("");

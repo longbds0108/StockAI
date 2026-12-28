@@ -366,9 +366,9 @@ describe("supplier confirmation link security", () => {
     const link = await createSupplierLink(ctx.ownerAccess, order.id, {});
     const view = await viewSupplierLink(link.url.split("#").pop()!);
     // holdsFirst says only how this store pays: the supplier must not send goods before the money is held
-    // needsWallet is only a yes or no: the order link never shows or changes a payout address (ADR-006 section 7)
-    expect(Object.keys(view).sort()).toEqual(["answer", "escrow", "holdsFirst", "needsWallet", "order", "region", "state"]);
-    expect(view.needsWallet).toBe(false); // this store pays outside the chain
+    // wallet says only whether one was proved: the order link never shows or changes a payout address (ADR-006 section 7)
+    expect(Object.keys(view).sort()).toEqual(["answer", "escrow", "holdsFirst", "order", "region", "state", "wallet"]);
+    expect(view.wallet).toBeNull(); // this store pays outside the chain
     expect(view.escrow).toBeNull(); // this store pays outside the chain
     expect(Object.keys(view.order).sort()).toEqual(
       ["deliveryDeadline", "expectedDeliveryDate", "expiresAt", "lines", "number", "currency", "revision", "shippingFeeMinor", "status", "storeName", "subtotalMinor", "supplierName", "totalMinor"].sort(),

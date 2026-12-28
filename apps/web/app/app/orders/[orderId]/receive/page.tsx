@@ -18,6 +18,8 @@ export default async function ReceivePage({ params }: { params: Promise<{ orderI
   const o = await orNotFound(getOrder(access, orderId));
   const open = o.lines.filter((l) => l.qtyOpen > 0);
   const can = o.actions.receive && open.length > 0;
+  // allowed, because goods can arrive early; but the supplier was told not to send before the money is held
+  const notHeld = o.escrow?.configured === true && o.currency === "USDC" && !["Funded", "Confirmed", "Shipped", "Disputed", "Settled", "PartiallySettled"].includes(o.escrow.state?.name ?? "");
 
   return (
     <>
@@ -29,6 +31,7 @@ export default async function ReceivePage({ params }: { params: Promise<{ orderI
         subtitle={t("orders.onlyTheQuantityReceivedInGood")}
       />
       <section className="app-card p-5">
+        {can && notHeld && <p className="alert-info mb-5">{t("receive.notHeld", { supplier: o.supplier.name })}</p>}
         {can ? (
           <ReceiptForm
             storeId={store.id}

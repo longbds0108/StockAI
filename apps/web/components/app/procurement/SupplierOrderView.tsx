@@ -1,7 +1,7 @@
 "use client";
 
 import { I18nProvider, useI18n } from "@/lib/i18n/client";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useHashToken } from "@/lib/client/hash-token";
 import type { viewSupplierLink } from "@/lib/server/services/supplier-links";
 import { SupplierAnswerForm } from "./SupplierAnswerForm";
@@ -17,6 +17,7 @@ export function SupplierOrderView() {
   const { t, fmt } = useI18n();
   const token = useHashToken();
   const [state, setState] = useState<State | null>(null);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (token === null) return;
@@ -30,12 +31,13 @@ export function SupplierOrderView() {
       } catch {
         next = { token, code: "NETWORK" };
       }
-      if (current) setState(next);
+      // a second reading that fails leaves the order on the screen
+      if (current) setState((was) => (!next.view && was?.view && was.token === token ? was : next));
     })();
     return () => {
       current = false;
     };
-  }, [token]);
+  }, [token, round]);
 
   if (token === null || state?.token !== token) {
     return (
@@ -62,7 +64,7 @@ export function SupplierOrderView() {
   return (
     <I18nProvider region={state.view.region}>
       <div lang={state.view.region.language}>
-        <Order view={state.view} token={token} />
+        <Order key={`${state.view.state}:${state.view.escrow?.id}`} view={state.view} token={token} onStale={() => setRound((n) => n + 1)} />
       </div>
     </I18nProvider>
   );
@@ -71,12 +73,26 @@ export function SupplierOrderView() {
 /** the supplier's step for each state of the money; none once it went back to the store */
 const STEP_AT: Record<string, number> = { Authorized: 1, Funded: 2, Confirmed: 2, Shipped: 3, Disputed: 3, Settled: 4, PartiallySettled: 4 };
 
-function Order({ view, token }: { view: View; token: string }) {
+function Order({ view, token, onStale }: { view: View; token: string; /** read the order again */ onStale: () => void }) {
   const { t, fmt } = useI18n();
   const o = view.order;
   const [state, setState] = useState(view.escrow?.state ?? null);
   const [confirmed, setConfirmed] = useState(view.answer?.decision === "CONFIRMED");
   const at = state ? (STEP_AT[state] ?? null) : confirmed ? 1 : view.state === "OPEN" ? 0 : null;
+  // the store acts next. Coming back to this tab reads the order again, at most once a minute: a link may be read 60 times an hour
+  const waiting = confirmed && !view.escrow;
+  const reload = useEffectEvent(onStale);
+  useEffect(() => {
+    if (!waiting) return;
+    let last = Date.now();
+    const back = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      reload();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [waiting]);
   // an answered link stays open; one that was only made to follow the money ends at its time
   const until = { at: fmt.dateTime(o.expiresAt) };
   const note = view.state === "OPEN" && !confirmed ? t("orders.thisLinkExpiresOrAfterYou", { value: until.at })
@@ -90,7 +106,7 @@ function Order({ view, token }: { view: View; token: string }) {
         <p className="mt-1 text-[14px] text-muted">{t("orders.to", { supplierName: o.supplierName })}</p>
       </header>
 
-      {view.holdsFirst && at !== null && <SupplierSteps at={at} needsWallet={view.needsWallet} />}
+      {view.holdsFirst && at !== null && <SupplierSteps at={at} wallet={view.wallet} />}
       {/* once the money is held the next step is above the goods; before that the supplier reads the order first */}
       {view.escrow ? <SupplierEscrow first={view.escrow} token={token} onState={setState} /> : null}
       <section className="app-card overflow-x-auto p-4">
