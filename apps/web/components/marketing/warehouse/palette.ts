@@ -19,16 +19,19 @@ export const C = {
   slate: "#2b3548",
   steel: "#98a2b3",
   floor: "#aab1be",
-  kraft: "#d9a871",
-  kraftDark: "#a9774a",
-  tape: "#f0d3a6",
-  wood: "#dcb685",
-  woodDark: "#bd925f",
+  // the edge of the base: light, so that the model does not weigh on the white page
+  rim: "#f1f3f8",
+  kerb: "#f4f6fa",
+  kraft: "#fabd78",
+  kraftDark: "#cf8f4f",
+  tape: "#ffe9c9",
+  wood: "#efcc9c",
+  woodDark: "#d3a873",
 };
 
 /** one shared set of materials; the colour of each part is in its geometry */
 export const matte = new MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.02 });
-export const paper = new MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
+export const paper = new MeshStandardMaterial({ vertexColors: true, roughness: 0.86, emissive: C.kraft, emissiveIntensity: 0.1 });
 export const metal = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.55 });
 
 /** fine grain for the floor */
@@ -52,7 +55,7 @@ function grain() {
 }
 const floorGrain = grain();
 export const floorMaterial = new MeshStandardMaterial({ color: C.floor, roughness: 0.92, roughnessMap: floorGrain, bumpMap: floorGrain, bumpScale: 0.6 });
-export const rimMaterial = new MeshStandardMaterial({ color: C.slate, roughness: 0.6, metalness: 0.1 });
+export const rimMaterial = new MeshStandardMaterial({ color: C.rim, roughness: 0.6, emissive: C.rim, emissiveIntensity: 0.22 });
 
 /** a soft round shadow for the ground under the model */
 export function softShadow() {

@@ -9,7 +9,7 @@ import type { Stack } from "./layout";
 const tint = new Color();
 /** cartons are never all the same shade */
 export function shade(mesh: InstancedMesh, count: number, seed = 0) {
-  for (let i = 0; i < count; i++) mesh.setColorAt(i, tint.setScalar(0.86 + 0.18 * vary(i + seed)));
+  for (let i = 0; i < count; i++) mesh.setColorAt(i, tint.setScalar(0.93 + 0.12 * vary(i + seed)));
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
 

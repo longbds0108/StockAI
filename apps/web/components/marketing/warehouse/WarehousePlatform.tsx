@@ -120,7 +120,7 @@ export function WarehousePlatform({ lite }: { lite: boolean }) {
   const flat = useMemo(() => join([...markings(), ...hatches(), ...pallets()]), []);
   const rails = useMemo(() => join(fences(lite)), [lite]);
   const blocks = useMemo(() => kerb(), []);
-  const block = useMemo(() => join([{ shape: round(1, 0.42, 0.62, 0.07), color: C.slate }, { shape: round(0.62, 0.05, 0.26, 0.02), color: C.body, at: [0, 0.205, 0] }]), []);
+  const block = useMemo(() => join([{ shape: round(1, 0.42, 0.62, 0.07), color: C.kerb }, { shape: round(0.62, 0.05, 0.26, 0.02), color: C.soft, at: [0, 0.205, 0] }]), []);
   const shadow = useMemo(() => softShadow(), []);
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
