@@ -3,8 +3,6 @@ const file = (name: string, width: number, height: number) => ({ src: `/images/w
 const pair = (name: string, width: number, height: number, phoneWidth: number, phoneHeight: number) => ({ wide: file(name, width, height), phone: file(`${name}-mobile`, phoneWidth, phoneHeight) });
 
 export const PHOTOS = {
-  storeroom: file("storeroom", 1000, 1135),
-  eggs: file("egg-shelf", 800, 1036),
   empty: pair("empty-shelf", 1800, 1426, 1000, 732),
   counting: pair("counting-stock", 1500, 1167, 1000, 689),
   delivery: pair("delivery-check", 1600, 1111, 1000, 720),

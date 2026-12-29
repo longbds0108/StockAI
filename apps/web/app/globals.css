@@ -178,7 +178,7 @@
     }
   }
 
-  /* ---------- Hero: coral light at both sides, the shop beside the headline ---------- */
+  /* ---------- Hero: coral light at both sides, a small moving warehouse beside the headline ---------- */
   .light-field {
     position: absolute;
     inset: -72px 0 auto;
@@ -188,7 +188,7 @@
     /* the middle stays clean for the headline, and the light ends before the next section */
     --edge: 1%;
     --clear: 14%;
-    mask-image: linear-gradient(90deg, #000 var(--edge), transparent var(--clear), transparent calc(100% - var(--clear)), #000 calc(100% - var(--edge))), linear-gradient(180deg, #000 60%, transparent);
+    mask-image: linear-gradient(90deg, #000 var(--edge), transparent var(--clear-left, var(--clear)), transparent calc(100% - var(--clear)), #000 calc(100% - var(--edge))), linear-gradient(180deg, #000 60%, transparent);
     mask-composite: intersect;
   }
   .streak {
@@ -199,52 +199,61 @@
     transform-origin: 50% 100%;
     animation: streak-drift var(--dur) ease-in-out infinite alternate;
   }
-  .hero__photos {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr;
-    gap: 0.75rem;
-    margin-top: 2rem;
-  }
-  .hero__photo {
-    position: relative;
-    height: 10rem;
-    overflow: hidden;
-    border-radius: 16px;
-  }
-  @media (min-width: 640px) {
-    .hero__photos {
-      grid-template-columns: 1fr 1fr;
-    }
-    .hero__photo {
-      height: 15rem;
-    }
-  }
   @media (min-width: 768px) {
     .streak {
       width: calc(var(--w) * 1px);
     }
   }
-  @media (min-width: 1280px) {
+  /* words beside the model on a wide screen, above it on a phone */
+  @media (min-width: 1024px) {
+    /* the words begin at the left edge here: the light keeps away from them */
     .light-field {
-      --edge: 22%;
-      --clear: 38%;
+      --edge: 0%;
+      --clear-left: 5%;
     }
-    .hero__photo {
-      position: absolute;
-      top: 5rem;
-      width: 230px;
-      height: 300px;
-      border: 6px solid #fff;
-      box-shadow: 0 24px 48px -20px rgb(16 24 40 / 0.4);
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+      align-items: center;
+      column-gap: 0;
     }
-    .hero__photo--left {
-      left: 1rem;
-      transform: rotate(-3deg);
+  }
+  @media (min-width: 1440px) {
+    .light-field {
+      --clear-left: 9%;
     }
-    .hero__photo--right {
-      right: 1rem;
-      transform: rotate(3deg);
+  }
+  .warehouse {
+    position: relative;
+    aspect-ratio: 1.21;
+    margin: 1rem -1.25rem 0;
+    pointer-events: none;
+  }
+  @media (min-width: 640px) {
+    .warehouse {
+      margin-inline: -1rem;
     }
+  }
+  @media (min-width: 1024px) {
+    .warehouse {
+      margin: 0 -2rem 0 0;
+    }
+  }
+  .warehouse__picture {
+    object-fit: contain;
+    transition: opacity 500ms ease;
+  }
+  .warehouse__scene {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 500ms ease;
+  }
+  .warehouse[data-scene="on"] .warehouse__scene {
+    opacity: 1;
+  }
+  .warehouse[data-scene="on"] .warehouse__picture {
+    opacity: 0;
   }
 
   /* ---------- Dashboard: leans back, flattens while scrolling ---------- */

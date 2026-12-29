@@ -24,7 +24,8 @@ export default defineConfig({
   timeout: 90_000,
   // the dev server compiles each route on first visit
   expect: { timeout: 20_000 },
-  reporter: [["list"]],
+  // on GitHub also as annotations: they name the failed test without opening the log
+  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: {
     // the M0–M3.1 tests read the Vietnamese interface; global.spec.ts covers the English default
     locale: "vi-VN",
