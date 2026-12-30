@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { COUNTRY_CODES, languageOf, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
 import { useI18n } from "@/lib/i18n/client";
 import { languageCookie } from "@/lib/i18n/language";

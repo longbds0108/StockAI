@@ -2,7 +2,7 @@
 
 import { Form } from "@/components/ui/Form";
 import { useI18n } from "@/lib/i18n/client";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, Loader2, Send } from "lucide-react";
 import { ASSISTANT_QUESTION_MAX, type ASSISTANT_PAGES } from "@stockai/shared";

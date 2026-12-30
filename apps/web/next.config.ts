@@ -9,10 +9,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["@stockai/shared", "@stockai/chain", "@stockai/domain", "@stockai/db", "@stockai/documents", "@stockai/forecast"],
-  // native/wasm/worker-based libraries stay plain Node requires
-  serverExternalPackages: ["sharp", "unpdf", "tesseract.js"],
+  // libraries with native or wasm parts stay plain Node requires
+  serverExternalPackages: ["sharp", "unpdf"],
   // the landing page photos: AVIF where the browser reads it, else WebP
   images: { formats: ["image/avif", "image/webp"] },
+  // a page opened (or asked for under the pointer) less than half a minute ago shows at once instead of loading again. Every change made in this browser
+  // empties this (lib/client/router.tsx), and the server checks the current version again before any write
+  experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
       {

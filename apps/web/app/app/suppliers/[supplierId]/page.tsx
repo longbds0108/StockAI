@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowLeft, ClipboardList } from "lucide-react";
 import { QuoteConfirmButton, QuoteDraft } from "@/components/app/procurement/SupplierCommercial";
 import { SupplierEditForm } from "@/components/app/procurement/SupplierEditForm";

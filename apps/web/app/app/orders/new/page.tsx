@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowRight, ClipboardList } from "lucide-react";
 import { NewOrderForm } from "@/components/app/procurement/NewOrderForm";
 import { EmptyState } from "@/components/ui/EmptyState";

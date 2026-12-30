@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { Link2 } from "lucide-react";
 import { SupplierWalletSwitch } from "@/components/app/chain/VaultActions";
 import { ChainRef } from "@/components/app/chain/Address";

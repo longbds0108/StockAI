@@ -1,6 +1,7 @@
 import { chainConfig } from "../chain/config";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
+import { budgetRecord, ownerWalletRecord, storeRecord, vaultRecord } from "../store-records";
 
 /**
  * Where the store stands in the first setup, read from its real records on every visit: whoever leaves half-way comes
@@ -15,12 +16,12 @@ export async function getSetup(access: StoreAccess, skipped: string) {
   const db = getDb();
   const where = { storeId: access.storeId };
   const [store, products, counted, wallet, vault, budget] = await Promise.all([
-    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { mode: true } }),
+    storeRecord(access.storeId),
     db.product.count({ where: { ...where, active: true } }),
     db.inventoryBalance.count({ where: { ...where, product: { active: true } } }),
-    db.ownerWallet.findUnique({ where, select: { address: true } }),
-    db.chainVault.findUnique({ where, select: { state: true } }),
-    db.storeBudget.findUnique({ where, select: { version: true } }),
+    ownerWalletRecord(access.storeId),
+    vaultRecord(access.storeId),
+    budgetRecord(access.storeId),
   ]);
   const s = vault?.state as { free?: string; locked?: string; maxOrder?: string } | null;
   const arc = store.mode === "ARC_TESTNET";

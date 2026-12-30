@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { isUiLanguage, languageOf, type UiLanguage } from "@stockai/shared";
-import { type I18n, makeI18n, regionOf } from "../i18n/core";
+import { type I18n, regionOf } from "../i18n/core";
+import { makeI18n } from "../i18n/texts";
 import { LANGUAGE_COOKIE } from "../i18n/language";
 import { getDb } from "./db";
 import type { Tx } from "./services/procurement-common";

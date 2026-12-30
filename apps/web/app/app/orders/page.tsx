@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";

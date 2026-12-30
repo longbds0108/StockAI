@@ -68,6 +68,21 @@ test("sign in → create store → add and edit a product", async ({ page }) => 
   await expect(page.getByText("Tạo cửa hàng", { exact: true }).filter({ visible: true })).toBeVisible();
 });
 
+test("a button pressed before the page's script runs is not lost", async ({ page }) => {
+  await signIn(page, `early-${randomUUID().slice(0, 8)}@e2e.local`);
+  await createStore(page, "Tạp hóa bấm sớm");
+  // a slow phone: the page is on the screen long before its script arrives
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto("/app/products", { waitUntil: "commit" });
+  await page.getByRole("button", { name: "Thêm sản phẩm" }).first().click();
+  expect(await page.evaluate(() => Boolean((window as { __early?: { press: unknown } }).__early?.press))).toBe(true);
+  await expect(page.getByRole("dialog", { name: "Thêm sản phẩm" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+});
+
 test("one tenant cannot reach another tenant's store", async ({ browser }) => {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();

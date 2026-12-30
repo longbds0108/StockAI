@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ResolverCase } from "@/components/app/procurement/ResolverCase";
 import { I18nProvider } from "@/lib/i18n/client";
-import { DEFAULT_REGION, translate } from "@/lib/i18n/core";
+import { DEFAULT_REGION } from "@/lib/i18n/core";
+import { translate } from "@/lib/i18n/texts";
 import { visitorLanguage } from "@/lib/server/visitor";
 
 /** Public page for the independent resolver of one dispute. The token stays after "#", as on /supplier. */

@@ -1,8 +1,6 @@
 /** Calendar dates as "YYYY-MM-DD". Arithmetic is done in UTC so no DST or timezone shift can creep in. */
 export type YMD = string;
 
-export const isYMD = (s: string): s is YMD => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
-
 export function addDays(d: YMD, n: number): YMD {
   const t = Date.parse(`${d}T00:00:00Z`) + n * 86_400_000;
   return new Date(t).toISOString().slice(0, 10);

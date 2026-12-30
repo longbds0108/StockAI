@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Check, Download, ExternalLink } from "lucide-react";
 import { getI18n } from "@/lib/i18n/server";
 import type { StoreAccess } from "@/lib/server/permissions/access";

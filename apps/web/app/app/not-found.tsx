@@ -1,5 +1,5 @@
 import { getI18n } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { SearchX } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Scale, SlidersHorizontal, Snowflake, Vault } from "lucide-react";
 import { AmountInput } from "@/components/app/finance/AmountInput";
 import { useToast } from "@/components/ui/Toast";

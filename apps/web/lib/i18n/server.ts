@@ -4,7 +4,8 @@ import { cache } from "react";
 import { languageOf } from "@stockai/shared";
 import { findAppContext } from "../server/active-store";
 import { chosenLanguage } from "../server/text";
-import { DEFAULT_REGION, type I18n, makeI18n, type MessageKey, type Region, regionOf } from "./core";
+import { DEFAULT_REGION, type I18n, type MessageKey, type Region, regionOf } from "./core";
+import { makeI18n } from "./texts";
 
 /**
  * Formats and language of this request, for every page from the landing page to the dashboard. Language: the reader's

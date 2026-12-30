@@ -433,7 +433,8 @@ export async function latestDoneRun(db: Db, storeId: string) {
 export async function isStale(db: Db, storeId: string): Promise<boolean> {
   const store = await db.store.findUnique({ where: { id: storeId }, select: { dataRevision: true } });
   if (!store) return true;
-  const last = await latestDoneRun(db, storeId);
-  if (!last || last.inputRevision === null) return true;
-  return last.inputRevision !== store.dataRevision;
+  return staleAgainst(store, await latestDoneRun(db, storeId));
 }
+
+/** The same answer from records that were read already. */
+export const staleAgainst = (store: { dataRevision: number }, last: { inputRevision: number | null } | null) => !last || last.inputRevision !== store.dataRevision;

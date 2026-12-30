@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@stockai/db": "workspace:*",
-    "@stockai/domain": "workspace:*",
     "@stockai/shared": "workspace:*"
   },
   "devDependencies": {

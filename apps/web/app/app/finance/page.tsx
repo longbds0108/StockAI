@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { AlertTriangle, Banknote, Boxes, ChartColumn, CheckCircle2, Coins, PackageX, Percent, ShoppingCart, TrendingUp } from "lucide-react";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { FillPriceButton, RefundButton, SetCostButton, SyncCostsButton } from "@/components/app/finance/FinanceForms";

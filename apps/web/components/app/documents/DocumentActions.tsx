@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { Keyboard, RotateCcw, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";

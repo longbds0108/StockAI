@@ -2,8 +2,8 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/Link";
+import { useRouter } from "@/lib/client/router";
 import { apiUpload } from "@/lib/client/api";
 import { FILE_REJECT_LABEL } from "@/lib/i18n/labels";
 import { DropZone } from "./upload/DropZone";
@@ -33,6 +33,7 @@ export function UploadDocument({ storeId }: { storeId: string }) {
   const [error, setError] = useState<UploadError | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const running = useRef<AbortController | null>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sent = useRef(0);
   const pending = job?.state === "sending";
 
@@ -93,14 +94,16 @@ export function UploadDocument({ storeId }: { storeId: string }) {
   // a file chosen before hydration fires no React onChange. On a timer: React may mount twice in development,
   // and the first, discarded mount must not start an upload that its own cleanup then stops
   useEffect(() => {
+    clearTimeout(leaving.current);
     const timer = setTimeout(() => {
       const f = fileInput.current?.files?.[0];
       if (f) void send(f, "UPLOAD");
     });
     return () => {
       clearTimeout(timer);
-      // leaving the page stops the upload
-      running.current?.abort();
+      // leaving the page stops the upload. A moment later: in development React also takes effects away and puts them
+      // back while the page stays, and that must not stop anything
+      leaving.current = setTimeout(() => running.current?.abort());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once on mount
   }, []);
@@ -140,7 +143,7 @@ export function UploadDocument({ storeId }: { storeId: string }) {
           onCancel={clear}
           onRetry={() => job && void send(job.file, job.source)}
           onAnother={clear}
-          onDone={() => job?.documentId && router.push(`/app/documents/${job.documentId}`)}
+          onDone={() => job?.documentId && router.pushFresh(`/app/documents/${job.documentId}`)}
         >
           {job ? (
             <UploadStage key={job.id} file={job.file} state={job.state} sent={sent} onSettled={() => setJob((j) => (j?.id === job.id ? { ...j, settled: true } : j))} leaving={<DropZone {...zone} className={styles.zone} />} />

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { getI18n } from "@/lib/i18n/server";
 import type { StoreAccess } from "@/lib/server/permissions/access";
 import { getTreasury, ownerWalletBalance } from "@/lib/server/services/treasury";

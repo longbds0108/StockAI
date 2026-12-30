@@ -1,5 +1,5 @@
 import { getI18n } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ChevronRight } from "lucide-react";
 
 /** Cursor pagination: "first page" and "next page" links (the API is cursor based, so there is no page count). */

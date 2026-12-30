@@ -12,7 +12,6 @@ if (arcTestnet.id !== CHAIN_ID) throw new Error("viem's arcTestnet is not chain 
 
 /** The ERC-20 view of USDC has 6 decimals; the native gas balance shows the same money with 18. Never add the two. */
 export const USDC_DECIMALS = 6;
-export const NATIVE_DECIMALS = 18;
 const SCALE = 10n ** 12n;
 /** gas amounts for display, in USDC units, rounded up so a cost is never shown too low */
 export const nativeToUsdcCeil = (wei: bigint): bigint => (wei + SCALE - 1n) / SCALE;

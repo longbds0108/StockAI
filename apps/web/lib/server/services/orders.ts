@@ -9,7 +9,6 @@ import { assertNoLiveEscrow, escrowOf } from "./escrow";
 import { addDaysYmd, withStoreLock, requireSupplierRow, type Tx } from "./procurement-common";
 import { assertSettledForClose, paymentEntriesOut, paymentOf, seesPayments } from "./payments";
 import { storeToday } from "./sales";
-import { supplierTrust } from "./suppliers";
 import {
   contentHash,
   isEditable,
@@ -725,10 +724,5 @@ export async function createOrderFromForecast(access: StoreAccess, input: { supp
     const order = await getOrder(access, id, tx);
     return { order, skipped, runStale: store.dataRevision !== run.inputRevision };
   });
-}
-
-/** Trust shown on order screens, computed from the same evidence as the supplier page. */
-export async function orderSupplierTrust(access: StoreAccess, supplierId: string) {
-  return supplierTrust(getDb(), access.storeId, supplierId);
 }
 

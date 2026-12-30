@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { countryProfile, languageOf, STORE_CATEGORIES } from "@stockai/shared";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";

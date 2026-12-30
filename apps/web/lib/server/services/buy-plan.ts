@@ -1,7 +1,7 @@
-import { latestDoneRun } from "@stockai/forecast/db";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
 import { OPEN_ORDER_STATUSES } from "../procurement/state";
+import { latestForecast } from "../store-records";
 import { getBudget } from "./budget";
 import { listQuotes } from "./quotes";
 import { getTreasury } from "./treasury";
@@ -21,7 +21,7 @@ export async function getBuyPlan(access: StoreAccess, arc: boolean) {
   const db = getDb();
   const [quotes, run, busy, suppliers, budget, treasury] = await Promise.all([
     listQuotes(access),
-    latestDoneRun(db, access.storeId),
+    latestForecast(access.storeId),
     onOpenOrder(access),
     db.supplier.count({ where: { storeId: access.storeId } }),
     hasPermission(access, "finance.read") ? getBudget(access) : null,

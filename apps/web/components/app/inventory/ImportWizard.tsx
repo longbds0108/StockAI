@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileUp, RotateCcw, Upload } from "lucide-react";
 import { toCsv } from "@stockai/domain";
 import { PRODUCT_CSV_COLUMNS, SALES_CSV_COLUMNS } from "@stockai/shared";

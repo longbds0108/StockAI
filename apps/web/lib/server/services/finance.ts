@@ -1,9 +1,9 @@
 import { averageCost, marginBps, saleAmount } from "@stockai/domain";
 import { isUniqueViolation, Prisma } from "@stockai/db";
-import { latestDoneRun } from "@stockai/forecast/db";
 import { DEFAULT_CURRENCY, AppError, type MissingPricesInput, type SaleAmountInput } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
+import { latestForecast, storeRecord } from "../store-records";
 import { recordAudit } from "./audit";
 import { addDaysYmd } from "./procurement-common";
 import { storeToday } from "./sales";
@@ -24,7 +24,6 @@ import { storeToday } from "./sales";
 export type Quality = "COMPLETE" | "INCOMPLETE" | "NO_DATA";
 export type Period = { from: string; to: string; timezone: string };
 export const PERIODS = ["today", "7d", "30d", "month"] as const;
-export type PeriodName = (typeof PERIODS)[number];
 export const MAX_PERIOD_DAYS = 366;
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,12 +48,12 @@ export function resolvePeriod(input: { period?: string; from?: string; to?: stri
 function requireFinance(access: StoreAccess, permission: "finance.read" | "finance.manage" = "finance.read") {
   if (!hasPermission(access, permission)) throw new AppError("FORBIDDEN", "You do not have permission for this action");
 }
-const storeInfo = async (access: StoreAccess) => ({
-  ...(await getDb().store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true, isSynthetic: true } })),
+const storeInfo = async (access: StoreAccess) => {
+  const { timezone, isSynthetic } = await storeRecord(access.storeId);
   // reports count in USDC (ADR-008), also in a store that began with another currency: an empty total is no old amount,
   // and old amounts come after the USDC ones, each in its own currency
-  currency: DEFAULT_CURRENCY,
-});
+  return { timezone, isSynthetic, currency: DEFAULT_CURRENCY };
+};
 
 /** the currency of the reports first, then by code */
 const byCurrency = (own: string) => (a: { currency: string }, b: { currency: string }) => Number(b.currency === own) - Number(a.currency === own) || a.currency.localeCompare(b.currency);
@@ -280,7 +279,7 @@ export async function inventoryValuation(access: StoreAccess, opts: { products?:
   requireFinance(access);
   const db = getDb();
   const s = access.storeId;
-  const [store, run] = await Promise.all([storeInfo(access), latestDoneRun(db, s)]);
+  const [store, run] = await Promise.all([storeInfo(access), latestForecast(s)]);
   const base = Prisma.sql`
     FROM inventory_balances b
     JOIN products p ON p.id = b.product_id AND p.store_id = b.store_id
@@ -338,7 +337,6 @@ export async function inventoryValuation(access: StoreAccess, opts: { products?:
     missing: missing.map(toStockRow),
   };
 }
-export type InventoryValuation = Awaited<ReturnType<typeof inventoryValuation>>;
 
 export async function deadStockValue(access: StoreAccess) {
   const v = await inventoryValuation(access, { products: 0, missing: 0 });
@@ -408,7 +406,7 @@ export async function productCostSummary(access: StoreAccess, productId: string,
 export async function restockingCost(access: StoreAccess) {
   requireFinance(access);
   const db = getDb();
-  const [store, run] = await Promise.all([storeInfo(access), latestDoneRun(db, access.storeId)]);
+  const [store, run] = await Promise.all([storeInfo(access), latestForecast(access.storeId)]);
   const rows = run
     ? await db.$queryRaw<{ currency: string | null; value: string; products: number; missing: number }[]>`
         SELECT CASE WHEN expected_cost_vnd IS NOT NULL THEN cost_currency END AS currency, COALESCE(SUM(expected_cost_vnd), 0)::text AS value,

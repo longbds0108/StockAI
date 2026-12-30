@@ -78,8 +78,6 @@ export const SPEED = 0.95;
 /** places on the belt; every second one is empty until the first robot fills it, and again after the second robot */
 export const PLACES = 8;
 export const GAP = BELT_LENGTH / PLACES;
-/** seconds between two boxes for the same robot */
-export const CYCLE = (2 * GAP) / SPEED;
 /** how far a box travels in one robot cycle */
 const PER_CYCLE = 2 * GAP;
 

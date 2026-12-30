@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { PiggyBank } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
 import { Form } from "@/components/ui/Form";

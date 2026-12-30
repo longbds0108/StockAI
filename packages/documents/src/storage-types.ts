@@ -48,9 +48,6 @@ export interface StorageProvider {
   signedUpload?(key: string, opts: { size: number; contentType: string; expiresSeconds: number }): Promise<SignedUpload>;
 }
 
-/** kept for existing imports */
-export type DocumentStorage = StorageProvider;
-
 /** A signed URL works for anyone who has it, so it lives minutes, not hours. Enforced in the provider. */
 export const MAX_SIGNED_SECONDS = 300;
 

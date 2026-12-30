@@ -15,6 +15,7 @@ import { CIRCLE_ENDED_BADLY, lookUpCall, requestCall } from "../circle/user-wall
 import { getDb } from "../db";
 import { hashObject } from "../hash";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
+import { ownerWalletRecord, storeRecord, vaultRecord } from "../store-records";
 import { hitRateLimit } from "../rate-limit";
 import { recordAudit } from "./audit";
 import { AUTHORIZABLE, latestTerm, operationOut, termIsLive, type OperationDto } from "./escrow";
@@ -58,12 +59,7 @@ function requireManage(access: StoreAccess) {
 }
 
 async function storeSetup(access: StoreAccess) {
-  const db = getDb();
-  const [store, wallet, vault] = await Promise.all([
-    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { mode: true } }),
-    db.ownerWallet.findUnique({ where: { storeId: access.storeId } }),
-    db.chainVault.findUnique({ where: { storeId: access.storeId } }),
-  ]);
+  const [store, wallet, vault] = await Promise.all([storeRecord(access.storeId), ownerWalletRecord(access.storeId), vaultRecord(access.storeId)]);
   if (store.mode !== "ARC_TESTNET") throw new AppError("ARC_ONLY", "This exists only for Arc Testnet stores");
   return { wallet, vault };
 }
@@ -436,10 +432,11 @@ export async function getTreasury(access: StoreAccess) {
   const db = getDb();
   const config = chainConfig();
   const { vault, wallet } = await storeSetup(access);
-  const [operations, wallets, heartbeat] = await Promise.all([
+  const [operations, wallets, heartbeat, limits] = await Promise.all([
     db.chainOperation.findMany({ where: { storeId: access.storeId }, orderBy: { createdAt: "desc" }, take: 20, include: { order: { select: { number: true } } } }),
     db.supplierWallet.findMany({ where: { storeId: access.storeId }, orderBy: { createdAt: "asc" }, include: { supplier: { select: { id: true, name: true, status: true } } } }),
     db.workerHeartbeat.findFirst({ where: { jobs: "payments", stoppedAt: null }, orderBy: { lastSeenAt: "desc" } }),
+    vault && config ? ceilingsOf(vault.address as Address) : null,
   ]);
   const s = vault?.state as unknown as VaultState | null;
   const rpc = config?.rpcUrl ?? "";
@@ -452,7 +449,7 @@ export async function getTreasury(access: StoreAccess) {
     configured: config !== null,
     local: config?.local ?? false,
     config: config && { factory: config.factory, executor: config.executor, resolver: config.resolver, rpcUrl: config.local ? config.rpcUrl : null },
-    ceilings: vault && config ? await ceilingsOf(vault.address as Address) : null,
+    ceilings: limits,
     wallet: wallet && { address: wallet.address, explorerUrl: explorerAddress(wallet.address, rpc) },
     vault: vault && {
       address: vault.address, explorerUrl: explorerAddress(vault.address, rpc), owner: vault.owner, resolver: vault.resolver, deploymentTx: vault.deploymentTx, syncedAt: vault.syncedAt?.toISOString() ?? null, syncedBlock: vault.syncedBlock?.toString() ?? null,
@@ -487,7 +484,6 @@ export async function listChainEvents(access: StoreAccess, opts: { limit?: numbe
     nextCursor: rows.length > limit ? page.at(-1)!.id : null,
   };
 }
-export type ChainEventDto = Awaited<ReturnType<typeof listChainEvents>>["items"][number];
 
 /** Live balance of the owner's wallet, or null when the chain does not answer. */
 export async function ownerWalletBalance(address: string): Promise<string | null> {

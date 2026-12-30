@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowRight } from "lucide-react";
 import type { OrderProposal } from "@/lib/server/services/order-proposals";
 import { useI18n } from "@/lib/i18n/client";

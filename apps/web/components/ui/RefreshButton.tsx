@@ -1,7 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n/client";
 

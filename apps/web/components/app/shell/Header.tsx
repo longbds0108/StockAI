@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/client";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { usePathname } from "next/navigation";
 import { Check, ChevronDown, ChevronRight, LogOut, Menu as MenuIcon, Plus, Search, Settings, Store, Wallet } from "lucide-react";
 import { LogoMark } from "@/components/marketing/Logo";
@@ -28,7 +28,7 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
   const { t, language } = useI18n();
   const path = usePathname();
   return (
-    <header className="sticky top-0 z-30 border-b border-line-soft bg-white/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-line-soft bg-white">
       <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <button onClick={onOpenMenu} className="icon-btn lg:hidden" aria-label={t("common.openMenu")}>
           <MenuIcon size={20} />

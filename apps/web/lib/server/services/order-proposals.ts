@@ -1,7 +1,7 @@
-import { latestDoneRun } from "@stockai/forecast/db";
 import { DEFAULT_CURRENCY } from "@stockai/shared";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
+import { latestForecast } from "../store-records";
 import { getBudget } from "./budget";
 import { OPEN_ORDER_STATUSES } from "../procurement/state";
 
@@ -14,7 +14,7 @@ import { OPEN_ORDER_STATUSES } from "../procurement/state";
 export async function orderProposals(access: StoreAccess, limit = 3) {
   if (!hasPermission(access, "order.create")) return [];
   const db = getDb();
-  const run = await latestDoneRun(db, access.storeId);
+  const run = await latestForecast(access.storeId);
   if (!run) return [];
   const results = await db.forecastResult.findMany({ where: { runId: run.id, storeId: access.storeId }, select: { productId: true, replenishment: true } });
   const wanted = new Map(

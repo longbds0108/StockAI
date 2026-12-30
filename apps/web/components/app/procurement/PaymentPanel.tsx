@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { useI18n } from "@/lib/i18n/client";
 import { apiUpload, apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { ERROR_FIELD_LABEL, PAYMENT_BLOCK_LABEL, PAYMENT_ENTRY_LABEL, PAYMENT_METHOD_LABEL } from "@/lib/i18n/procurement";

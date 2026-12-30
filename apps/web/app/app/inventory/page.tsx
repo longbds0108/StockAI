@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { AlertTriangle, ChevronRight, ClipboardCheck, FileSpreadsheet, Package, PackagePlus, Plus, Search, SearchX } from "lucide-react";
 import { ProductAvatar } from "@/components/app/ProductAvatar";
 import { BarcodeLookup } from "@/components/app/inventory/BarcodeLookup";

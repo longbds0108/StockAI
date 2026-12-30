@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowRight, CheckCircle2, ClipboardList, Hourglass, PackageMinus, PackagePlus, ScanLine, ShieldAlert, Snowflake, type LucideIcon } from "lucide-react";
 import { getI18n } from "@/lib/i18n/server";
 import type { StoreAccess } from "@/lib/server/permissions/access";

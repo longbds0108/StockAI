@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { UserPlus } from "lucide-react";
 import { ASSIGNABLE_ROLES } from "@stockai/shared";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";

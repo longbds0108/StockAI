@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowLeft, FileSpreadsheet, Lock } from "lucide-react";
 import { ImportWizard } from "@/components/app/inventory/ImportWizard";
 import { EmptyState } from "@/components/ui/EmptyState";

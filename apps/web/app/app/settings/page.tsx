@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Database, Download, KeyRound, LogOut, Store, Users, type LucideIcon } from "lucide-react";
 import { MembersPanel } from "@/components/app/MembersPanel";
 import { getDb } from "@/lib/server/db";

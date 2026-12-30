@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { Coins, RefreshCw, Tag, Undo2 } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer";
 import { Form } from "@/components/ui/Form";

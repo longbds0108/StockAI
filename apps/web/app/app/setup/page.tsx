@@ -1,11 +1,13 @@
+import { Suspense } from "react";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowRight, FileSpreadsheet } from "lucide-react";
 import { AddProductPanel } from "@/components/app/AddProductPanel";
 import { VaultSetup } from "@/components/app/chain/VaultSetup";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { FirstOrder } from "@/components/app/setup/FirstOrder";
 import { SkipVault } from "@/components/app/setup/SkipVault";
+import { CardSkeleton } from "@/components/ui/CardSkeleton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Stepper } from "@/components/ui/Stepper";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
@@ -43,7 +45,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         <div className="mt-6">
           {step === "STORE" && <StoreStep />}
           {step === "PRODUCTS" && <ProductsStep access={access} products={s.products} />}
-          {step === "VAULT" && <VaultStep access={access} email={actor.email ?? "—"} />}
+          {step === "VAULT" && <Suspense fallback={<CardSkeleton />}><VaultStep access={access} email={actor.email ?? "—"} /></Suspense>}
           {step === "BUDGET" && <BudgetCard access={access} />}
           {step === "START" && <StartStep access={access} setup={s} />}
         </div>

@@ -1,7 +1,9 @@
-import Link from "next/link";
+import { Suspense } from "react";
+import Link from "@/components/ui/Link";
 import { Hourglass, PackageCheck, UserRound } from "lucide-react";
 import { EscrowStep, ProposeSplit } from "@/components/app/chain/EscrowActions";
 import { AutoRefresh } from "@/components/ui/AutoRefresh";
+import { CardSkeleton } from "@/components/ui/CardSkeleton";
 import { getI18n } from "@/lib/i18n/server";
 import { ownerSigner } from "@/lib/server/chain/signer";
 import type { StoreAccess } from "@/lib/server/permissions/access";
@@ -67,7 +69,7 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
         </>
       );
       case "SEND_LINK": case "WAIT_SUPPLIER": case "WAIT_ACCEPT": return canLink ? <div className="w-full">{link}</div> : null;
-      case "SECURE": case "SECURE_AGAIN": return <div className="w-full"><PayReadiness access={access} order={o} e={e!} email={email} again={task === "SECURE_AGAIN"} /></div>;
+      case "SECURE": case "SECURE_AGAIN": return <div className="w-full"><Suspense fallback={<CardSkeleton />}><PayReadiness access={access} order={o} e={e!} email={email} again={task === "SECURE_AGAIN"} /></Suspense></div>;
       case "TAKE_BACK": return chain && <EscrowStep {...chain} kind="REFUND_EXPIRED" />;
       case "RECEIVE": case "RECEIVE_REST": return receive("primary");
       case "RELEASE": return (

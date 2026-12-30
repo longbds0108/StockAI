@@ -1,7 +1,7 @@
 "use client";
 
 import { useI18n } from "@/lib/i18n/client";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { RotateCw, WifiOff } from "lucide-react";
 
 /** Error recovery for workspace pages: say what happened, offer retry, never a blank screen. */

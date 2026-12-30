@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { ChevronDown } from "lucide-react";
 import { suggestedUnits } from "@stockai/shared";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";

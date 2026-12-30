@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, PackagePlus, RotateCcw, Trash2, Undo2 } from "lucide-react";
 import { Form } from "@/components/ui/Form";
 import { AmountInput } from "@/components/app/finance/AmountInput";

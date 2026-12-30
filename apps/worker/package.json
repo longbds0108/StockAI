@@ -28,7 +28,6 @@
   "devDependencies": {
     "@stockai/db": "workspace:*",
     "@stockai/documents": "workspace:*",
-    "@stockai/domain": "workspace:*",
     "@stockai/forecast": "workspace:*",
     "@stockai/shared": "workspace:*",
     "@types/node": "22.20.8",

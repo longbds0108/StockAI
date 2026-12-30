@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { getI18n } from "@/lib/i18n/server";
+import { RememberEarlyPress } from "@/lib/client/early-press";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,7 +20,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { language } = await getI18n();
   return (
     <html lang={language} data-scroll-behavior="smooth" className={`${GeistSans.variable} ${GeistMono.variable}`}>
-      <body>{children}</body>
+      <body>
+        <RememberEarlyPress />
+        {children}
+      </body>
     </html>
   );
 }

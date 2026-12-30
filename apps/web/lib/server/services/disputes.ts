@@ -23,7 +23,6 @@ const EVIDENCE_RETENTION_DAYS = 365 * 2;
 /** a dispute needs a confirmed order: nothing is disputed while the order is still a draft or unanswered */
 const DISPUTABLE: readonly OrderStatus[] = ["SUPPLIER_CONFIRMED", "AWAITING_DELIVERY", "PARTIALLY_RECEIVED", "RECEIVED", "CLOSED"];
 export const DISPUTE_REASONS = ["NOT_DELIVERED", "SHORT_DELIVERY", "WRONG_ITEM", "DAMAGED", "LATE", "OTHER"] as const;
-export type DisputeReason = (typeof DISPUTE_REASONS)[number];
 
 /** Delivery evidence is stored privately with its own source; it is never sent to OCR or listed as an invoice. */
 export async function uploadEvidence(access: StoreAccess, input: { bytes: Uint8Array; fileName: string; uploadId?: string }, requestId?: string) {

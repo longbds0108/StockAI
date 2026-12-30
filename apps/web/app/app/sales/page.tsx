@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { CalendarDays, FileSpreadsheet, PackageMinus, ReceiptText, Search, SearchX, TriangleAlert } from "lucide-react";
 import { DailySalesEntry } from "@/components/app/sales/DailySalesEntry";
 import { EmptyState } from "@/components/ui/EmptyState";

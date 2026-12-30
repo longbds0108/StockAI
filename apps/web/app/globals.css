@@ -956,16 +956,16 @@
   /* ---------- Skeleton ---------- */
   .skeleton {
     border-radius: 8px;
-    background: linear-gradient(90deg, #f2f4f7 0%, #f9fafb 50%, #f2f4f7 100%);
-    background-size: 200% 100%;
-    animation: skeleton 1.2s ease-in-out infinite;
+    background: #eef1f5;
+    /* opacity only: the browser can animate it without painting */
+    animation: skeleton 1.2s ease-in-out infinite alternate;
   }
   @keyframes skeleton {
     from {
-      background-position: 200% 0;
+      opacity: 1;
     }
     to {
-      background-position: -200% 0;
+      opacity: 0.45;
     }
   }
 
@@ -1034,12 +1034,30 @@
 
 /* ---------- Motion (150–250ms) ---------- */
 .page-in {
-  animation: page-in 220ms var(--ease, ease) backwards;
+  animation: page-in 120ms ease-out backwards;
 }
 @keyframes page-in {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    opacity: 0.4;
+  }
+}
+/* an answer is on its way: shown only when it takes longer than a moment */
+.progress-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 80;
+  height: 2.5px;
+  background: var(--color-primary);
+  transform-origin: left;
+  pointer-events: none;
+  animation: progress-line 6s cubic-bezier(0.1, 0.8, 0.2, 1) 90ms both;
+}
+@keyframes progress-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.92);
   }
 }
 .pop-in {
@@ -1088,6 +1106,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .page-in,
+  .progress-line,
   .pop-in,
   .fade-in,
   .drawer-right,

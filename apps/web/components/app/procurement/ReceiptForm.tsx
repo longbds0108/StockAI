@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { zonedTime } from "@stockai/shared";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
@@ -59,7 +59,7 @@ export function ReceiptForm({ storeId, orderId, lines, startRef }: { storeId: st
     idem.reset();
     setStockedByInvoice(false);
     toast(t("orders.goodsReceiptRecorded"));
-    router.push(`/app/orders/${orderId}`);
+    router.pushFresh(`/app/orders/${orderId}`);
   }
 
   return (

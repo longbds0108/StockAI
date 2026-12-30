@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Gavel } from "lucide-react";
 import { ResolverLink } from "@/components/app/procurement/ResolverLink";
 import { ResolveDisputeButton } from "@/components/app/procurement/ResolveDisputeButton";

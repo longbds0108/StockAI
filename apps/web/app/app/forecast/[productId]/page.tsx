@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Boxes, LineChart, Target } from "lucide-react";
 import { DemandChart, StockPathChart } from "@/components/app/forecast/Charts";

@@ -1,24 +1,10 @@
 import { z } from "zod";
 import { DEFAULT_CURRENCY } from "./currency";
+import { ASSIGNABLE_ROLES, ASSISTANT_QUESTION_MAX, IMPORT_KINDS, STORE_CATEGORIES, STORE_MODES } from "./lists";
 import { countryProfile, isCountryCode, isLocaleTag, isTimeZone, UNIT_SYSTEMS } from "./region";
 
 /* ---------- Envelopes ---------- */
-export type ApiSuccess<T> = { data: T; meta: { requestId: string; nextCursor?: string | null } };
 export type ApiFailure = { error: { code: string; message: string; details?: unknown; requestId: string } };
-
-/* ---------- Enums (mirrors DB enums) ---------- */
-export const STORE_MODES = ["WEB2_VND", "ARC_TESTNET"] as const;
-export const STORE_CATEGORIES = [
-  "GROCERY",
-  "PHARMACY",
-  "CAFE_BAKERY",
-  "BEAUTY",
-  "STATIONERY",
-  "HOUSEHOLD",
-  "OTHER",
-] as const;
-export const ROLES = ["OWNER", "MANAGER", "STAFF", "VIEWER"] as const;
-export const ASSIGNABLE_ROLES = ["MANAGER", "STAFF", "VIEWER"] as const;
 
 /* ---------- Shared pieces ---------- */
 const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
@@ -62,7 +48,6 @@ export const createStoreSchema = z
       unitSystem: v.unitSystem ?? profile.unitSystem,
     };
   });
-export type CreateStoreInput = z.output<typeof createStoreSchema>;
 
 export const updateStoreSchema = z
   .object({ name: trimmed(1, 80), category: z.enum(STORE_CATEGORIES), ...regionFields, /** a fast-selling product counted longer ago than this is out of date */ staleCountHours: z.number().int().min(24).max(720) })
@@ -179,12 +164,8 @@ export type RecordCountInput = z.infer<typeof recordCountSchema>;
 export const correctMovementSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });
-export type CorrectMovementInput = z.infer<typeof correctMovementSchema>;
 
 /* ---------------- CSV import (M1.3) ---------------- */
-
-export const IMPORT_KINDS = ["PRODUCTS", "SALES"] as const;
-export type ImportKindValue = (typeof IMPORT_KINDS)[number];
 
 /** The file travels as UTF-8 text; size and row limits are checked on the server. */
 export const importFileSchema = z.object({
@@ -193,10 +174,6 @@ export const importFileSchema = z.object({
   content: z.string().min(1),
 });
 export type ImportFileInput = z.infer<typeof importFileSchema>;
-
-/** Template headers from spec §4 (order matters for the downloadable template). */
-export const PRODUCT_CSV_COLUMNS = ["sku", "name", "barcode", "base_unit", "pack_size", "opening_qty", "estimated_daily_sales", "lead_days", "safety_stock", "price_usdc"] as const;
-export const SALES_CSV_COLUMNS = ["sku", "date", "qty", "unit_price_usdc", "discount_usdc", "source", "stockout_flag"] as const;
 
 /* ---------------- Documents / OCR review (M1.5) ---------------- */
 
@@ -213,7 +190,6 @@ export const documentLineSchema = z.object({
   lineTotalMinor: moneyMinor.nullable(),
   include: z.boolean(),
 });
-export type DocumentLineInput = z.infer<typeof documentLineSchema>;
 
 export const documentDraftSchema = z.object({
   supplierName: z.string().trim().max(160).nullable(),
@@ -321,9 +297,6 @@ export const budgetSchema = z.object({
 });
 
 /* ---------- Assistant (read-only) ---------- */
-export const ASSISTANT_QUESTION_MAX = 500;
-/** App pages an answer may point to. The model picks from this list; it never writes a link itself. */
-export const ASSISTANT_PAGES = ["recommendations", "risk", "forecast", "inventory", "products", "sales", "orders", "incoming", "documents"] as const;
 export const askAssistantSchema = z.object({
   question: trimmed(2, ASSISTANT_QUESTION_MAX),
   /** earlier turns of this chat, kept by the browser only */

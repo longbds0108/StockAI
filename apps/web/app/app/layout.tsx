@@ -16,7 +16,6 @@ async function doSignOut() {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { t, language } = await getI18n();
-  // today's exchange rates, fetched after the page was sent and at most once an hour
   const { actor, stores, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const collapsed = (await cookies()).get("stockai_sidebar")?.value === "1";

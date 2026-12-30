@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { SupplierOrderView } from "@/components/app/procurement/SupplierOrderView";
 import { I18nProvider } from "@/lib/i18n/client";
-import { DEFAULT_REGION, translate } from "@/lib/i18n/core";
+import { DEFAULT_REGION } from "@/lib/i18n/core";
+import { translate } from "@/lib/i18n/texts";
 import { visitorLanguage } from "@/lib/server/visitor";
 
 /**

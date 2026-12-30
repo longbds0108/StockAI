@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { activeRun, isStale, latestDoneRun, lockForecastQueue, queueOrReuseRun } from "@stockai/forecast/db";
+import { activeRun, lockForecastQueue, queueOrReuseRun, staleAgainst } from "@stockai/forecast/db";
 import { Prisma } from "@stockai/db";
 import { buildSeries, localToday, METHOD_LABEL, type InferredPeriod, type SalesRow, type SourceName } from "@stockai/forecast";
 import { AppError } from "@stockai/shared";
 import { getDb } from "../db";
 import { hitRateLimit } from "../rate-limit";
 import type { StoreAccess } from "../permissions/access";
+import { latestForecast, storeRecord } from "../store-records";
 import { amountOut } from "../procurement/money";
 import { recordAudit } from "./audit";
 
@@ -195,7 +196,7 @@ export type ForecastAggregates = {
  */
 async function runAggregates(storeId: string, runId: string): Promise<ForecastAggregates> {
   const db = getDb();
-  const [t] = await db.$queryRaw<Record<string, number | string | null>[]>`
+  const totals = db.$queryRaw<Record<string, number | string | null>[]>`
     SELECT
       count(*)::int AS products,
       count(*) FILTER (WHERE jsonb_typeof(forecast -> 'horizons') = 'object')::int AS with_forecast,
@@ -210,14 +211,14 @@ async function runAggregates(storeId: string, runId: string): Promise<ForecastAg
       count(*) FILTER (WHERE jsonb_typeof(forecast #> '{horizons,30}') = 'object')::int AS h30_n,
       COALESCE(SUM((forecast #>> '{horizons,30,total}')::numeric), 0)::float8 AS h30_total
     FROM forecast_results WHERE store_id = ${storeId}::uuid AND run_id = ${runId}::uuid`;
-  const groups = async (col: "risk" | "outcome" | "confidence") => {
-    const rows = await db.$queryRaw<{ key: string; n: number }[]>`
-      SELECT ${Prisma.raw(col)}::text AS key, count(*)::int AS n
+  const grouped = db.$queryRaw<{ risk: string | null; outcome: string | null; confidence: string | null; n: number }[]>`
+      SELECT risk::text AS risk, outcome::text AS outcome, confidence::text AS confidence, count(*)::int AS n
         FROM forecast_results WHERE store_id = ${storeId}::uuid AND run_id = ${runId}::uuid
-       GROUP BY 1`;
-    return Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  };
-  const [byRisk, byOutcome, byConfidence] = await Promise.all([groups("risk"), groups("outcome"), groups("confidence")]);
+       GROUP BY GROUPING SETS ((risk), (outcome), (confidence))`;
+  const [[t], rows] = await Promise.all([totals, grouped]);
+  // each row counts one value of one of the three columns; the other two are null
+  const countsOf = (col: "risk" | "outcome" | "confidence") => Object.fromEntries(rows.flatMap((r) => (r[col] === null ? [] : [[r[col], r.n]])));
+  const [byRisk, byOutcome, byConfidence] = [countsOf("risk"), countsOf("outcome"), countsOf("confidence")];
   const n = (k: string) => Number(t?.[k] ?? 0);
   return {
     products: n("products"),
@@ -240,11 +241,11 @@ async function runAggregates(storeId: string, runId: string): Promise<ForecastAg
 /** Overview of the store's latest run: no product list. */
 export async function getForecastOverview(access: StoreAccess) {
   const db = getDb();
-  const [store, run, active, stale] = await Promise.all([
-    db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { isSynthetic: true } }),
-    latestDoneRun(db, access.storeId),
+  const [store, run, active, aggregates] = await Promise.all([
+    storeRecord(access.storeId),
+    latestForecast(access.storeId),
     activeRun(db, access.storeId),
-    isStale(db, access.storeId),
+    latestForecast(access.storeId).then((r) => (r ? runAggregates(access.storeId, r.id) : null)),
   ]);
   return {
     store: { isSynthetic: store.isSynthetic },
@@ -261,8 +262,8 @@ export async function getForecastOverview(access: StoreAccess) {
         }
       : null,
     activeRun: active ? { id: active.id, status: active.status, queuedAt: active.queuedAt.toISOString() } : null,
-    stale,
-    aggregates: run ? await runAggregates(access.storeId, run.id) : null,
+    stale: staleAgainst(store, run),
+    aggregates,
   };
 }
 
@@ -274,7 +275,7 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
  */
 export async function listForecastItems(access: StoreAccess, q: ForecastListQuery = {}) {
   const db = getDb();
-  const run = await latestDoneRun(db, access.storeId);
+  const run = await latestForecast(access.storeId);
   const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 100);
   const page = Math.max(q.page ?? 1, 1);
   const empty = { items: [] as ReturnType<typeof toListItem>[], page: { page, pageSize, total: 0, totalPages: 1 } };
@@ -349,8 +350,9 @@ export async function getProductForecast(access: StoreAccess, productId: string)
     },
   });
   if (!product) throw new AppError("NOT_FOUND", "Product not found");
-  const [run, stale] = await Promise.all([latestDoneRun(db, access.storeId), isStale(db, access.storeId)]);
-  const asOf = run ? ymd(run.asOf) : localToday((await db.store.findUniqueOrThrow({ where: { id: access.storeId }, select: { timezone: true } })).timezone);
+  const [run, store] = await Promise.all([latestForecast(access.storeId), storeRecord(access.storeId)]);
+  const stale = staleAgainst(store, run);
+  const asOf = run ? ymd(run.asOf) : localToday(store.timezone);
   const result = run ? await db.forecastResult.findFirst({ where: { storeId: access.storeId, runId: run.id, productId }, include: { product: { select: { name: true, sku: true, baseUnit: true } } } }) : null;
 
   // history for the chart: the same rules as the engine (missing ≠ zero, stockout censored), last 120 days

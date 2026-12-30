@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { AlertTriangle, Boxes, ClipboardCheck, LineChart, PackageX, ShieldAlert } from "lucide-react";
 import { DaysBars } from "@/components/app/forecast/Charts";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
@@ -17,7 +17,7 @@ export default async function ForecastPage() {
   const { t, fmt } = await getI18n();
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
-  const f = await getForecastOverview(access);
+  const [f, urgent] = await Promise.all([getForecastOverview(access), listForecastItems(access, { sort: "risk", dir: "asc", withDays: true, pageSize: 10 })]);
   const canRun = hasPermission(access, "forecast.run");
   // store-wide numbers come from the database over every product of the run; the priority list is one page
   const agg = f.aggregates;
@@ -29,9 +29,7 @@ export default async function ForecastPage() {
     const v = agg?.horizons[h];
     return !v || v.products === 0 ? null : v.total;
   };
-  const priority = f.run
-    ? (await listForecastItems(access, { sort: "risk", dir: "asc", withDays: true, pageSize: 10 })).items
-    : [];
+  const priority = urgent.items;
 
   return (
     <>

@@ -3,12 +3,13 @@
 import { useI18n } from "@/lib/i18n/client";
 import { Portal } from "@/components/ui/Portal";
 import { useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { LINKS } from "@/lib/links";
 import { Logo, LogoMark } from "@/components/marketing/Logo";
 import { CompanionProvider } from "@/components/app/companion/Companion";
+import { RouterProgress } from "@/lib/client/router";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useModalBehaviour } from "@/components/ui/Drawer";
 import { BOTTOM_NAV, locate, NAV_SECTIONS, type NavSection } from "./nav";
@@ -42,6 +43,7 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
   }
 
   return (
+    <RouterProgress>
     <ToastProvider>
       <div className="app-ui min-h-dvh bg-canvas" style={{ "--sb": collapsed ? "72px" : "240px" } as React.CSSProperties}>
         <WithCompanion store={store} assistant={assistant}>
@@ -98,6 +100,7 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
         </WithCompanion>
       </div>
     </ToastProvider>
+    </RouterProgress>
   );
 }
 
@@ -204,7 +207,7 @@ function BottomNav({ sections, here, onMenu }: { sections: NavSection[]; here: N
   const items = BOTTOM_NAV.map((label) => sections.find((x) => x.label === label)!);
   const cell = "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-[560] transition-colors";
   return (
-    <nav aria-label={t("nav.quickNavigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav aria-label={t("nav.quickNavigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="grid grid-cols-5">
         {items.map((x) => {
           const { label, icon: Icon } = x;

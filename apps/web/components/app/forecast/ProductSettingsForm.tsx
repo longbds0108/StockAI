@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { Form } from "@/components/ui/Form";
 import { apiWrite, fieldErrors, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 

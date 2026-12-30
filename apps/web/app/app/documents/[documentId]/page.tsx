@@ -1,8 +1,8 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, XCircle } from "lucide-react";
-import { AutoRefresh } from "@/components/app/documents/AutoRefresh";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
 import { DocumentActions } from "@/components/app/documents/DocumentActions";
 import { DocumentReview } from "@/components/app/documents/DocumentReview";
 import { getAppContext } from "@/lib/server/active-store";
@@ -57,7 +57,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
 
   return (
     <>
-      <AutoRefresh active={busy} />
+      {busy && <AutoRefresh seconds={2.5} />}
       <Link href="/app/documents" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
         <ArrowLeft size={15} />{" "}{t("common.documents")}
       </Link>

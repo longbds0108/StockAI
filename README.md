@@ -173,7 +173,7 @@ Pages: `/app/forecast` (overview), `/app/forecast/recommendations` (what to orde
 
 - Everything new is in USDC, 6 decimals ([ADR-008](docs/decisions/ADR-008-usdc-only.md)). Amounts recorded earlier in another currency stay exactly as they were, are labelled as older records, and are never converted or added to USDC.
 - Language, country, time zone and units are set per store under Settings. English is the default.
-- **Add a language:** a new file in `apps/web/lib/i18n/messages/`, its code in `UI_LANGUAGES`, and its import in `lib/i18n/core.ts`. A test lists missing keys.
+- **Add a language:** a new file in `apps/web/lib/i18n/messages/`, its code in `UI_LANGUAGES`, and its import in `lib/i18n/texts.ts` and `lib/i18n/client.tsx`. A test lists missing keys.
 - Screen text is never written in a component: use `t("namespace.key")`, and `fmt` for dates, numbers and money.
 
 ## API conventions (`/api/v1`)

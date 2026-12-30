@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ClipboardCheck } from "lucide-react";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -22,16 +22,16 @@ export default async function RecommendationsPage({ searchParams }: { searchPara
   const { actor, store } = await getAppContext();
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
   const sp = await searchParams;
-  const f = await getForecastOverview(access);
   const canRun = hasPermission(access, "forecast.run");
-  // one page of recommendations, most urgent first; the count is over all products of the run
-  const list = f.run
-    ? await listForecastItems(access, { orderRecommended: true, sort: "risk", dir: "asc", page: Math.max(1, Number(sp.page) || 1), pageSize: 25 })
-    : { items: [], page: { page: 1, pageSize: 25, total: 0, totalPages: 1 } };
+  const [f, list, plan, proposals, busy] = await Promise.all([
+    getForecastOverview(access),
+    // one page of recommendations, most urgent first; the count is over all products of the run
+    listForecastItems(access, { orderRecommended: true, sort: "risk", dir: "asc", page: Math.max(1, Number(sp.page) || 1), pageSize: 25 }),
+    restockPlan(access),
+    orderProposals(access, 6),
+    onOpenOrder(access),
+  ]);
   const rows = list.items;
-  const plan = f.run ? await restockPlan(access) : null;
-  const proposals = f.run ? await orderProposals(access, 6) : [];
-  const busy = f.run ? await onOpenOrder(access) : {};
   const mayOrder = hasPermission(access, "order.create");
   const usdc = (v: string | null) => fmt.money(v, "USDC");
   // the forecast knows invoice prices only; when a quote gives the cost shown here, its note would contradict it

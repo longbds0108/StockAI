@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Check } from "lucide-react";
 
 export type StepperItem = { key: string; label: string; done: boolean; now: boolean; href?: string; /** said to screen readers and shown under the label */ note?: string };

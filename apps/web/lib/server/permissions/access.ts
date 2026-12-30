@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { can, type Permission, type Role } from "@stockai/domain";
 import { AppError, forbidden } from "@stockai/shared";
 import type { Actor } from "../auth/actor";
@@ -5,6 +6,11 @@ import { getDb } from "../db";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string) => UUID_RE.test(v);
+
+/** Read once while a page is made: its frame, its title and its content all ask. */
+const membershipOf = cache((storeId: string, userId: string) =>
+  getDb().membership.findUnique({ where: { storeId_userId: { storeId, userId } }, select: { role: true, active: true } }),
+);
 
 declare const accessBrand: unique symbol;
 /**
@@ -29,10 +35,7 @@ export async function requireStoreAccess(
   permission: Permission,
 ): Promise<StoreAccess> {
   if (!isUuid(storeId)) throw new AppError("NOT_FOUND", "Store not found");
-  const membership = await getDb().membership.findUnique({
-    where: { storeId_userId: { storeId, userId: actor.userId } },
-    select: { role: true, active: true },
-  });
+  const membership = await membershipOf(storeId, actor.userId);
   if (!membership || !membership.active) throw new AppError("NOT_FOUND", "Store not found");
   if (!can(membership.role, permission)) throw forbidden();
   return { storeId, userId: actor.userId, role: membership.role } as StoreAccess;

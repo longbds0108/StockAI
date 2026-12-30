@@ -1,7 +1,7 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ChevronRight, FileImage, FileText, Inbox } from "lucide-react";
-import { AutoRefresh } from "@/components/app/documents/AutoRefresh";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
 import { UploadDocument } from "@/components/app/documents/UploadDocument";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -33,7 +33,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title={t("common.documents")} subtitle={t("documents.purchaseInvoicesUploadOrPhotographOne")} />
-      <AutoRefresh active={busy} />
+      {busy && <AutoRefresh seconds={2.5} />}
       {hasPermission(access, "document.upload") && (
         <div className="mb-5">
           <UploadDocument storeId={store.id} />

@@ -9,7 +9,8 @@ import { loadOrder, transition } from "./orders";
 import { hashLinkToken, LINK_DEFAULT_HOURS, newLinkToken, supplierLinkUrl } from "../procurement/links";
 import { nextStatus, type OrderStatus } from "../procurement/state";
 import { amountOut, minorFromInput, qtyFromInput } from "../procurement/money";
-import { makeI18n, type Region, regionOf } from "../../i18n/core";
+import { type Region, regionOf } from "../../i18n/core";
+import { makeI18n } from "../../i18n/texts";
 import { storeI18n } from "../text";
 
 /**

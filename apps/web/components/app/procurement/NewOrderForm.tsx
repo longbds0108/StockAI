@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/Link";
+import { useRouter } from "@/lib/client/router";
 import { CircleAlert, CircleCheck, Trash2, Truck } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
@@ -106,7 +106,7 @@ export function NewOrderForm({ storeId, plan, defaultDate, startWith, product, c
     }
     // the order exists now: its own page shows where it stands and what is missing
     toast(problem ? fmt.error(problem.code) : t(kind === "approve" ? "orders.orderApproved" : kind === "submit" ? "orders.submittedForApproval" : "buy.draftSaved"));
-    router.push(`/app/orders/${o.id}`);
+    router.pushFresh(`/app/orders/${o.id}`);
   }
 
   const ready = now.any && total !== null && now.tooFew.length === 0 && clash.length === 0 && pending === null;

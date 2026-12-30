@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { AlertTriangle, CheckCircle2, PackageCheck, Plus, Save, Trash2 } from "lucide-react";
 import { suggestUnitsPerUnit, type ProductCandidate } from "@stockai/domain";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";

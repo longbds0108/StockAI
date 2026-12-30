@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowLeftRight, Banknote } from "lucide-react";
 import { ChainRef } from "@/components/app/chain/Address";
 import { SyncButton } from "@/components/app/chain/VaultActions";

@@ -1,4 +1,4 @@
-import { translate } from "../../i18n/core";
+import { translate } from "../../i18n/texts";
 import { chosenLanguage } from "../text";
 import { ASSISTANT_PAGES, DEFAULT_LANGUAGE } from "@stockai/shared";
 import { z } from "zod";

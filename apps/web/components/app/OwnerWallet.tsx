@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { Loader2, MailCheck, ShieldCheck, Wallet } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { openWallet, WalletError, walletErrorKey, type WalletAccess } from "@/lib/client/owner-wallet";

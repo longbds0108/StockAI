@@ -1,5 +1,6 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import { Suspense } from "react";
+import Link from "@/components/ui/Link";
 import { Banknote, ChevronDown, Lock, Unplug } from "lucide-react";
 import { ChainRef } from "@/components/app/chain/Address";
 import { OperationList } from "@/components/app/chain/OperationList";
@@ -7,8 +8,10 @@ import { ChangeLimits, Deposit, FreezeSwitch, ReconcileButton, SupplierWalletSwi
 import { VaultSetup, vaultStep } from "@/components/app/chain/VaultSetup";
 import { WalletAddress } from "@/components/app/chain/WalletAddress";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
+import { CardSkeleton } from "@/components/ui/CardSkeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScrollToHash } from "@/components/ui/ScrollToHash";
 import type { OwnerSigner } from "@/lib/client/owner-wallet";
 import { getAppContext } from "@/lib/server/active-store";
 import { ownerSigner } from "@/lib/server/chain/signer";
@@ -28,7 +31,7 @@ export default async function TreasuryPage() {
     <>
       <PageHeader title={t("nav.vault")} subtitle={t(arc ? "treasury.subtitleArc" : "treasury.subtitleOff")} meta={arc ? <span className="badge badge-warning">ARC TESTNET</span> : undefined} action={arc && hasPermission(access, "treasury.read") ? <SyncButton storeId={store.id} /> : undefined} />
       <div className="space-y-5">
-        {arc && (hasPermission(access, "treasury.read") ? <Vault access={access} email={actor.email ?? "—"} /> : <Notice icon={<Lock size={17} />} title={t("treasury.ownerOnly")} />)}
+        {arc && (hasPermission(access, "treasury.read") ? <Suspense fallback={<CardSkeleton rows={6} />}><Vault access={access} email={actor.email ?? "—"} /></Suspense> : <Notice icon={<Lock size={17} />} title={t("treasury.ownerOnly")} />)}
         {seesBudget ? <BudgetCard access={access} /> : !arc && <div className="app-card"><EmptyState icon={Banknote} title={t("finance.notForYourRole")}>{t("finance.askTheOwner")}</EmptyState></div>}
       </div>
     </>
@@ -58,6 +61,7 @@ async function Vault({ access, email }: { access: StoreAccess; email: string }) 
 
   return (
     <>
+      <ScrollToHash />
       <p className="text-[13px] text-muted">{t(d.local ? "treasury.localChain" : "treasury.testMoney")}</p>
       {!d.configured && <Notice icon={<Unplug size={17} />} title={t("treasury.notConfigured")}>{t("treasury.notConfiguredBody")}</Notice>}
 

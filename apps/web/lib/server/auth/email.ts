@@ -1,5 +1,6 @@
 import { AppError, DEFAULT_LANGUAGE } from "@stockai/shared";
-import { type MessageKey, translate } from "../../i18n/core";
+import type { MessageKey } from "../../i18n/core";
+import { translate } from "../../i18n/texts";
 import { getEnv } from "../env";
 import { chosenLanguage } from "../text";
 

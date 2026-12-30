@@ -1,7 +1,7 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowRight, ClipboardList, PackageMinus, PackagePlus, ScanLine, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { MyMoney } from "@/components/app/chain/MyMoney";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
@@ -12,12 +12,14 @@ import { StockCheckNotice } from "@/components/app/inventory/StockCheckNotice";
 import { DemoGuide } from "@/components/app/setup/DemoGuide";
 import { FirstOrder } from "@/components/app/setup/FirstOrder";
 import { NextActions } from "@/components/app/NextActions";
+import { CardSkeleton } from "@/components/ui/CardSkeleton";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
+import { ownerWalletRecord } from "@/lib/server/store-records";
 import { getBudget } from "@/lib/server/services/budget";
 import { inventoryValuation, purchasesSummary, resolvePeriod, revenueSummary } from "@/lib/server/services/finance";
 import { getStockCheck } from "@/lib/server/services/inventory";
@@ -32,7 +34,7 @@ export default async function DashboardPage() {
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const period = resolvePeriod({ period: "30d" }, store.timezone);
   const money = hasPermission(access, "finance.read");
-  const [setup, orders, todos, openOrders, finance, budget, stockCheck] = await Promise.all([
+  const [setup, orders, todos, openOrders, finance, budget, stockCheck, wallet] = await Promise.all([
     cookies().then((c) => getSetup(access, c.get(SKIP_COOKIE)?.value ?? "")),
     orderTodos(access),
     storeTodos(access),
@@ -40,6 +42,7 @@ export default async function DashboardPage() {
     money ? Promise.all([revenueSummary(access, period, { products: 0 }), inventoryValuation(access, { products: 0, missing: 0 }), purchasesSummary(access, period)]).then(([sales, stock, bought]) => ({ sales, stock, bought })) : null,
     money ? getBudget(access) : null,
     hasPermission(access, "inventory.correct") ? getStockCheck(access) : null,
+    store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") ? ownerWalletRecord(access.storeId) : null,
   ]);
   const path = setup.current === "START" && !store.isSynthetic ? await firstOrderPath(access, setup) : null;
   const step = setup.steps.indexOf(setup.current);
@@ -85,7 +88,7 @@ export default async function DashboardPage() {
       {!path && (setup.products > 0 || orders.mine.length + orders.waiting.length > 0) && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
 
       {/* the balance is read from the chain; the page does not wait for it */}
-      {store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") && <Suspense fallback={null}><MyMoney access={access} /></Suspense>}
+      {store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") && <Suspense fallback={wallet && <CardSkeleton className="mb-5" />}><MyMoney access={access} /></Suspense>}
 
       <section aria-label={t("dashboard.keyFigures")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure href="/app/inventory?filter=low"><MetricCard icon={PackageMinus} label={t("dashboard.stockState")} value={known ? String(todos.out + todos.low) : "—"} muted={!known} note={known ? t("dashboard.stockStateNote", { out: todos.out, low: todos.low }) : t("dashboard.noStockFiguresYetDoA")} /></Figure>

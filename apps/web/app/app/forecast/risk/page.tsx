@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ShieldAlert } from "lucide-react";
 import { DaysBars } from "@/components/app/forecast/Charts";
 import { RecalcButton } from "@/components/app/forecast/RecalcButton";
@@ -32,12 +32,13 @@ export default async function RiskPage({ searchParams }: { searchParams: Promise
   const access = await requireStoreAccess(actor, store.id, "forecast.read");
   const sp = await searchParams;
   const canRun = hasPermission(access, "forecast.run");
-  const f = await getForecastOverview(access);
+  const [f, soonest] = await Promise.all([
+    getForecastOverview(access),
+    // the chart: the 15 products closest to running out, dead stock excluded (server-side sort over all products)
+    listForecastItems(access, { withDays: true, excludeRisk: ["DEAD_STOCK"], sort: "daysOfSupply", dir: "asc", pageSize: 15 }),
+  ]);
+  const chart = soonest.items;
   const runBtn = canRun ? <RecalcButton storeId={store.id} active={f.activeRun ? { id: f.activeRun.id, status: f.activeRun.status } : null} /> : undefined;
-  // the chart: the 15 products closest to running out, dead stock excluded (server-side sort over all products)
-  const chart = f.run
-    ? (await listForecastItems(access, { withDays: true, excludeRisk: ["DEAD_STOCK"], sort: "daysOfSupply", dir: "asc", pageSize: 15 })).items
-    : [];
   // each section shows 20 products; a section can be paged with ?risk=<code>&page=<n>
   const focus = (RISK_CODES as readonly string[]).includes(sp.risk ?? "") ? (sp.risk as string) : null;
   const sections = await Promise.all(

@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { PencilLine, Search } from "lucide-react";
 import { Form } from "@/components/ui/Form";
 import { Drawer } from "@/components/ui/Drawer";

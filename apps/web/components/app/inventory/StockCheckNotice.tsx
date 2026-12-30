@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { AlertTriangle } from "lucide-react";
 import { getI18n } from "@/lib/i18n/server";
 import type { StockCheckDto } from "@/lib/server/services/inventory";

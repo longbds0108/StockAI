@@ -111,6 +111,5 @@ export class AppError extends Error {
   }
 }
 
-export const notFound = (what = "Resource") => new AppError("NOT_FOUND", `${what} not found`);
 export const forbidden = (message = "You do not have permission for this action") =>
   new AppError("FORBIDDEN", message);

@@ -1,10 +1,10 @@
 import type { EscrowState } from "@stockai/chain/states";
-import { latestDoneRun } from "@stockai/forecast/db";
 import { chainConfig } from "../chain/config";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
 import { nextTask, TASK_WHO, type GuideInput, type Task, type Who } from "../procurement/guide";
 import type { OrderStatus } from "../procurement/state";
+import { latestForecast, vaultRecord } from "../store-records";
 import { termIsLive } from "./escrow";
 import type { getOrder } from "./orders";
 import { paymentOf } from "./payments";
@@ -126,7 +126,7 @@ export async function storeTodos(access: StoreAccess) {
            COUNT(*) FILTER (WHERE b.product_id IS NULL)::int AS unknown
       FROM products p LEFT JOIN inventory_balances b ON b.product_id = p.id AND b.store_id = p.store_id
      WHERE p.store_id = ${access.storeId}::uuid AND p.active`;
-  const run = hasPermission(access, "forecast.read") ? await latestDoneRun(db, access.storeId) : null;
+  const run = hasPermission(access, "forecast.read") ? await latestForecast(access.storeId) : null;
   const [reorder] = run
     ? await db.$queryRaw<{ n: number; names: string[] | null }[]>`
         SELECT COUNT(*)::int AS n, (array_agg(p.name ORDER BY fr.days_of_supply ASC NULLS LAST, p.name))[1:3] AS names
@@ -137,7 +137,7 @@ export async function storeTodos(access: StoreAccess) {
   const [invoices, unclear, vault] = await Promise.all([
     hasPermission(access, "document.upload") ? db.document.count({ where: { ...where, status: "NEEDS_REVIEW" } }) : 0,
     treasury ? db.chainOperation.count({ where: { ...where, state: "NEEDS_REVIEW" } }) : 0,
-    treasury ? db.chainVault.findUnique({ where, select: { state: true } }) : null,
+    treasury ? vaultRecord(access.storeId) : null,
   ]);
   return {
     out: stock?.out ?? 0, low: stock?.low ?? 0, unknown: stock?.unknown ?? 0,

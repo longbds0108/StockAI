@@ -7,7 +7,7 @@ import { getDb } from "../db";
 import { getEnv } from "../env";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
 import { hashLinkToken, newLinkToken } from "../procurement/links";
-import { makeI18n } from "../../i18n/core";
+import { makeI18n } from "../../i18n/texts";
 import { recordAudit } from "./audit";
 import { supplierRegion } from "./supplier-links";
 

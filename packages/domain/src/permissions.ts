@@ -96,7 +96,3 @@ const MATRIX: Record<Role, ReadonlySet<Permission>> = {
 export function can(role: Role, permission: Permission): boolean {
   return MATRIX[role].has(permission);
 }
-
-export function permissionsFor(role: Role): Permission[] {
-  return PERMISSIONS.filter((p) => MATRIX[role].has(p));
-}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import type { VaultAction } from "@stockai/chain";
 import { Drawer } from "@/components/ui/Drawer";

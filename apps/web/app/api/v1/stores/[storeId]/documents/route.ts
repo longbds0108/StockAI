@@ -1,6 +1,6 @@
-import { AppError, DOCUMENT_SOURCES } from "@stockai/shared";
-import { DOCUMENT_LIMITS } from "@stockai/documents/web";
+import { DOCUMENT_SOURCES } from "@stockai/shared";
 import { apiRoute } from "@/lib/server/http/route";
+import { readUpload } from "@/lib/server/http/upload";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
 import { listDocuments, uploadDocument } from "@/lib/server/services/documents";
 
@@ -21,19 +21,10 @@ export const GET = apiRoute<P>(async ({ actor, params, url }) => {
 export const POST = apiRoute<P>(
   async ({ actor, params, req, requestId }) => {
     const access = await requireStoreAccess(actor, params.storeId, "document.upload");
-    const declared = Number(req.headers.get("content-length") ?? 0);
-    if (declared > DOCUMENT_LIMITS.maxBytes + 64 * 1024) throw new AppError("FILE_TOO_LARGE", "File is too large", { reason: "TOO_LARGE" });
-    if (!(req.headers.get("content-type") ?? "").startsWith("multipart/form-data")) throw new AppError("BAD_REQUEST", "Expected multipart/form-data");
-    const form = await req.formData().catch(() => {
-      throw new AppError("BAD_REQUEST", "Malformed upload");
-    });
-    const file = form.get("file");
-    if (!(file instanceof File)) throw new AppError("VALIDATION_FAILED", "A file is required", [{ path: "file", message: "Required" }]);
-    if (file.size > DOCUMENT_LIMITS.maxBytes) throw new AppError("FILE_TOO_LARGE", "File is too large", { reason: "TOO_LARGE" });
+    const { form, bytes, fileName } = await readUpload(req, requestId);
     const rawSource = String(form.get("source") ?? "UPLOAD");
     const source = (DOCUMENT_SOURCES as readonly string[]).includes(rawSource) ? (rawSource as "UPLOAD" | "CAMERA") : "UPLOAD";
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return { status: 201, data: await uploadDocument(access, { bytes, fileName: file.name || "chung-tu", source }, requestId) };
+    return { status: 201, data: await uploadDocument(access, { bytes, fileName: fileName || "chung-tu", source }, requestId) };
   },
   { rawBody: true },
 );

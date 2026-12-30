@@ -7,7 +7,3 @@ export function objectBody(body: unknown): Record<string, unknown> {
   }
   return body as Record<string, unknown>;
 }
-
-export function stringOrNull(v: unknown): string | null {
-  return typeof v === "string" ? v : null;
-}

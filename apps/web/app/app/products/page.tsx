@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Boxes, ChevronRight, LayoutGrid, List, Search, SearchX } from "lucide-react";
 import { AddProductPanel } from "@/components/app/AddProductPanel";
 import { ProductAvatar } from "@/components/app/ProductAvatar";

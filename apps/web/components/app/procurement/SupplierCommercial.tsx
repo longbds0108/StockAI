@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { apiUpload, apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { FILE_REJECT_LABEL } from "@/lib/i18n/labels";
 import { QUOTE_WARNING } from "@/lib/i18n/procurement";

@@ -7,6 +7,7 @@ import { getDb } from "../db";
 import { circleWalletsConfigured } from "../env";
 import type { StoreAccess } from "../permissions/access";
 import { hitRateLimit } from "../rate-limit";
+import { ownerWalletRecord } from "../store-records";
 import { recordAudit } from "./audit";
 
 /**
@@ -68,7 +69,7 @@ export async function connectOwnerWallet(access: StoreAccess, userToken: string 
 }
 
 export async function getOwnerWallet(access: StoreAccess): Promise<OwnerWalletDto | null> {
-  const row = await getDb().ownerWallet.findUnique({ where: { storeId: access.storeId } });
+  const row = await ownerWalletRecord(access.storeId);
   return row ? toDto(row) : null;
 }
 

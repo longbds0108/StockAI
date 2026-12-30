@@ -1,21 +1,20 @@
 import { type CurrencyCode, currencyInfo, formatLocale, formatMoney, moneyInputText, parseMoneyInput, type UiLanguage, type UnitSystem, unitLabel } from "@stockai/shared";
 import { ERROR_TEXT } from "./labels";
 import { englishStoredText } from "./stored-text";
-import en from "./messages/en.json";
-import vi from "./messages/vi.json";
+import type en from "./messages/en.json";
 
 /**
- * Interface texts (ADR-005). One JSON catalog per language with the same keys; English is the default and the
- * fallback. To add a language: add its catalog here and its code to UI_LANGUAGES in @stockai/shared.
+ * Interface texts (ADR-005). One JSON catalog per language with the same keys. This file knows no catalog, so that the
+ * browser gets the reader's language only (client.tsx); the server has them all (texts.ts).
  */
 export type MessageKey = keyof typeof en;
-export const CATALOGS: Record<UiLanguage, Record<MessageKey, string>> = { en, vi };
+export type Messages = Record<MessageKey, string>;
 
 export type Params = Record<string, string | number | null | undefined>;
 /** Text for a key. A string that is not a key (for example a status we do not know) comes back unchanged. */
 // {n} fills in a value; {n|day|days} picks the word for one or for any other number (languages with plurals only)
-export function translate(language: UiLanguage, key: string, params?: Params): string {
-  const text = CATALOGS[language][key as MessageKey] ?? en[key as MessageKey] ?? key;
+export function textOf(messages: Messages, key: string, params?: Params): string {
+  const text = messages[key as MessageKey] ?? key;
   if (!params) return text;
   return text.replace(/\{(\w+)(?:\|([^|{}]*)\|([^|{}]*))?\}/g, (m, name: string, one?: string, other?: string) => {
     if (!(name in params)) return m;
@@ -52,7 +51,7 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 /** A calendar date has no time zone; an instant is shown in the store's time zone. */
 const at = (iso: string | Date, timeZone: string) => (typeof iso === "string" && YMD.test(iso) ? { d: new Date(`${iso}T00:00:00Z`), timeZone: "UTC" } : { d: new Date(iso), timeZone });
 
-function makeFormats(r: Region) {
+function makeFormats(r: Region, messages: Messages) {
   const date = (iso: string | Date | null | undefined, options: Intl.DateTimeFormatOptions) => {
     if (!iso) return "—";
     const { d, timeZone } = at(iso, r.timezone);
@@ -81,11 +80,11 @@ function makeFormats(r: Region) {
     unit: (text: string | null | undefined) => unitLabel(text, r.language),
     /** a Vietnamese sentence the engine stored, in the reader's language */
     stored: (text: string) => (r.language === "vi" ? text : englishStoredText(text)),
-    error: (code: string) => translate(r.language, ERROR_TEXT[code] ?? ERROR_TEXT.INTERNAL!),
+    error: (code: string) => textOf(messages, ERROR_TEXT[code] ?? ERROR_TEXT.INTERNAL!),
   };
 }
 
-export const makeI18n = (region: Region): I18n => ({ ...region, t: (key, params) => translate(region.language, key, params), fmt: makeFormats(region) });
+export const i18nOf = (region: Region, messages: Messages): I18n => ({ ...region, t: (key, params) => textOf(messages, key, params), fmt: makeFormats(region, messages) });
 
 /** Signed-out pages, before any store is known. */
 export const DEFAULT_REGION: Region = { language: "en", locale: "en", timezone: "UTC", currency: "USDC", unitSystem: "METRIC" };

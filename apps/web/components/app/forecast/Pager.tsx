@@ -1,5 +1,5 @@
 import { getI18n } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 
 /** Previous / next links for a server-paged list. Keeps the other query parameters of the page. */
 export async function Pager({

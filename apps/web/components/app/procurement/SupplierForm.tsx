@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/client/router";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
 import { useToast } from "@/components/ui/Toast";
@@ -44,8 +44,7 @@ export function SupplierForm({ storeId }: { storeId: string }) {
     idem.reset();
     toast(t("orders.supplierAdded"));
     // the button stays busy until the next page is there; an order needs this supplier's price, and that is entered on the supplier's own page
-    router.push(`/app/suppliers/${r.data.id}`);
-    router.refresh();
+    router.pushFresh(`/app/suppliers/${r.data.id}`);
   }
 
   return (

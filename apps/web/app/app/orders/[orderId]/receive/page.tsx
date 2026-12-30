@@ -1,5 +1,5 @@
 import { getI18n, pageTitle } from "@/lib/i18n/server";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowLeft } from "lucide-react";
 import { ReceiptForm } from "@/components/app/procurement/ReceiptForm";
 import { PageHeader } from "@/components/ui/PageHeader";

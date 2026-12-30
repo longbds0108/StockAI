@@ -1,11 +1,12 @@
+import { cache } from "react";
 import { paymentState, planWithinBudget, spendable, type PaymentEntry } from "@stockai/domain";
-import { latestDoneRun } from "@stockai/forecast/db";
 import { AppError, budgetSchema, DEFAULT_CURRENCY } from "@stockai/shared";
 import type { z } from "zod";
 import { getDb } from "../db";
 import { hasPermission, type StoreAccess } from "../permissions/access";
 import { amountOut } from "../procurement/money";
 import { HOLDS_ESCROW } from "../chain/states";
+import { budgetRecord, latestForecast, storeRecord, vaultRecord } from "../store-records";
 import { recordAudit } from "./audit";
 import { ymdOf, type Tx } from "./procurement-common";
 import { storeToday } from "./sales";
@@ -17,8 +18,8 @@ import { storeToday } from "./sales";
 const COMMITTED = ["APPROVED", "SUPPLIER_CONFIRMED", "AWAITING_DELIVERY", "PARTIALLY_RECEIVED", "NEEDS_REVIEW", "RECEIVED", "CLOSED"] as const;
 
 /** Approved orders whose money has not left yet. An order paid into escrow is no longer a commitment: its money is locked already. */
-export async function unpaidCommitments(tx: Tx | ReturnType<typeof getDb>, storeId: string, excludeOrderId?: string) {
-  const store = await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { mode: true, timezone: true } });
+export async function unpaidCommitments(tx: Tx | ReturnType<typeof getDb>, storeId: string, excludeOrderId?: string, known?: { mode: string; timezone: string }) {
+  const store = known ?? (await tx.store.findUniqueOrThrow({ where: { id: storeId }, select: { mode: true, timezone: true } }));
   const arc = store.mode === "ARC_TESTNET";
   const orders = await tx.purchaseOrder.findMany({
     // a closed order of an Arc store has nothing left to pay; elsewhere it may still be on credit terms
@@ -34,11 +35,7 @@ export async function unpaidCommitments(tx: Tx | ReturnType<typeof getDb>, store
   });
 }
 
-async function budgetFigures(tx: Tx | ReturnType<typeof getDb>, storeId: string, excludeOrderId?: string) {
-  // one after the other: inside a transaction there is a single connection
-  const row = await tx.storeBudget.findUnique({ where: { storeId } });
-  const vault = await tx.chainVault.findUnique({ where: { storeId }, select: { state: true, syncedAt: true } });
-  const open = await unpaidCommitments(tx, storeId, excludeOrderId);
+function figuresOf(row: Awaited<ReturnType<typeof budgetRecord>>, vault: { state: unknown; syncedAt: Date | null } | null, open: Awaited<ReturnType<typeof unpaidCommitments>>) {
   const onChain = (vault?.state as { free?: string } | null)?.free;
   const available = onChain !== undefined ? BigInt(onChain) : (row?.availableMinor ?? null);
   const commitments = open.reduce((s, o) => s + o.minor, 0n);
@@ -55,9 +52,15 @@ async function budgetFigures(tx: Tx | ReturnType<typeof getDb>, storeId: string,
   };
 }
 
+/** Several cards of a page show the same figures: computed once for each page. */
+const currentFigures = cache(async (storeId: string) => {
+  const [row, vault, open] = await Promise.all([budgetRecord(storeId), vaultRecord(storeId), storeRecord(storeId).then((store) => unpaidCommitments(getDb(), storeId, undefined, store))]);
+  return figuresOf(row, vault, open);
+});
+
 export async function getBudget(access: StoreAccess) {
   if (!hasPermission(access, "finance.read")) throw new AppError("FORBIDDEN", "You do not have permission for this action");
-  const b = await budgetFigures(getDb(), access.storeId);
+  const b = await currentFigures(access.storeId);
   return {
     currency: DEFAULT_CURRENCY,
     /** VAULT: free balance on Arc Testnet. OWNER: entered by hand. null: nothing entered yet */
@@ -94,7 +97,10 @@ export async function setBudget(access: StoreAccess, request: z.input<typeof bud
 /** Approving an order may not take the store below zero. Without a budget nothing is checked. The owner can correct the estimate, not skip the check. */
 export async function assertWithinBudget(tx: Tx, access: StoreAccess, order: { id: string; currency: string; totalMinor: bigint }) {
   if (order.currency !== DEFAULT_CURRENCY) return;
-  const b = await budgetFigures(tx, access.storeId, order.id);
+  // one after the other: inside a transaction there is a single connection
+  const row = await tx.storeBudget.findUnique({ where: { storeId: access.storeId } });
+  const vault = await tx.chainVault.findUnique({ where: { storeId: access.storeId }, select: { state: true, syncedAt: true } });
+  const b = figuresOf(row, vault, await unpaidCommitments(tx, access.storeId, order.id));
   if (b.left !== null && order.totalMinor > b.left) {
     throw new AppError("OVER_BUDGET", "This order is more than what is left in the budget", { spendableMinor: b.left.toString(), totalMinor: order.totalMinor.toString() });
   }
@@ -107,9 +113,9 @@ export async function assertWithinBudget(tx: Tx, access: StoreAccess, order: { i
 export async function restockPlan(access: StoreAccess) {
   const db = getDb();
   const showMoney = hasPermission(access, "finance.read");
-  const run = await latestDoneRun(db, access.storeId);
+  const run = await latestForecast(access.storeId);
   if (!run) return null;
-  const rows = await db.$queryRaw<{ product_id: string; qty: number; risk: string; quote: bigint | null; invoice: bigint | null }[]>`
+  const [b, rows] = await Promise.all([currentFigures(access.storeId), db.$queryRaw<{ product_id: string; qty: number; risk: string; quote: bigint | null; invoice: bigint | null }[]>`
     SELECT fr.product_id, fr.reorder_qty AS qty, fr.risk::text,
            (SELECT min(l.unit_price_vnd) FROM quote_lines l JOIN quotes q ON q.id = l.quote_id
              WHERE l.product_id = fr.product_id AND l.store_id = fr.store_id AND q.status = 'CONFIRMED' AND q.currency = 'USDC'
@@ -117,9 +123,8 @@ export async function restockPlan(access: StoreAccess) {
            CASE WHEN fr.cost_currency = 'USDC' THEN fr.expected_cost_vnd END AS invoice
       FROM forecast_results fr
      WHERE fr.store_id = ${access.storeId}::uuid AND fr.run_id = ${run.id}::uuid AND fr.replenishment ->> 'orderRecommended' = 'true'
-     ORDER BY CASE fr.risk::text WHEN 'STOCKOUT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END, fr.days_of_supply ASC NULLS LAST, fr.product_id`;
+     ORDER BY CASE fr.risk::text WHEN 'STOCKOUT' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END, fr.days_of_supply ASC NULLS LAST, fr.product_id`]);
   const items = rows.map((r) => ({ id: r.product_id, costMinor: r.quote !== null ? r.quote * BigInt(r.qty) : r.invoice, source: r.quote !== null ? ("QUOTE" as const) : r.invoice !== null ? ("INVOICE" as const) : null }));
-  const b = await budgetFigures(db, access.storeId);
   const plan = planWithinBudget(items, b.left);
   return {
     asOf: ymdOf(run.asOf),
