@@ -8,6 +8,7 @@ import { signOut } from "@/lib/server/auth/auth";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getOwnerWallet } from "@/lib/server/services/owner-wallet";
 import { ROLE_LABEL } from "@/lib/i18n/labels";
+import "./workspace.css";
 
 async function doSignOut() {
   "use server";

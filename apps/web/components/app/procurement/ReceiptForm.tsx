@@ -7,7 +7,7 @@ import { zonedTime } from "@stockai/shared";
 import { useRouter } from "@/lib/client/router";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { Form } from "@/components/ui/Form";
-import { useToast } from "@/components/ui/Toast";
+import { useTruck } from "@/components/app/truck/TruckTrip";
 import { ErrorBox, Labeled } from "./shared";
 
 export type ReceiptLineView = { id: string; productName: string; baseUnit: string; qtyOrdered: number; qtyOpen: number };
@@ -21,7 +21,7 @@ export type ReceiptLineView = { id: string; productName: string; baseUnit: strin
 export function ReceiptForm({ storeId, orderId, lines, startRef }: { storeId: string; orderId: string; /** the store's own number for this delivery, used unless the supplier's note has one */ startRef: string; lines: ReceiptLineView[] }) {
   const { t, fmt, timezone } = useI18n();
   const router = useRouter();
-  const toast = useToast();
+  const truck = useTruck();
   const idem = useIdempotencyKey();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -36,8 +36,7 @@ export function ReceiptForm({ storeId, orderId, lines, startRef }: { storeId: st
 
   const setLine = (id: string, k: "good" | "damaged" | "wrong" | "excess", v: string) => setVals((cur) => ({ ...cur, [id]: { ...cur[id]!, [k]: v } }));
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function send() {
     const body = {
       deliveryRef: ref.trim(),
       deliveredAt: when ? zonedTime(when, "12:00", timezone).toISOString() : null,
@@ -53,17 +52,21 @@ export function ReceiptForm({ storeId, orderId, lines, startRef }: { storeId: st
     };
     setBusy(true);
     setError(null);
+    truck.go({ title: t("truck.receiptMaking"), text: t("truck.items", { n: body.lines.filter((l) => l.qtyGood !== "0").length }), code: body.deliveryRef });
     const r = await apiWrite("POST", `/api/v1/stores/${storeId}/orders/${orderId}/receipts`, body, { key: idem.keyFor(JSON.stringify(body)) });
     setBusy(false);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) {
+      truck.brake({ code: r.error.code, text: fmt.error(r.error.code), retry: () => void send() });
+      return setError(r.error);
+    }
     idem.reset();
     setStockedByInvoice(false);
-    toast(t("orders.goodsReceiptRecorded"));
+    truck.arrive({ title: t("orders.goodsReceiptRecorded"), text: t("truck.items", { n: body.lines.filter((l) => l.qtyGood !== "0").length }), code: body.deliveryRef });
     router.pushFresh(`/app/orders/${orderId}`);
   }
 
   return (
-    <Form onSubmit={onSubmit} noValidate className="space-y-5">
+    <Form onSubmit={(e) => { e.preventDefault(); void send(); }} noValidate className="space-y-5">
       <ErrorBox error={error} />
       {error?.code === "INVOICE_ALREADY_IN_STOCK" ? (
         <div className="rounded-lg border border-line-soft bg-canvas/60 p-4 text-[13px]">

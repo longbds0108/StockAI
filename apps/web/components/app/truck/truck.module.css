@@ -1,0 +1,389 @@
+/* The truck of StockAI. Everything that moves is transform, opacity or the mask that uncovers the result. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60; /* over drawers and dialogs, under the short messages */
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  pointer-events: none;
+}
+.overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(16 24 40 / 0.28);
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+.overlay[data-holds] {
+  pointer-events: auto;
+}
+.overlay[data-holds]::before {
+  opacity: 1;
+}
+@starting-style {
+  .overlay[data-holds]::before {
+    opacity: 0;
+  }
+}
+.overlay[data-closing] .stage {
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.stage {
+  --truck: 292px;
+  /* from the middle until the back of the truck is over the edge */
+  --away: calc(50cqw + var(--truck) / 2 + 24px);
+  --leave: cubic-bezier(0.5, 0.02, 0.86, 0.5);
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 468px);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 26px;
+  background:
+    radial-gradient(20rem 11rem at 12% 0%, color-mix(in srgb, var(--color-glow) 42%, transparent), transparent 72%),
+    radial-gradient(18rem 12rem at 100% 100%, color-mix(in srgb, var(--color-primary-soft) 16%, transparent), transparent 70%),
+    #fff;
+  box-shadow: var(--shadow-pop);
+  color: var(--color-ink);
+  animation: show 220ms ease-out backwards;
+}
+
+/* ---------- The road ---------- */
+.view {
+  position: relative;
+  height: 182px;
+}
+.road {
+  position: absolute;
+  inset: 157px 0 auto;
+  height: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgb(16 24 40 / 0.1), rgb(16 24 40 / 0.02));
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  transition: opacity 300ms ease-out;
+}
+.road > span {
+  position: absolute;
+  inset: 6px -48px auto 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, rgb(16 24 40 / 0.26) 0 22px, transparent 22px 48px);
+  animation: road 420ms linear infinite;
+}
+.lines {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 22%);
+}
+.lines > span {
+  position: absolute;
+  left: 34%;
+  width: 92px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-primary-soft), transparent);
+  opacity: 0;
+  animation: wind 900ms linear infinite;
+}
+.lines > :nth-child(1) { top: 52px; }
+.lines > :nth-child(2) { top: 84px; width: 130px; animation-delay: -340ms; }
+.lines > :nth-child(3) { top: 112px; width: 70px; animation-delay: -610ms; }
+.lines > :nth-child(4) { top: 140px; width: 110px; animation-delay: -170ms; }
+
+/* ---------- The truck ---------- */
+.drive {
+  position: absolute;
+  top: 22px;
+  left: calc(50% - var(--truck) / 2);
+  z-index: 2; /* in front of what it uncovers */
+}
+.truck {
+  position: relative;
+  width: 292px;
+  height: 140px;
+}
+.shadow {
+  position: absolute;
+  inset: 128px 2px auto;
+  height: 18px;
+  background: radial-gradient(closest-side, rgb(16 24 40 / 0.34), transparent);
+  animation: show 260ms 320ms ease-out backwards;
+}
+.body {
+  position: absolute;
+  inset: 0;
+  animation: bob 460ms ease-in-out infinite;
+}
+.body svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cab {
+  transform-origin: 72% 82%;
+  animation: cab 420ms 290ms var(--spring) backwards;
+}
+.box {
+  position: absolute;
+  inset: 0;
+  animation: box 320ms var(--ease) backwards;
+}
+.stage[data-from] .box {
+  animation: show 140ms 330ms ease-out backwards;
+}
+.label {
+  position: absolute;
+  inset: 24px 102px auto 16px;
+  display: flex;
+  height: 56px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 7px;
+}
+.code {
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.8);
+  padding: 1px 7px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 22%, transparent);
+  color: var(--color-primary-deep);
+  font-size: 11.5px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the light that runs along the box while the server works */
+.strip {
+  position: absolute;
+  top: 88px;
+  left: 14px;
+  width: 172px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.strip > span {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--color-primary) 60%, #fff);
+  animation: strip 1150ms cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+}
+.wheel {
+  position: absolute;
+  top: 98px;
+  width: 38px;
+  height: 38px;
+  animation: wheel 380ms 360ms var(--spring) backwards;
+}
+.wheel + .wheel {
+  animation-delay: 400ms;
+}
+.wheel + .wheel + .wheel {
+  animation-delay: 450ms;
+}
+.wheel > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: turn 720ms linear infinite;
+}
+/* the pressed button on its way to the box; TruckTrip.tsx lays it on the box */
+.ghost {
+  position: fixed;
+  border-radius: 11px;
+  transform-origin: 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 22%, var(--color-primary-deep)), var(--color-primary-deep));
+  opacity: 0;
+}
+
+/* ---------- Words ---------- */
+.words {
+  min-height: 82px;
+  padding: 8px 24px 24px;
+  text-align: center;
+  animation: words 240ms 120ms var(--ease) backwards;
+}
+
+/* ---------- Confirmed: it drives off and uncovers the result, edge on edge ---------- */
+.stage[data-step="success"] .view {
+  margin-bottom: 82px;
+}
+.stage[data-step="success"] .drive {
+  animation: leave 800ms var(--leave) forwards;
+}
+.stage[data-step="success"] :is(.road, .lines) {
+  opacity: 0;
+  transition: opacity 260ms 540ms ease-out;
+}
+.reveal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  z-index: 1;
+  place-items: center;
+  padding: 20px;
+  animation: reveal 800ms var(--leave) backwards;
+}
+.done {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 16px;
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--color-success) 18%, transparent);
+  background: #fff;
+  padding: 18px 26px 18px 18px;
+  box-shadow: 0 2px 6px rgb(16 24 40 / 0.05), 0 18px 36px -18px color-mix(in srgb, var(--color-success) 45%, transparent);
+  animation: done 620ms 120ms var(--ease) backwards;
+}
+.check {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  animation: check 560ms 420ms var(--spring) backwards;
+}
+.check path {
+  stroke-dasharray: 1;
+  animation: tick 260ms 660ms ease-out backwards;
+}
+
+/* ---------- Refused: the brakes, a short nod, and it stands ---------- */
+.stage:is([data-step="error"], [data-step="cancelled"]) .drive {
+  animation: brake 700ms ease-out;
+}
+.stage:is([data-step="error"], [data-step="cancelled"]) :is(.lines, .strip > span) {
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.stage[data-step="error"] .strip {
+  background: var(--color-danger);
+}
+
+/* ---------- A page on its way ---------- */
+/* The app opens: the truck crosses the screen and pulls the curtain off the page, which is ready behind it. */
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  overflow: hidden;
+  pointer-events: none;
+}
+.curtain {
+  position: absolute;
+  inset: 0 -320px 0 0;
+  visibility: hidden;
+  background:
+    linear-gradient(90deg, transparent, var(--color-blush) 150px, #fff 60%);
+  mask: linear-gradient(90deg, transparent, #000 150px);
+  animation: cross 900ms cubic-bezier(0.4, 0.1, 0.75, 0.8);
+}
+.crossing {
+  position: absolute;
+  top: calc(46% - 70px);
+  left: 0;
+  visibility: hidden;
+  animation: cross 900ms cubic-bezier(0.4, 0.1, 0.75, 0.8);
+}
+.crossing::after {
+  content: "";
+  position: absolute;
+  top: 40px;
+  right: calc(100% + 10px);
+  width: 170px;
+  height: 64px;
+  background:
+    linear-gradient(90deg, transparent, var(--color-primary-soft)) 0 0 / 100% 3px no-repeat,
+    linear-gradient(90deg, transparent, var(--color-primary-soft)) 100% 50% / 66% 3px no-repeat,
+    linear-gradient(90deg, transparent, var(--color-primary-soft)) 100% 100% / 84% 3px no-repeat;
+}
+.opening :is(.cab, .box, .wheel, .shadow) {
+  animation: none;
+}
+.opening .wheel > svg {
+  animation-duration: 300ms;
+}
+/* the next page needs longer than a moment */
+.waiting {
+  position: fixed;
+  inset: 0;
+  z-index: 25; /* the menu and the header stay in front */
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: show 240ms 600ms ease-out backwards;
+}
+.waiting :is(.cab, .box, .wheel, .shadow) {
+  animation-delay: 600ms;
+}
+@media (min-width: 1024px) {
+  .waiting {
+    left: var(--sb);
+  }
+}
+
+@keyframes cross {
+  from { visibility: visible; transform: translate3d(-150px, 0, 0); }
+  to { visibility: visible; transform: translate3d(calc(100vw + 190px), 0, 0); }
+}
+@keyframes show { from { opacity: 0; } }
+@keyframes box { from { opacity: 0; transform: translate3d(-28px, 0, 0) scale(0.94); } }
+@keyframes cab { from { opacity: 0; transform: translate3d(-46px, 0, 0) scale(0.7); } }
+@keyframes wheel { from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.2); } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes bob { 50% { transform: translate3d(0, -1.6px, 0); } }
+@keyframes road { to { transform: translate3d(-48px, 0, 0); } }
+@keyframes wind {
+  0% { opacity: 0; transform: translate3d(90px, 0, 0); }
+  25%, 60% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate3d(-190px, 0, 0); }
+}
+@keyframes strip {
+  from { transform: translate3d(-110%, 0, 0); }
+  to { transform: translate3d(235%, 0, 0); }
+}
+@keyframes words { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+@keyframes leave { to { transform: translate3d(var(--away), 0, 0); } }
+/* a mask twice as wide as the stage; its soft edge stays at the back of the truck */
+@keyframes reveal {
+  from {
+    mask: linear-gradient(90deg, #000 calc(50% - 30px), transparent calc(50% + 4px)) calc(-50cqw - var(--truck) / 2) 0 / 200% 100% no-repeat;
+  }
+  to {
+    mask: linear-gradient(90deg, #000 calc(50% - 30px), transparent calc(50% + 4px)) 24px 0 / 200% 100% no-repeat;
+  }
+}
+@keyframes done { from { opacity: 0; transform: scale(0.96); } }
+@keyframes check { from { opacity: 0; transform: scale(0.3); } }
+@keyframes tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes brake {
+  30% { transform: translate3d(9px, 0, 0) rotate(0.7deg); }
+  62% { transform: translate3d(5px, 0, 0) rotate(-0.25deg); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage,
+  .stage :is(span, svg, div, path) {
+    animation: none !important;
+    transition: none !important;
+  }
+  .stage[data-step="success"] .drive,
+  .opening {
+    display: none;
+  }
+  .waiting :is(span, svg, div) {
+    animation: none;
+  }
+}

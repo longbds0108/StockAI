@@ -117,7 +117,7 @@ export default async function RecommendationsPage({ searchParams }: { searchPara
             </div>
           )}
 
-          <div className="hidden overflow-x-auto lg:block">
+          <div className="app-card hidden overflow-x-auto lg:block">
             <table className="data-table">
               <thead>
                 <tr>

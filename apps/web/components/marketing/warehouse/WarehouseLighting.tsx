@@ -1,7 +1,7 @@
 "use client";
 
 import { Environment, Lightformer } from "@react-three/drei";
-import { C } from "./palette";
+import { C } from "./colors";
 
 /** Daylight from the back left with soft shadows. The reflections come from a few lit areas, not from a downloaded picture. */
 export function WarehouseLighting({ lite }: { lite: boolean }) {

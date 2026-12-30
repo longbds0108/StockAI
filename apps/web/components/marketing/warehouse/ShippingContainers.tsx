@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { Boxes } from "./Boxes";
 import { box, join, type Part, round } from "./geometry";
 import { CONTAINERS, LOOSE, PALLETS, type Stack, type V3 } from "./layout";
-import { C, matte } from "./palette";
+import { C } from "./colors";
+import { matte } from "./palette";
 
 const LIFTED = 0.16;
 

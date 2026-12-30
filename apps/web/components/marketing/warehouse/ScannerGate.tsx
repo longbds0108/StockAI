@@ -6,7 +6,8 @@ import { Color, DoubleSide, type Mesh, MeshBasicMaterial, MeshStandardMaterial }
 import { useSceneClock } from "./clock";
 import { box, join, round, tube } from "./geometry";
 import { BELT, isLoaded, placeDistance, PLACES, ramp, SCANNERS } from "./layout";
-import { C, matte } from "./palette";
+import { C } from "./colors";
+import { matte } from "./palette";
 
 const LENGTH = 1.5;
 const INNER = 1.5;

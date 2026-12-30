@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { ExtrudeGeometry, type InstancedMesh, Path, RingGeometry, Shape } from "three";
 import { box, join, type Part, pose, round, tube } from "./geometry";
 import { LIFT_SIZE, PALLETS, PLATFORM, ROBOTS, type V3 } from "./layout";
-import { C, floorMaterial, matte, metal, rimMaterial, softShadow } from "./palette";
+import { C } from "./colors";
+import { floorMaterial, matte, metal, rimMaterial, softShadow } from "./palette";
 
 const { width, depth, height, radius } = PLATFORM;
 

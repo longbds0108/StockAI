@@ -21,7 +21,7 @@ export default async function SuppliersPage() {
   return (
     <>
       <PageHeader title={t("common.supplier")} subtitle={t("orders.contactsPurchasePricesAndReliabilitySuppliers")} />
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_360px]">
         <section className="app-card overflow-hidden">
           {suppliers.length === 0 ? (
             <EmptyState icon={Truck} title={t("orders.noSuppliersYet")} compact>

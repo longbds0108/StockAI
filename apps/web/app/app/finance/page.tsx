@@ -14,6 +14,7 @@ import { hasPermission, requireStoreAccess, type StoreAccess } from "@/lib/serve
 import { inventoryValuation, missingAmounts, PERIODS, purchasesSummary, resolvePeriod, restockingCost, revenueSummary, type Period, type RevenueSummary } from "@/lib/server/services/finance";
 import type { I18n } from "@/lib/i18n/core";
 import { COST_GAP_LABEL } from "@/lib/i18n/labels";
+import { Glide } from "@/components/ui/Glide";
 
 export const generateMetadata = pageTitle("finance.pageTitle");
 
@@ -56,17 +57,17 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title={t("finance.finance")} subtitle={t("finance.subtitle")} />
-      <nav aria-label={t("finance.sections")} className="segmented -mx-1 mb-5 max-w-full overflow-x-auto">
+      <Glide aria-label={t("finance.sections")} className="segmented -mx-1 mb-5 max-w-full overflow-x-auto">
         {TABS.map((x) => (
           <Link key={x.key} href={`/app/finance?tab=${x.key}&${query}`} aria-current={x.key === tab ? "page" : undefined}>{t(x.label)}</Link>
         ))}
-      </nav>
+      </Glide>
       <div className={`mb-5 flex-col gap-3 lg:flex-row lg:items-center ${tab === "budget" ? "hidden" : "flex"}`}>
-        <nav aria-label={t("finance.period")} className="segmented max-w-full self-start overflow-x-auto">
+        <Glide aria-label={t("finance.period")} className="segmented max-w-full self-start overflow-x-auto">
           {PERIODS.map((p) => (
             <Link key={p} href={`/app/finance?tab=${tab}&period=${p}`} aria-current={named === p ? "page" : undefined}>{t(PERIOD_LABEL[p])}</Link>
           ))}
-        </nav>
+        </Glide>
         <form action="/app/finance" className="flex items-center gap-2" aria-label={t("finance.customPeriod")}>
           <input type="hidden" name="tab" value={tab} />
           <input type="date" name="from" required aria-label={t("finance.from")} defaultValue={period.from} className="input !h-9 min-w-0 flex-1 !px-2 lg:!w-[150px] lg:flex-none" />

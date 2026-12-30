@@ -4,14 +4,14 @@ import { useState } from "react";
 import Link from "@/components/ui/Link";
 import { useRouter } from "@/lib/client/router";
 import { CircleAlert, CircleCheck, Trash2, Truck } from "lucide-react";
-import { useToast } from "@/components/ui/Toast";
+import { useTruck } from "@/components/app/truck/TruckTrip";
 import { apiWrite, useIdempotencyKey, type ApiError } from "@/lib/client/api";
 import { useI18n } from "@/lib/i18n/client";
 import type { BuyPlan } from "@/lib/server/services/buy-plan";
 import { bestOffer, priceBasket, startBasket, type Basket } from "./basket";
 import { ErrorBox, Labeled } from "./shared";
 
-type Created = { id: string; version: number; revision: number; totalMinor: string; contentHash: string };
+type Created = { id: string; number: string; version: number; revision: number; totalMinor: string; contentHash: string };
 
 /**
  * One page from a suggestion to an approved order: what to buy and why, from whom, for how much, and whether the money
@@ -21,7 +21,7 @@ type Created = { id: string; version: number; revision: number; totalMinor: stri
 export function NewOrderForm({ storeId, plan, defaultDate, startWith, product, canApprove, canSubmit }: { storeId: string; plan: BuyPlan; defaultDate: string; startWith?: string; product?: string; canApprove: boolean; canSubmit: boolean }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
-  const toast = useToast();
+  const truck = useTruck();
   const idem = useIdempotencyKey();
   const needs = product && plan.needs.some((n) => n.productId === product) ? plan.needs.filter((n) => n.productId === product) : plan.needs;
   const sellers = product ? plan.offers.filter((o) => o.lines.some((l) => l.productId === product)) : [];
@@ -86,15 +86,18 @@ export function NewOrderForm({ storeId, plan, defaultDate, startWith, product, c
     };
     setPending(kind);
     setError(null);
+    truck.go({ title: t("truck.orderMaking"), text: offer.supplierName });
     const base = `/api/v1/stores/${storeId}/orders`;
     const made = await apiWrite<Created>("POST", base, body, { key: idem.keyFor(JSON.stringify(body)) });
     if (!made.ok) {
       setPending(null);
+      truck.brake({ code: made.error.code, text: fmt.error(made.error.code), retry: () => void send(kind) });
       return setError(made.error);
     }
     const o = made.data;
     let problem: ApiError | null = null;
     if (kind !== "draft") {
+      truck.go({ title: t(kind === "approve" ? "truck.orderApproving" : "truck.orderSending"), text: offer.supplierName, code: o.number });
       const sent = await apiWrite<Created>("POST", `${base}/${o.id}/submit`, {}, { key: crypto.randomUUID(), ifMatch: o.version });
       if (!sent.ok) problem = sent.error;
       else if (kind === "approve") {
@@ -105,7 +108,8 @@ export function NewOrderForm({ storeId, plan, defaultDate, startWith, product, c
       }
     }
     // the order exists now: its own page shows where it stands and what is missing
-    toast(problem ? fmt.error(problem.code) : t(kind === "approve" ? "orders.orderApproved" : kind === "submit" ? "orders.submittedForApproval" : "buy.draftSaved"));
+    if (problem) truck.brake({ code: problem.code, title: t("truck.orderHalf"), text: fmt.error(problem.code), number: o.number });
+    else truck.arrive({ title: t(kind === "approve" ? "orders.orderApproved" : kind === "submit" ? "orders.submittedForApproval" : "buy.draftSaved"), text: `${offer.supplierName} · ${money(o.totalMinor)}`, code: o.number });
     router.pushFresh(`/app/orders/${o.id}`);
   }
 
@@ -177,7 +181,7 @@ export function NewOrderForm({ storeId, plan, defaultDate, startWith, product, c
         </section>
       </div>
 
-      <section className="app-card p-5 sm:p-6 lg:sticky lg:top-24" aria-label={t("buy.summary")}>
+      <section className="app-card p-5 sm:p-6 lg:sticky lg:top-28" aria-label={t("buy.summary")}>
         <h2 className="card-title">{t("buy.summary")}</h2>
         <dl className="mt-4 space-y-2 text-[13.5px]">
           <div className="flex justify-between gap-4"><dt className="text-muted">{t("orders.goodsTotal")}</dt><dd className="num" data-testid="goods-total">{money(now.goods)}</dd></div>

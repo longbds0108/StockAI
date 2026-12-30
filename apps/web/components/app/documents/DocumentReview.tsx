@@ -7,6 +7,7 @@ import { AlertTriangle, CheckCircle2, PackageCheck, Plus, Save, Trash2 } from "l
 import { suggestUnitsPerUnit, type ProductCandidate } from "@stockai/domain";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import { useTruck } from "@/components/app/truck/TruckTrip";
 import { DEFAULT_CURRENCY, LEGACY_CURRENCY } from "@stockai/shared";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 import { confidenceTier } from "@/lib/i18n/labels";
@@ -66,6 +67,7 @@ export function DocumentReview({
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
+  const truck = useTruck();
   const saveKey = useIdempotencyKey();
   const confirmKey = useIdempotencyKey();
   const draft = doc.draft!;
@@ -182,6 +184,8 @@ export function DocumentReview({
   async function confirm() {
     setPending("confirm");
     setError(null);
+    const code = invoiceNumber.trim() || undefined;
+    truck.go({ title: t(linkOrderId ? "truck.invoiceLinking" : "truck.invoiceMaking"), text: supplierName.trim() || undefined, code });
     const body = { ...payload(), purchaseOrderId: linkOrderId || null, unlinkedReason: unlinkedReason.trim() || null };
     const r = await apiWrite<{ movements: number; receivedUnits: number }>("POST", `/api/v1/stores/${storeId}/documents/${doc.id}/confirm`, body, {
       key: confirmKey.keyFor(JSON.stringify(body)),
@@ -190,23 +194,21 @@ export function DocumentReview({
     setPending(null);
     setAsking(false);
     if (!r.ok) {
-      if (r.error.code === "VERSION_CONFLICT") return setError(t("documents.thisDraftWasJustChangedOr"));
-      if (r.error.code === "VALIDATION_FAILED") return setError(t("documents.someLinesAreNotValidYet"));
+      const stop = (why: string) => {
+        truck.brake({ code: r.error.code, text: why, retry: () => void confirm() });
+        setError(why);
+      };
+      if (r.error.code === "VERSION_CONFLICT") return stop(t("documents.thisDraftWasJustChangedOr"));
+      if (r.error.code === "VALIDATION_FAILED") return stop(t("documents.someLinesAreNotValidYet"));
       if (r.error.code === "INVOICE_MATCHES_ORDER") {
         setNeedsReason(true);
         const numbers = (r.error.details as unknown as { orderNumbers?: string[] } | undefined)?.orderNumbers ?? [];
-        return setError(
-          t("documents.thisInvoiceMatchesTheOpenOrder", { value: numbers.join(", ") }),
-        );
+        return stop(t("documents.thisInvoiceMatchesTheOpenOrder", { value: numbers.join(", ") }));
       }
-      if (r.error.code === "INVOICE_SUPPLIER_MISMATCH") return setError(t("common.theSupplierOnTheInvoiceDoes"));
-      return setError(fmt.error(r.error.code));
+      if (r.error.code === "INVOICE_SUPPLIER_MISMATCH") return stop(t("common.theSupplierOnTheInvoiceDoes"));
+      return stop(fmt.error(r.error.code));
     }
-    if (linkOrderId) {
-      toast(t("documents.theInvoiceIsLinkedToThe"));
-    } else {
-      toast(t("documents.addedUnitsToStockFromLines", { receivedUnits: fmt.qty(r.data.receivedUnits), movements: r.data.movements }));
-    }
+    truck.arrive({ title: t("truck.invoiceDone"), text: linkOrderId ? t("documents.theInvoiceIsLinkedToThe") : t("documents.addedUnitsToStockFromLines", { receivedUnits: fmt.qty(r.data.receivedUnits), movements: r.data.movements }), code });
     router.refresh();
   }
 

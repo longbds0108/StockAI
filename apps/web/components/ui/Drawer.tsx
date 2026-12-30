@@ -31,7 +31,7 @@ export function Drawer({ open, onClose, title, description, children, footer, wi
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`sheet-up drawer-sm-right relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-[var(--shadow-pop)] outline-none sm:max-h-none sm:rounded-none sm:rounded-l-2xl ${width}`}
+        className={`sheet-up drawer-sm-right relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-[var(--shadow-pop)] outline-none sm:max-h-none sm:rounded-none sm:rounded-l-3xl ${width}`}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -50,7 +50,11 @@ export function Drawer({ open, onClose, title, description, children, footer, wi
   );
 }
 
-/** Escape to close, body scroll lock, focus moves into the panel and back on close. */
+/**
+ * Escape to close, body scroll lock, focus moves into the panel and back on close.
+ * The field to start in carries `data-autofocus`: React's own `autoFocus` runs before this effect,
+ * and the button to go back to would be forgotten.
+ */
 export function useModalBehaviour(open: boolean, onClose: () => void, panel: React.RefObject<HTMLElement | null>) {
   const close = useRef(onClose);
   useEffect(() => {
@@ -59,7 +63,7 @@ export function useModalBehaviour(open: boolean, onClose: () => void, panel: Rea
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement as HTMLElement | null;
-    const first = panel.current?.querySelector<HTMLElement>("input,select,textarea,button:not([data-drawer-close])");
+    const first = panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panel.current?.querySelector<HTMLElement>("input,select,textarea,button:not([data-drawer-close])");
     (first ?? panel.current)?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", onKey);

@@ -16,7 +16,7 @@ export async function BudgetCard({ access }: { access: StoreAccess }) {
     { label: t("budget.reserve"), value: b.reserveMinor === "0" ? money("0") : `− ${money(b.reserveMinor)}`, note: null },
   ];
   return (
-    <section className="app-card" aria-label={t("budget.title")}>
+    <section className="app-card h-full" aria-label={t("budget.title")}>
       <div className="card-head flex-wrap">
         <h2 className="card-title">{t("budget.title")}</h2>
         {b.canEdit && <BudgetForm key={b.version} storeId={access.storeId} budget={b} />}

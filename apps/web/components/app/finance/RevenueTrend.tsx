@@ -64,7 +64,7 @@ export function RevenueTrend({ days, currency }: { days: TrendDay[]; currency: s
             <text x={PAD.l - 8} y={y(v) + 4} textAnchor="end" className="fill-current text-[11px] tabular-nums text-muted">{fmt.number(v, top >= 10_000 ? compact : { maximumFractionDigits: 6 })}</text>
           </g>
         ))}
-        {values.map((v, i) => (v === null || v === 0 ? null : <path key={days[i]!.date} d={bar(i, v)} fill="var(--color-primary)" opacity={at === null || at === i ? 1 : 0.45} />))}
+        {values.map((v, i) => (v === null || v === 0 ? null : <path key={days[i]!.date} d={bar(i, v)} className="grow" style={{ "--zero": `${y(0)}px`, "--wait": `${120 + (i / days.length) * 320}ms` } as React.CSSProperties} fill="var(--color-primary)" opacity={at === null || at === i ? 1 : 0.45} />))}
         {days.map((d, i) => (
           <rect key={d.date} x={PAD.l + band * i} y={PAD.t} width={band} height={ih} fill="transparent" onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)} />
         ))}

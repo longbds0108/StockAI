@@ -252,8 +252,10 @@
   .warehouse[data-scene="on"] .warehouse__scene {
     opacity: 1;
   }
+  /* the model comes in over the picture; the picture goes when it is covered, so nothing flickers */
   .warehouse[data-scene="on"] .warehouse__picture {
     opacity: 0;
+    transition: opacity 200ms ease 500ms;
   }
 
   /* ---------- Dashboard: leans back, flattens while scrolling ---------- */
@@ -1033,14 +1035,6 @@
 }
 
 /* ---------- Motion (150–250ms) ---------- */
-.page-in {
-  animation: page-in 120ms ease-out backwards;
-}
-@keyframes page-in {
-  from {
-    opacity: 0.4;
-  }
-}
 /* an answer is on its way: shown only when it takes longer than a moment */
 .progress-line {
   position: fixed;
@@ -1105,7 +1099,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .page-in,
   .progress-line,
   .pop-in,
   .fade-in,

@@ -11,6 +11,7 @@ import { LanguageSwitch } from "@/components/app/RegionFields";
 import { StoreRegionForm } from "@/components/app/StoreRegionForm";
 import { listMembers } from "@/lib/server/services/members";
 import { MODE_LABEL, ROLE_LABEL } from "@/lib/i18n/labels";
+import { Glide } from "@/components/ui/Glide";
 
 export const generateMetadata = pageTitle("settings.settingsPageTitle");
 
@@ -50,14 +51,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title={t("common.settings")} subtitle={t("settings.storeDetailsMembersAndYourAccount")} />
-      <nav aria-label={t("settings.settingsSections")} className="tabs -mx-4 mb-6 px-4 sm:mx-0 sm:px-0">
+      <Glide aria-label={t("settings.settingsSections")} className="tabs -mx-4 mb-6 px-4 sm:mx-0 sm:px-0">
         {TABS.map((x) => (
           <Link key={x.key} href={x.key === "store" ? "/app/settings" : `/app/settings?tab=${x.key}`} aria-current={x.key === tab.key ? "page" : undefined} className="tab">
             <x.icon size={15} />
             {t(x.label)}
           </Link>
         ))}
-      </nav>
+      </Glide>
 
       {tab.key === "store" && (
         <section className="app-card max-w-3xl">

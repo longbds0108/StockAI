@@ -13,6 +13,7 @@ import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { getStockCheck, INVENTORY_FILTERS, listInventory, type InventoryFilter, type InventoryRowDto } from "@/lib/server/services/inventory";
 import { STOCK_STATUS_LABEL } from "@/lib/i18n/labels";
+import { Glide } from "@/components/ui/Glide";
 
 export const generateMetadata = pageTitle("inventory.inventoryPageTitle");
 
@@ -100,13 +101,13 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
               <div className="w-full lg:max-w-[220px]">
                 <BarcodeLookup defaultValue={barcode} />
               </div>
-              <nav aria-label={t("inventory.filterStock")} className="segmented -mx-1 overflow-x-auto lg:ml-auto">
+              <Glide aria-label={t("inventory.filterStock")} className="segmented -mx-1 overflow-x-auto lg:ml-auto">
                 {INVENTORY_FILTERS.map((f) => (
                   <Link key={f} href={href({ filter: f })} aria-current={filter === f && !barcode ? "page" : undefined}>
                     {t(FILTER_LABEL[f])}
                   </Link>
                 ))}
-              </nav>
+              </Glide>
             </div>
 
             {items.length === 0 ? (

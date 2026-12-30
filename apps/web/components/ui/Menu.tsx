@@ -33,7 +33,7 @@ export function Menu({ label, trigger, triggerClassName = "icon-btn", children, 
       </button>
       {open && (
         <div
-          className={`pop-in absolute top-[calc(100%+6px)] z-50 rounded-xl border border-line-soft bg-white p-1.5 shadow-[var(--shadow-pop)] ${
+          className={`pop-in absolute top-[calc(100%+6px)] z-50 rounded-2xl border border-line-soft bg-white p-2 shadow-[var(--shadow-pop)] ${
             align === "right" ? "right-0" : "left-0"
           } ${panelClassName}`}
         >
@@ -45,4 +45,4 @@ export function Menu({ label, trigger, triggerClassName = "icon-btn", children, 
 }
 
 export const menuItemClass =
-  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] text-ink transition-colors hover:bg-canvas min-h-10";
+  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13.5px] text-ink transition-colors hover:bg-canvas min-h-10";

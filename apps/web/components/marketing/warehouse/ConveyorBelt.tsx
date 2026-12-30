@@ -6,7 +6,8 @@ import { BufferAttribute, BufferGeometry, type InstancedMesh } from "three";
 import { useSceneClock } from "./clock";
 import { box, join, type Part, pose, round, tube } from "./geometry";
 import { BELT, BELT_LENGTH, beltAt, type BeltPose, SPEED } from "./layout";
-import { C, matte, metal } from "./palette";
+import { C } from "./colors";
+import { matte, metal } from "./palette";
 
 const HALF = BELT.width / 2;
 const THICK = 0.09;

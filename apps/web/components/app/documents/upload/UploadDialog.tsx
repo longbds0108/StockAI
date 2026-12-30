@@ -45,7 +45,7 @@ export function UploadDialog({ state, canRetry, onClose, onCancel, onRetry, onAn
           aria-modal="true"
           aria-label={t("documents.uploadAPurchaseInvoice")}
           tabIndex={-1}
-          className="sheet-up relative flex max-h-[96dvh] w-full max-w-[540px] flex-col rounded-t-2xl bg-white shadow-[var(--shadow-pop)] outline-none sm:rounded-2xl"
+          className="sheet-up dialog-in relative flex max-h-[96dvh] w-full max-w-[540px] flex-col rounded-t-3xl bg-white shadow-[var(--shadow-pop)] outline-none sm:rounded-3xl"
         >
           <div className="flex items-center gap-3 border-b border-line-soft px-5 py-3.5">
             <LogoMark />

@@ -63,7 +63,7 @@ export function CorrectMovementButton({ storeId, movementId, label, delta, unit,
             </div>
             <div>
               <label htmlFor="corr-reason" className="label">{t("common.reason")}</label>
-              <input id="corr-reason" className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("inventory.exampleEntered480InsteadOf48")} autoFocus />
+              <input id="corr-reason" className="input" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("inventory.exampleEntered480InsteadOf48")} data-autofocus />
             </div>
             {error && <p className="alert-error" role="alert">{error}</p>}
             <button type="submit" className="btn btn-primary w-full" disabled={pending}>{pending ? t("common.saving") : t("inventory.recordCorrection")}</button>

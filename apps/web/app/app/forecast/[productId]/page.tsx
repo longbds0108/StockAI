@@ -77,8 +77,8 @@ export default async function ProductForecastPage({ params }: { params: Promise<
             <MetricCard icon={Target} label={t("common.suggestedOrder")} value={`${fmt.num(r.reorderQty, 0)} ${fmt.unit(p.baseUnit)}`} note={rep?.orderRecommended ? t("forecast.reorderPoint", { reorderPoint: fmt.num(r.reorderPoint, 0) }) : t("forecast.noNeedToOrder")} muted={!rep?.orderRecommended} />
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-            <section className="app-card p-4 sm:p-5">
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <section className="app-card min-w-0 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="card-title">{t("forecast.recordedSalesAndForecast")}</h2>
                 <span className={`badge badge-${RISK_TONE[r.risk]}`}>{t(RISK_LABEL[r.risk])}</span>

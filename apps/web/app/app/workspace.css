@@ -1,0 +1,432 @@
+/* =====================================================================
+   The workspace (/app) on top of the app design system in globals.css.
+   Everything is scoped to .ws, so the landing page and the sign-in pages keep their own look.
+   Colours are the brand's tokens or mixes of them. What moves is transform and opacity.
+   ===================================================================== */
+.ws {
+  --r-card: 20px;
+  --r-control: 11px;
+  --edge: rgb(16 24 40 / 0.07);
+  --tint: color-mix(in srgb, var(--color-primary-deep) 9%, transparent);
+  --shadow-card: 0 1px 1px rgb(16 24 40 / 0.03), 0 2px 6px -1px rgb(16 24 40 / 0.04), 0 14px 28px -18px var(--tint);
+  --shadow-lift: 0 2px 4px rgb(16 24 40 / 0.04), 0 10px 20px -8px rgb(16 24 40 / 0.1), 0 24px 40px -22px color-mix(in srgb, var(--color-primary-deep) 30%, transparent);
+  --shadow-pop: 0 2px 6px rgb(16 24 40 / 0.06), 0 16px 40px -10px rgb(16 24 40 / 0.2), 0 32px 64px -32px var(--tint);
+  /* a spring with one small overshoot */
+  --spring: linear(0, 0.18 7%, 0.62 19%, 0.93 30%, 1.035 40%, 1.045 48%, 1.012 64%, 0.998 80%, 1);
+}
+
+/* ---------- Ground: brand light from the corners. It stands still, so scrolling costs nothing. ---------- */
+.ws-ground {
+  isolation: isolate;
+}
+.ws-ground::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(46rem 34rem at 0% 0%, color-mix(in srgb, var(--color-primary-soft) 26%, transparent), transparent 70%),
+    radial-gradient(52rem 36rem at 100% 0%, color-mix(in srgb, var(--color-glow) 38%, transparent), transparent 68%),
+    radial-gradient(56rem 40rem at 78% 108%, color-mix(in srgb, var(--color-primary-soft) 20%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--color-blush), #fff 40%, var(--color-canvas));
+}
+
+@layer components {
+  /* ---------- Surfaces ---------- */
+  .ws .app-card {
+    border-color: var(--edge);
+    border-radius: var(--r-card);
+  }
+  .ws .card-head {
+    min-height: 3.5rem;
+    padding-block: 0.75rem;
+  }
+  .ws .card-title {
+    font-size: 1rem;
+    font-weight: 640;
+  }
+  /* what StockAI wants the owner to see first */
+  .ws .card-accent {
+    border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+    background:
+      radial-gradient(22rem 14rem at 100% 0%, color-mix(in srgb, var(--color-glow) 75%, transparent), transparent 72%),
+      linear-gradient(160deg, var(--color-blush), #fff 62%);
+  }
+  /* a card that opens something rises under the pointer; a card that only shows something stays */
+  .ws .lift {
+    display: block;
+    border-radius: var(--r-card);
+    transition: transform 220ms var(--ease), box-shadow 220ms var(--ease);
+  }
+  @media (hover: hover) {
+    .ws .lift:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-lift);
+    }
+  }
+  .ws .lift:active {
+    transform: translateY(0) scale(0.985);
+  }
+
+  /* ---------- Controls ---------- */
+  .ws .btn,
+  .ws .icon-btn,
+  .ws .input {
+    border-radius: var(--r-control);
+  }
+  .ws .btn:active,
+  .ws .icon-btn:active {
+    transform: scale(0.97);
+  }
+  .ws .icon-btn {
+    transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .ws .btn-primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 22%, var(--color-primary-deep)), var(--color-primary-deep));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(16 24 40 / 0.1), 0 8px 16px -8px color-mix(in srgb, var(--color-primary) 70%, transparent);
+  }
+  .ws .btn-primary:hover {
+    background: var(--color-primary-hover);
+  }
+  .ws .btn-quiet:hover,
+  .ws .icon-btn:hover {
+    background: rgb(16 24 40 / 0.05);
+  }
+  .ws .badge {
+    border-radius: 8px;
+  }
+  .ws :is(.alert-error, .alert-ok, .alert-info) {
+    border-radius: 14px;
+  }
+  .ws .alert-info {
+    background: #fff;
+  }
+
+  /* ---------- Tables: white and still ---------- */
+  .ws .data-table th {
+    background: color-mix(in srgb, var(--color-canvas) 70%, #fff);
+  }
+  .ws .data-table tbody tr:hover {
+    background: color-mix(in srgb, var(--color-blush) 45%, #fff);
+  }
+
+  /* ---------- One mark that slides to the chosen tab or switch (components/ui/Glide.tsx) ---------- */
+  .ws [data-glide] {
+    position: relative;
+  }
+  .ws [data-glide]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--w);
+    height: var(--h);
+    transform: translate(var(--x), var(--y));
+    transition: transform 420ms var(--spring), width 260ms var(--ease);
+  }
+  .ws .segmented {
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.75);
+    box-shadow: inset 0 0 0 1px var(--edge);
+  }
+  .ws .segmented-fill {
+    display: flex;
+  }
+  .ws .segmented > * {
+    position: relative;
+    border-radius: 9px;
+  }
+  .ws .segmented > :is([aria-current="page"], [aria-pressed="true"]) {
+    background: var(--color-primary-light);
+    color: var(--color-primary-deep);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 16%, transparent);
+  }
+  .ws .segmented[data-glide] > :is([aria-current="page"], [aria-pressed="true"]) {
+    background: transparent;
+    box-shadow: none;
+  }
+  .ws .segmented[data-glide]::before {
+    border-radius: 9px;
+    background: var(--color-primary-light);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 16%, transparent);
+  }
+  .ws .tabs {
+    border-bottom-color: var(--edge);
+  }
+  .ws .tab {
+    padding-inline: 0.875rem;
+    font-size: 0.875rem;
+  }
+  .ws .tabs[data-glide] .tab[aria-current="page"]::after {
+    display: none;
+  }
+  .ws .tabs[data-glide]::before {
+    top: auto;
+    bottom: 0;
+    height: 2.5px;
+    border-radius: 3px;
+    background: var(--color-primary);
+    transform: translateX(var(--x));
+  }
+
+  /* ---------- Bars that show a share ---------- */
+  .meter {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgb(16 24 40 / 0.07);
+  }
+  .meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transform-origin: left;
+    animation: fill 640ms var(--ease) var(--wait, 120ms) backwards;
+  }
+  .meter[data-tone="danger"] > span {
+    background: var(--color-danger);
+  }
+  .meter[data-tone="warning"] > span {
+    background: var(--color-warning);
+  }
+
+  /* ---------- Floating menu ---------- */
+  .dock {
+    border: 1px solid rgb(255 255 255 / 0.9);
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.68));
+    box-shadow: 0 0 0 1px var(--edge), 0 2px 4px rgb(16 24 40 / 0.03), 0 18px 40px -20px color-mix(in srgb, var(--color-primary-deep) 26%, transparent);
+  }
+  .ws .side-link {
+    position: relative;
+    height: 2.75rem;
+    border-radius: 14px;
+    transition: color 180ms var(--ease);
+  }
+  .ws .side-link > svg {
+    transition: transform 260ms var(--ease), color 180ms var(--ease);
+  }
+  .ws .side-link:hover {
+    background: transparent;
+  }
+  .ws .side-link:hover > svg {
+    transform: scale(1.12);
+    color: var(--color-primary);
+  }
+  .ws .side-link[aria-current="page"] {
+    font-weight: 600;
+  }
+  .ws .dock .side-link[aria-current="page"] {
+    background: transparent;
+  }
+  /* rows are 44px with 4px between them: the mark needs no measuring, so it is right from the first paint */
+  .dock-mark {
+    position: absolute;
+    inset: 0.25rem 0 auto;
+    height: 2.75rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--color-glow) 70%, #fff), var(--color-primary-light));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 16%, transparent), 0 6px 14px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
+    transform: translateY(calc(var(--at) * 3rem));
+    transition: transform 480ms var(--spring), opacity 150ms ease;
+  }
+  .dock-mark::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.8125rem;
+    bottom: 0.8125rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--color-primary);
+  }
+
+  /* ---------- Header: the only real glass, because pages pass under it ---------- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--edge);
+    background: rgb(255 255 255 / 0.96);
+  }
+  @media (min-width: 1024px) {
+    .topbar {
+      padding: 0.75rem 1.5rem 0;
+      border: 0;
+      background: none;
+    }
+    .topbar__bar {
+      border-radius: 18px;
+      background: rgb(255 255 255 / 0.76);
+      box-shadow: 0 0 0 1px var(--edge), 0 10px 26px -18px color-mix(in srgb, var(--color-primary-deep) 34%, transparent);
+      backdrop-filter: blur(14px) saturate(1.3);
+    }
+  }
+
+  /* ---------- Dashboard ---------- */
+  .bento {
+    display: grid;
+    gap: 1rem;
+  }
+  .bento > * {
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .bento {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+  }
+}
+
+/* small coloured words need the deep orange to be readable: 5.3:1 */
+.ws a.text-primary {
+  color: var(--color-primary-deep);
+}
+
+/* ---------- Motion ---------- */
+/* Parts of a page arrive one after the other; the last one is there after 440 ms. The words are in the page from the start. */
+.stage > *,
+.bento > *,
+.kpis > * {
+  animation: arrive 280ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--start, 0ms) + var(--i, 4) * var(--gap, 40ms)) backwards;
+}
+.stage > :is(.bento, .kpis) {
+  animation: none;
+}
+:is(.stage, .bento, .kpis) > :nth-child(1) {
+  --i: 0;
+}
+:is(.stage, .bento, .kpis) > :nth-child(2) {
+  --i: 1;
+}
+:is(.stage, .bento, .kpis) > :nth-child(3) {
+  --i: 2;
+}
+:is(.stage, .bento, .kpis) > :nth-child(4) {
+  --i: 3;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* the page that is being left steps back while the next one is on its way; a page that is there at once never shows this */
+.stage {
+  transition: opacity 180ms ease 50ms, filter 180ms ease 50ms;
+}
+.stage[data-leaving] {
+  opacity: 0.5;
+  filter: blur(3px);
+}
+/* only when the workspace opens on the overview: frame, menu and header, figures, then charts */
+.ws-ground[data-enter] {
+  animation: fade-in 300ms ease both;
+}
+.ws-ground[data-enter] .dock {
+  animation: enter-left 320ms cubic-bezier(0.2, 0.7, 0.2, 1) 160ms backwards;
+}
+.ws-ground[data-enter] .topbar__bar {
+  animation: enter-top 320ms cubic-bezier(0.2, 0.7, 0.2, 1) 180ms backwards;
+}
+.ws-ground[data-enter] .stage {
+  --start: 260ms;
+}
+.ws-ground[data-enter] .kpis {
+  --start: 340ms;
+  --gap: 70ms;
+}
+.ws-ground[data-enter] .bento {
+  --start: 440ms;
+  --gap: 70ms;
+}
+@keyframes enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+@keyframes enter-top {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* charts: bars grow from the zero line, lines run from left to right, a ring closes to its share */
+.grow {
+  transform-origin: 0 var(--zero);
+  animation: grow 520ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--wait, 0ms) backwards;
+}
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.draw {
+  animation: draw 760ms cubic-bezier(0.4, 0.1, 0.2, 1) var(--wait, 0ms) backwards;
+}
+@keyframes draw {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0% -10% 0);
+  }
+}
+.ring {
+  animation: ring 760ms cubic-bezier(0.4, 0.1, 0.2, 1) 160ms backwards;
+}
+@keyframes ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+/* dialogs in the middle of the screen; on a phone they still come from below */
+@media (min-width: 640px) {
+  .ws .dialog-in {
+    animation: dialog-in 220ms var(--ease) both;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+.ws .pop-in {
+  animation: menu-in 180ms var(--ease) both;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+.toast-out {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws *,
+  .ws *::before,
+  .ws *::after,
+  .ws-ground,
+  .stage {
+    animation: none !important;
+    transition: none !important;
+  }
+  .stage[data-leaving] {
+    filter: none;
+  }
+}

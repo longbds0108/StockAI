@@ -2,7 +2,10 @@ import { getI18n, pageTitle } from "@/lib/i18n/server";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import Link from "@/components/ui/Link";
-import { ArrowRight, ClipboardList, PackageMinus, PackagePlus, ScanLine, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, Boxes, ClipboardList, PackageMinus, PackagePlus, ScanLine, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { BestSellers } from "@/components/app/dashboard/BestSellers";
+import { RestockCard } from "@/components/app/dashboard/RestockCard";
+import { StockRing } from "@/components/app/dashboard/StockRing";
 import { MyMoney } from "@/components/app/chain/MyMoney";
 import { BudgetCard } from "@/components/app/finance/BudgetCard";
 import { percent } from "@/components/app/finance/MoneyText";
@@ -19,9 +22,10 @@ import { CATEGORY_LABEL } from "@/lib/i18n/labels";
 import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
-import { ownerWalletRecord } from "@/lib/server/store-records";
+import { latestForecast, ownerWalletRecord } from "@/lib/server/store-records";
 import { getBudget } from "@/lib/server/services/budget";
 import { inventoryValuation, purchasesSummary, resolvePeriod, revenueSummary } from "@/lib/server/services/finance";
+import { listForecastItems } from "@/lib/server/services/forecast";
 import { getStockCheck } from "@/lib/server/services/inventory";
 import { orderTodos, storeTodos } from "@/lib/server/services/next-actions";
 import { firstOrderPath, getSetup, SKIP_COOKIE } from "@/lib/server/services/setup";
@@ -34,20 +38,27 @@ export default async function DashboardPage() {
   const access = await requireStoreAccess(actor, store.id, "store.read");
   const period = resolvePeriod({ period: "30d" }, store.timezone);
   const money = hasPermission(access, "finance.read");
-  const [setup, orders, todos, openOrders, finance, budget, stockCheck, wallet] = await Promise.all([
+  const [setup, orders, todos, openOrders, finance, budget, stockCheck, wallet, restock, run] = await Promise.all([
     cookies().then((c) => getSetup(access, c.get(SKIP_COOKIE)?.value ?? "")),
     orderTodos(access),
     storeTodos(access),
     getDb().purchaseOrder.count({ where: { storeId: access.storeId, status: { notIn: ["CLOSED", "CANCELED", "REJECTED"] } } }),
-    money ? Promise.all([revenueSummary(access, period, { products: 0 }), inventoryValuation(access, { products: 0, missing: 0 }), purchasesSummary(access, period)]).then(([sales, stock, bought]) => ({ sales, stock, bought })) : null,
+    money ? Promise.all([revenueSummary(access, period, { products: 5 }), inventoryValuation(access, { products: 0, missing: 0 }), purchasesSummary(access, period)]).then(([sales, stock, bought]) => ({ sales, stock, bought })) : null,
     money ? getBudget(access) : null,
     hasPermission(access, "inventory.correct") ? getStockCheck(access) : null,
     store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") ? ownerWalletRecord(access.storeId) : null,
+    hasPermission(access, "forecast.read") ? listForecastItems(access, { orderRecommended: true, sort: "risk", dir: "asc", pageSize: 4 }) : null,
+    hasPermission(access, "forecast.read") ? latestForecast(access.storeId) : null,
   ]);
   const path = setup.current === "START" && !store.isSynthetic ? await firstOrderPath(access, setup) : null;
   const step = setup.steps.indexOf(setup.current);
   const known = setup.counted > 0;
   const left = budget?.spendableMinor ?? null;
+  const main = finance?.sales.totals[0] ?? null;
+  const best = main ? finance!.sales.products.filter((p) => p.currency === main.currency && BigInt(p.revenueMinor) > 0n) : [];
+  const suggest = setup.products > 0 ? restock : null;
+  const actions = !path && (setup.products > 0 || orders.mine.length + orders.waiting.length > 0);
+  const open = finance?.sales.quality.status === "INCOMPLETE" && <span className="badge badge-warning mr-1.5">{t("finance.incomplete")}</span>;
   return (
     <>
       <PageHeader
@@ -84,55 +95,86 @@ export default async function DashboardPage() {
 
       {stockCheck && <StockCheckNotice check={stockCheck} quiet />}
 
-      {/* an empty store has one job: the setup above */}
-      {!path && (setup.products > 0 || orders.mine.length + orders.waiting.length > 0) && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
-
       {/* the balance is read from the chain; the page does not wait for it */}
       {store.mode === "ARC_TESTNET" && hasPermission(access, "treasury.read") && <Suspense fallback={wallet && <CardSkeleton className="mb-5" />}><MyMoney access={access} /></Suspense>}
 
-      <section aria-label={t("dashboard.keyFigures")} className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Figure href="/app/inventory?filter=low"><MetricCard icon={PackageMinus} label={t("dashboard.stockState")} value={known ? String(todos.out + todos.low) : "—"} muted={!known} note={known ? t("dashboard.stockStateNote", { out: todos.out, low: todos.low }) : t("dashboard.noStockFiguresYetDoA")} /></Figure>
-        <Figure href="/app/forecast/recommendations"><MetricCard icon={PackagePlus} label={t("dashboard.toOrder")} value={todos.reorder ? String(todos.reorder.n) : "—"} muted={!todos.reorder} note={t(todos.reorder ? "dashboard.toOrderNote" : "dashboard.toOrderNone")} /></Figure>
+      <section aria-label={t("dashboard.keyFigures")} className="kpis mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+        {main ? (
+          <>
+            <Figure href="/app/finance"><MetricCard icon={TrendingUp} label={t("finance.revenue")} value={fmt.money(main.revenueMinor, main.currency)} note={<>{open}{t("finance.last30Days")}</>} /></Figure>
+            <Figure href="/app/finance"><MetricCard icon={Banknote} label={t("finance.grossProfit")} value={main.grossProfitMinor === null ? "—" : fmt.money(main.grossProfitMinor, main.currency)} muted={main.grossProfitMinor === null} note={main.grossProfitMinor === null ? t("finance.notEnoughData") : t("finance.last30Days")} /></Figure>
+            <Figure href="/app/finance?tab=stock"><StockValue stock={finance!.stock} /></Figure>
+          </>
+        ) : (
+          <>
+            <Figure href="/app/inventory?filter=low"><MetricCard icon={PackageMinus} label={t("dashboard.stockState")} value={known ? String(todos.out + todos.low) : "—"} muted={!known} note={known ? t("dashboard.stockStateNote", { out: todos.out, low: todos.low }) : t("dashboard.noStockFiguresYetDoA")} /></Figure>
+            <Figure href="/app/forecast/recommendations"><MetricCard icon={PackagePlus} label={t("dashboard.toOrder")} value={todos.reorder ? String(todos.reorder.n) : "—"} muted={!todos.reorder} note={t(todos.reorder ? "dashboard.toOrderNote" : "dashboard.toOrderNone")} /></Figure>
+            {budget && <Figure href="/app/treasury"><MetricCard icon={Wallet} label={t("dashboard.budgetLeft")} value={left === null ? "—" : fmt.money(left.startsWith("-") ? "0" : left, budget.currency)} muted={left === null} note={left === null ? t("dashboard.budgetNone") : t(budget.source === "VAULT" ? "budget.fromVault" : "budget.title")} /></Figure>}
+          </>
+        )}
         <Figure href="/app/orders"><MetricCard icon={ClipboardList} label={t("dashboard.openPurchaseOrders")} value={String(openOrders)} note={t("dashboard.openOrdersNote", { n: orders.mine.length })} /></Figure>
-        {budget && <Figure href="/app/treasury"><MetricCard icon={Wallet} label={t("dashboard.budgetLeft")} value={left === null ? "—" : fmt.money(left.startsWith("-") ? "0" : left, budget.currency)} muted={left === null} note={left === null ? t("dashboard.budgetNone") : t(budget.source === "VAULT" ? "budget.fromVault" : "budget.title")} /></Figure>}
       </section>
 
-      {finance && (
-        <section aria-label={t("dashboard.charts")} className="grid gap-5 lg:grid-cols-2">
-          <BudgetCard access={access} />
-          <StockBreakdown stock={finance.stock} bought={finance.bought} />
-          <TrendCard sales={finance.sales} />
-        </section>
-      )}
+      <div className="bento">
+        {/* an empty store has one job: the setup above */}
+        {(actions || finance) && (
+          <div className={`flex flex-col gap-4 lg:gap-5 ${suggest ? "lg:col-span-7" : "lg:col-span-12"}`}>
+            {actions && <NextActions quiet={store.isSynthetic} access={access} orders={orders} store={todos} />}
+            {finance && <StockBreakdown stock={finance.stock} bought={finance.bought} />}
+          </div>
+        )}
+        {suggest && <RestockCard list={suggest} hasRun={run !== null} className={`max-lg:order-first ${actions || finance ? "lg:col-span-5" : "lg:col-span-12"}`} />}
+        {finance && <TrendCard sales={finance.sales} className={known ? "lg:col-span-8" : "lg:col-span-12"} />}
+        {known && <StockRing products={setup.products} counts={todos} className={finance ? "lg:col-span-4" : "lg:col-span-12"} />}
+        {best.length > 0 && <BestSellers products={best} className="lg:col-span-6" />}
+        {finance && <div className={best.length > 0 ? "lg:col-span-6" : "lg:col-span-12"}><BudgetCard access={access} /></div>}
+      </div>
     </>
   );
 }
 
-const Figure = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="block rounded-xl transition-shadow hover:shadow-[0_4px_14px_-6px_rgb(16_24_40/0.18)] [&>div]:h-full">{children}</Link>;
+const Figure = ({ href, children }: { href: string; children: React.ReactNode }) => <Link href={href} className="lift">{children}</Link>;
 
 type Finance = { sales: Awaited<ReturnType<typeof revenueSummary>>; stock: Awaited<ReturnType<typeof inventoryValuation>>; bought: Awaited<ReturnType<typeof purchasesSummary>> };
 
-async function TrendCard({ sales }: Pick<Finance, "sales">) {
+async function StockValue({ stock }: Pick<Finance, "stock">) {
+  const { t, fmt } = await getI18n();
+  const [first, ...rest] = stock.totals;
+  const note = rest.map((x) => fmt.money(x.minor, x.currency)).join(" · ") || t(stock.quality.status === "NO_DATA" ? "finance.noStock" : "finance.atAverageCost");
+  return <MetricCard icon={Boxes} label={t("dashboard.stockValue")} value={first ? fmt.money(first.minor, first.currency) : "—"} muted={!first} note={<>{stock.quality.status === "INCOMPLETE" && <span className="badge badge-warning mr-1.5">{t("finance.incomplete")}</span>}{note}</>} />;
+}
+
+/** goods and gross profit: together they are the revenue */
+const PART = ["bg-glow", "bg-primary-deep"];
+
+async function TrendCard({ sales, className }: Pick<Finance, "sales"> & { className: string }) {
   const { t, fmt } = await getI18n();
   const main = sales.totals[0];
   const currency = main?.currency;
   const gap = t("finance.notEnoughData");
   const figures = main ? [
-    [t("finance.revenue"), fmt.money(main.revenueMinor, main.currency)],
+    [t("finance.cogs"), main.cogsMinor == null ? gap : fmt.money(main.cogsMinor, main.currency)],
     [t("finance.grossProfit"), main.grossProfitMinor == null ? gap : fmt.money(main.grossProfitMinor, main.currency)],
     [t("finance.grossMargin"), main.marginBps == null ? gap : percent(fmt, main.marginBps)],
   ] : [];
-  if (!currency || !sales.trend.some((d) => d.currency === currency)) return <ChartPlaceholder icon={TrendingUp} title={t("finance.revenueTrend")} need={t("finance.trendNeedsPrices")} />;
+  // what the revenue is made of; not drawn when a part is unknown or the goods cost more than they brought
+  const profit = main?.grossProfitMinor == null || BigInt(main.grossProfitMinor) < 0n || BigInt(main.revenueMinor) <= 0n ? null : (Number(main.grossProfitMinor) / Number(main.revenueMinor)) * 100;
+  if (!currency || !sales.trend.some((d) => d.currency === currency)) return <ChartPlaceholder icon={TrendingUp} title={t("finance.revenueTrend")} need={t("finance.trendNeedsPrices")} className={className} />;
   return (
-    <section className="app-card lg:col-span-2">
+    <section className={`app-card ${className}`}>
       <div className="card-head">
         <h2 className="card-title">{t("finance.revenueTrend")} · {currency}</h2>
         <span className="text-[12px] text-muted">{sales.quality.status === "INCOMPLETE" && <span className="badge badge-warning mr-1.5">{t("finance.incomplete")}</span>}{t("finance.daysRecorded", { n: sales.quality.daysRecorded, all: sales.quality.daysInPeriod })}</span>
       </div>
       <dl className="flex flex-wrap gap-x-10 gap-y-3 px-5 pt-4 sm:px-6">
-        {figures.map(([k, v]) => <div key={k}><dt className="text-[12.5px] text-muted">{k}</dt><dd className="num text-[18px] font-[640]">{v}</dd></div>)}
+        {figures.map(([k, v], i) => <div key={k}><dt className="flex items-center gap-1.5 text-[12.5px] text-muted">{profit !== null && PART[i] && <span aria-hidden className={`size-2.5 rounded-full ${PART[i]}`} />}{k}</dt><dd className="num text-[18px] font-[640]">{v}</dd></div>)}
         <Link href="/app/finance" className="ml-auto self-end text-[12.5px] font-[560] text-primary-deep hover:underline">{t("finance.seeDetails")}</Link>
       </dl>
+      {profit !== null && (
+        <div aria-hidden className="mx-5 mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full sm:mx-6">
+          <span className={PART[0]} style={{ width: `${100 - profit}%` }} /><span className={`flex-1 ${PART[1]}`} />
+        </div>
+      )}
       <div className="p-4 sm:p-5"><RevenueTrend currency={currency} days={trendDays(sales.trend, sales.period, currency)} /></div>
     </section>
   );
@@ -149,7 +191,7 @@ async function StockBreakdown({ stock, bought }: Pick<Finance, "stock" | "bought
     { label: t("finance.goodsReceived30Days"), value: amount(bought.totals, bought.quality.status === "NO_DATA" ? t("dashboard.noDataYet") : t("finance.costMissing")), open: bought.quality.status === "INCOMPLETE" },
   ];
   return (
-    <section className="app-card">
+    <section className="app-card flex-1">
       <div className="card-head"><h2 className="card-title">{t("dashboard.stockBreakdown")}</h2><Link href="/app/finance?tab=stock" className="text-[12.5px] font-[560] text-primary-deep hover:underline">{t("finance.seeDetails")}</Link></div>
       <dl className="divide-y divide-line-soft">
         {rows.map((r) => (
@@ -163,10 +205,10 @@ async function StockBreakdown({ stock, bought }: Pick<Finance, "stock" | "bought
   );
 }
 
-async function ChartPlaceholder({ icon: Icon, title, need }: { icon: LucideIcon; title: string; need: string }) {
+async function ChartPlaceholder({ icon: Icon, title, need, className }: { icon: LucideIcon; title: string; need: string; className: string }) {
   const { t } = await getI18n();
   return (
-    <section className="app-card flex flex-col lg:col-span-2">
+    <section className={`app-card flex flex-col ${className}`}>
       <div className="card-head">
         <h2 className="card-title">{title}</h2>
         <span className="badge badge-neutral">{t("dashboard.noDataYet")}</span>

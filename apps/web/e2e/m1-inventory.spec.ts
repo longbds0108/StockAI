@@ -33,6 +33,12 @@ test("count, receive, recount and correct stock", async ({ page }) => {
   // opening count
   await visible(page, "Đếm lần đầu").click();
   let drawer = page.getByRole("dialog", { name: "Nước suối 500ml" });
+  // the keyboard starts in the field and goes back to the button that opened the drawer
+  await expect(drawer.getByLabel(/Số đếm được/)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(visible(page, "Đếm lần đầu")).toBeFocused();
+  await visible(page, "Đếm lần đầu").click();
   await drawer.getByLabel(/Số đếm được/).fill("30");
   await drawer.getByRole("button", { name: "Lưu kiểm kê" }).click();
   await expect(drawer).toBeHidden();

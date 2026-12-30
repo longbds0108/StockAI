@@ -28,8 +28,9 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
   const { t, language } = useI18n();
   const path = usePathname();
   return (
-    <header className="sticky top-0 z-30 border-b border-line-soft bg-white">
-      <div className="mx-auto flex h-16 max-w-[1360px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+    <header className="topbar">
+      <div className="topbar__bar mx-auto max-w-[1312px]">
+      <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:h-[60px] lg:px-5">
         <button onClick={onOpenMenu} className="icon-btn lg:hidden" aria-label={t("common.openMenu")}>
           <MenuIcon size={20} />
         </button>
@@ -62,6 +63,7 @@ export function Header({ here, stores, store, user, signOut, onOpenMenu }: Props
         </div>
       </div>
       <StoreBanner store={store} stores={stores} />
+      </div>
     </header>
   );
 }
@@ -101,7 +103,7 @@ function StoreSwitcher({ stores, store }: { stores: ShellStore[]; store: ShellSt
   return (
     <Menu
       label={t("nav.storeSwitchStore", { name: store.name })}
-      triggerClassName="flex h-10 max-w-[min(100%,180px)] items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[13px] font-[560] shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:bg-canvas sm:max-w-[220px]"
+      triggerClassName="flex h-10 max-w-[min(100%,180px)] items-center gap-2 rounded-[11px] border border-line bg-white px-2.5 text-[13px] font-[560] shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:bg-canvas sm:max-w-[220px]"
       panelClassName="w-72 max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:w-auto"
       trigger={
         <>

@@ -6,7 +6,7 @@ import { useRouter } from "@/lib/client/router";
 import { PencilLine, Search } from "lucide-react";
 import { Form } from "@/components/ui/Form";
 import { Drawer } from "@/components/ui/Drawer";
-import { useToast } from "@/components/ui/Toast";
+import { useTruck } from "@/components/app/truck/TruckTrip";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 
 type P = { id: string; name: string; sku: string; baseUnit: string; onHand: number | null; priceMinor: string | null; priceCurrency: string; /** first day today's shelf price is known to have been in force */ priceSince: string };
@@ -19,7 +19,7 @@ type P = { id: string; name: string; sku: string; baseUnit: string; onHand: numb
 export function DailySalesEntry({ storeId, products, today }: { storeId: string; products: P[]; today: string }) {
   const { t, fmt, currency } = useI18n();
   const router = useRouter();
-  const toast = useToast();
+  const truck = useTruck();
   const idem = useIdempotencyKey();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(today);
@@ -47,8 +47,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
   const noPrice = lines.filter((l) => l.qty > 0 && l.unit === undefined).length;
   const short = deduct ? lines.filter((l) => { const p = products.find((x) => x.id === l.productId); return p && l.qty > (p.onHand ?? 0); }) : [];
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function send() {
     if (lines.length === 0) return setError(t("sales.enterSalesForAtLeastOne"));
     const unclear = lines.find((l) => l.unit === null || l.off === null);
     if (unclear) return setError(`${unclear.p.name}: ${t("region.amountUnclear")}`);
@@ -56,17 +55,20 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
     if (wrong) return setError(`${wrong.p.name}: ${t("sales.discountTooBig")}`);
     setPending(true);
     setError(null);
+    truck.go({ title: t("truck.salesMaking"), text: t("truck.items", { n: lines.length }), code: fmt.day(date) });
     const body = { date, deductStock: deduct, lines: lines.map((l) => ({ productId: l.productId, qty: l.qty, ...(l.unit ? { unitPriceMinor: l.unit, currency: l.currency, ...(l.off ? { discountMinor: l.off } : {}) } : { unitPriceMinor: null }) })) };
     const r = await apiWrite<{ recorded: number; movements: number }>("POST", `/api/v1/stores/${storeId}/sales/daily`, body, { key: idem.keyFor(JSON.stringify(body)) });
     setPending(false);
     if (!r.ok) {
       const d = (r.error.details ?? {}) as unknown as { products?: string[]; product?: string };
-      if (r.error.code === "DAILY_SALE_EXISTS" && d.products?.length) return setError(`${fmt.error(r.error.code)} (${d.products.join(", ")})`);
-      if (r.error.code === "INSUFFICIENT_STOCK" && d.product) return setError(t("sales.notEnoughStockForCountAgain", { product: d.product }));
-      return setError(fmt.error(r.error.code));
+      const why = r.error.code === "DAILY_SALE_EXISTS" && d.products?.length ? `${fmt.error(r.error.code)} (${d.products.join(", ")})`
+        : r.error.code === "INSUFFICIENT_STOCK" && d.product ? t("sales.notEnoughStockForCountAgain", { product: d.product })
+        : fmt.error(r.error.code);
+      truck.brake({ code: r.error.code, text: why, retry: () => void send() });
+      return setError(why);
     }
     idem.reset();
-    toast(t("sales.recordedSalesOfProducts", { recorded: r.data.recorded, value: r.data.movements ? t("sales.stockLinesReduced", { movements: r.data.movements }) : "" }));
+    truck.arrive({ title: t("truck.salesDone"), text: t("sales.recordedSalesOfProducts", { recorded: r.data.recorded, value: r.data.movements ? t("sales.stockLinesReduced", { movements: r.data.movements }) : "" }), code: fmt.day(date) });
     setQty({});
     setPrice({});
     setDiscount({});
@@ -86,7 +88,7 @@ export function DailySalesEntry({ storeId, products, today }: { storeId: string;
         description={t("sales.noPosNeededBlankNotRecorded")}
         width="max-w-[520px]"
       >
-        <Form onSubmit={submit} className="space-y-4" noValidate>
+        <Form onSubmit={(e) => { e.preventDefault(); void send(); }} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="ds-date" className="label">{t("sales.date")}</label>

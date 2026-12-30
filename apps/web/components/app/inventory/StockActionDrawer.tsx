@@ -8,7 +8,9 @@ import { Form } from "@/components/ui/Form";
 import { AmountInput } from "@/components/app/finance/AmountInput";
 import { Drawer } from "@/components/ui/Drawer";
 import { useToast } from "@/components/ui/Toast";
+import { useTruck } from "@/components/app/truck/TruckTrip";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
+import { Glide } from "@/components/ui/Glide";
 
 export type StockItem = { productId: string; name: string; sku: string; baseUnit: string; onHand: number | null; version: number };
 type Mode = "move" | "count";
@@ -52,13 +54,13 @@ export function StockActionDrawer({
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={item.name} description={t("inventory.currentStock", { sku: item.sku, value: item.onHand === null ? t("common.none") : `${fmt.qty(item.onHand)} ${fmt.unit(item.baseUnit)}` })} width="max-w-[480px]">
         {tabs.length > 1 && (
-          <nav className="segmented segmented-fill mb-5" aria-label={t("inventory.actionType")}>
+          <Glide className="segmented segmented-fill mb-5" aria-label={t("inventory.actionType")}>
             {tabs.map((x) => (
               <button key={x} type="button" aria-pressed={active === x} onClick={() => setTab(x)}>
                 {x === "move" ? t("common.recordMovement") : t("common.stockCount")}
               </button>
             ))}
-          </nav>
+          </Glide>
         )}
         {active === "move" ? <MovementForm storeId={storeId} item={item} onDone={() => setOpen(false)} /> : <CountForm storeId={storeId} item={item} onDone={() => setOpen(false)} />}
       </Drawer>
@@ -73,7 +75,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
   const { t, fmt, currency } = useI18n();
   const [amountText, setAmountText] = useState("");
   const router = useRouter();
-  const toast = useToast();
+  const truck = useTruck();
   const idem = useIdempotencyKey();
   const choices = item.onHand === null ? [OPENING, ...TYPES] : TYPES;
   const [type, setType] = useState<string>(choices[0]!.key);
@@ -86,8 +88,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
   const valid = Number.isInteger(n) && n > 0;
   const after = valid ? (item.onHand ?? 0) + chosen.sign * n : null;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function send() {
     if (!valid) return setError(t("inventory.enterAWholeNumberGreaterThan"));
     if (after !== null && after < 0) return setError(fmt.error("INSUFFICIENT_STOCK"));
     if (type === "SHRINKAGE" && !reason.trim()) return setError(t("inventory.shrinkageNeedsAReason"));
@@ -95,18 +96,23 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
     if (minor === null) return setError(t("region.amountUnclear"));
     setPending(true);
     setError(null);
+    truck.go({ title: t(chosen.sign > 0 ? "truck.inMaking" : "truck.outMaking"), text: item.name, code: item.sku });
     const body = { productId: item.productId, type, qty: n, ...(minor === undefined ? {} : { amount: { minor, currency } }), ...(reason.trim() ? { reason: reason.trim() } : {}) };
     const r = await apiWrite("POST", `/api/v1/stores/${storeId}/inventory/movements`, body, { key: idem.keyFor(JSON.stringify(body)) });
     setPending(false);
-    if (!r.ok) return setError(r.error.code === "VALIDATION_FAILED" ? t("inventory.pleaseCheckTheQuantityAndThe") : fmt.error(r.error.code));
+    if (!r.ok) {
+      const why = r.error.code === "VALIDATION_FAILED" ? t("inventory.pleaseCheckTheQuantityAndThe") : fmt.error(r.error.code);
+      truck.brake({ code: r.error.code, text: why, retry: () => void send() });
+      return setError(why);
+    }
     idem.reset();
-    toast(t("inventory.recorded", { value: t(chosen.label).toLowerCase(), n: fmt.qty(n), baseUnit: fmt.unit(item.baseUnit) }));
+    truck.arrive({ title: t(chosen.sign > 0 ? "truck.inDone" : "truck.outDone"), text: t("inventory.recorded", { value: t(chosen.label).toLowerCase(), n: fmt.qty(n), baseUnit: fmt.unit(item.baseUnit) }), code: item.sku });
     router.refresh();
     onDone();
   }
 
   return (
-    <Form onSubmit={submit} className="space-y-5" noValidate>
+    <Form onSubmit={(e) => { e.preventDefault(); void send(); }} className="space-y-5" noValidate>
       <fieldset>
         <legend className="label">{t("inventory.movementType")}</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -122,7 +128,7 @@ function MovementForm({ storeId, item, onDone }: { storeId: string; item: StockI
       </fieldset>
       <div>
         <label htmlFor="mv-qty" className="label">{t("inventory.quantity", { baseUnit: fmt.unit(item.baseUnit) })}</label>
-        <input id="mv-qty" inputMode="numeric" autoComplete="off" className="input num" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" autoFocus />
+        <input id="mv-qty" inputMode="numeric" autoComplete="off" className="input num" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" data-autofocus />
         {after !== null && (
           <p className={`hint mt-1.5 ${after < 0 ? "!text-danger" : ""}`}>
             {t("inventory.stockAfterwards")}{" "}<span className="num font-[600] text-ink">{fmt.qty(after)}</span> {fmt.unit(item.baseUnit)}
@@ -186,7 +192,7 @@ function CountForm({ storeId, item, onDone }: { storeId: string; item: StockItem
       </div>
       <div>
         <label htmlFor="ct-qty" className="label">{t("inventory.countedQuantity", { baseUnit: fmt.unit(item.baseUnit) })}</label>
-        <input id="ct-qty" inputMode="numeric" autoComplete="off" className="input num" value={counted} onChange={(e) => setCounted(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" autoFocus />
+        <input id="ct-qty" inputMode="numeric" autoComplete="off" className="input num" value={counted} onChange={(e) => setCounted(e.target.value.replace(/[^\d]/g, ""))} placeholder="0" data-autofocus />
         {diff !== null && (
           <p className="hint mt-1.5">
             {diff === 0 ? t("inventory.matchesTheSystem") : <>{t("inventory.difference")}{" "}<span className={`num font-[600] ${diff < 0 ? "text-danger" : "text-success"}`}>{diff > 0 ? "+" : ""}{fmt.qty(diff)}</span> {fmt.unit(item.baseUnit)}</>}

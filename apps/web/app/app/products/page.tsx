@@ -9,6 +9,7 @@ import { getAppContext } from "@/lib/server/active-store";
 import { getDb } from "@/lib/server/db";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { listProducts, type ProductDto } from "@/lib/server/services/products";
+import { Glide } from "@/components/ui/Glide";
 
 export const generateMetadata = pageTitle("common.productsPageTitle");
 
@@ -70,21 +71,21 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               {view === "grid" && <input type="hidden" name="view" value="grid" />}
             </form>
             <div className="flex items-center justify-between gap-2 lg:ml-auto">
-              <nav aria-label={t("products.filterByStatus")} className="segmented segmented-fill flex-1 lg:flex-none">
+              <Glide aria-label={t("products.filterByStatus")} className="segmented segmented-fill flex-1 lg:flex-none">
                 {STATUS.map((s) => (
                   <Link key={s.key} href={href({ status: s.key })} aria-current={status === s.key ? "page" : undefined}>
                     {t(s.label)}
                   </Link>
                 ))}
-              </nav>
-              <nav aria-label={t("products.view")} className="segmented">
+              </Glide>
+              <Glide aria-label={t("products.view")} className="segmented">
                 <Link href={href({ view: "table" })} aria-current={view === "table" ? "page" : undefined} aria-label={t("products.tableView")}>
                   <List size={16} />
                 </Link>
                 <Link href={href({ view: "grid" })} aria-current={view === "grid" ? "page" : undefined} aria-label={t("products.gridView")}>
                   <LayoutGrid size={16} />
                 </Link>
-              </nav>
+              </Glide>
             </div>
           </div>
 

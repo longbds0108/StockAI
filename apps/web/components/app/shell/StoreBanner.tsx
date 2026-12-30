@@ -14,7 +14,7 @@ export function StoreBanner({ store, stores }: { store: ShellStore; stores: Shel
     const own = stores.find((s) => !s.isSynthetic);
     const link = "font-[640] underline underline-offset-2 hover:no-underline";
     return (
-      <div data-testid="store-banner" className="border-t border-line-soft bg-warning-bg px-4 py-1.5 text-center text-[12px] text-warning-ink sm:px-6">
+      <div data-testid="store-banner" className="border-t border-line-soft bg-warning-bg px-4 py-1.5 text-center text-[12px] text-warning-ink sm:px-6 lg:rounded-b-[18px]">
         <FlaskConical size={13} className="mr-1 inline -translate-y-px" aria-hidden /><b className="font-[640]">{t("banner.sample")}</b> {t("banner.sampleWhy")}{" "}
         {own ? <button type="button" className={link} onClick={() => void change(own.id)}>{t("banner.toOwn", { name: own.name })}</button> : <Link href="/onboarding" className={link}>{t("banner.createOwn")}</Link>}
       </div>

@@ -71,7 +71,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ docum
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <section className="app-card h-fit overflow-hidden lg:sticky lg:top-20" aria-label={t("documents.originalDocument")}>
+        <section className="app-card h-fit overflow-hidden lg:sticky lg:top-28" aria-label={t("documents.originalDocument")}>
           <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
             <h2 className="card-title">{t("documents.original")}</h2>
             <a href={fileUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">

@@ -34,7 +34,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, tone = "pri
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="sheet-up relative w-full max-w-[420px] rounded-t-2xl bg-white p-5 shadow-[var(--shadow-pop)] outline-none sm:rounded-2xl sm:p-6"
+        className="sheet-up dialog-in relative w-full max-w-[420px] rounded-t-3xl bg-white p-5 shadow-[var(--shadow-pop)] outline-none sm:rounded-3xl sm:p-6"
       >
         <div className="flex gap-3.5">
           <span

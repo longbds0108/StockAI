@@ -7,7 +7,8 @@ import { shade } from "./Boxes";
 import { useSceneClock } from "./clock";
 import { carton, HIDDEN, join, pose, round } from "./geometry";
 import { BELT, BELT_LENGTH, beltAt, type BeltPose, CARRIED, type GripperPose, gripperAt, isLoaded, LIFT_SIZE, liftAt, phaseOf, placeDistance, PLACES, ramp, type RobotId, ROBOTS, THROUGH } from "./layout";
-import { C, matte, paper } from "./palette";
+import { C } from "./colors";
+import { matte, paper } from "./palette";
 
 const IDS: RobotId[] = ["loader", "unloader"];
 const plate = join([{ shape: round(LIFT_SIZE - 0.06, 0.08, LIFT_SIZE - 0.06, 0.02), color: C.slate }]);

@@ -1,86 +1,67 @@
 "use client";
 
-import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import type { DashboardText } from "./WarehouseDashboard";
-
-const SmartWarehouseScene = dynamic(() => import("./SmartWarehouseScene"), { ssr: false });
-
-/** A graphics card that draws WebGL 2, not a slow imitation of one. */
-function canDraw() {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return gl !== null;
-  } catch {
-    return false;
-  }
-}
-
-class KeepPicture extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onFail();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+import type { DashboardText } from "./screen";
 
 /**
- * The picture of the warehouse comes with the page. The moving model replaces it when the page is idle, and only where it
- * can run well: without WebGL, or for people who asked for less motion, the picture stays.
+ * The picture of the warehouse comes with the page. The moving model replaces it when it is ready, and only where it can
+ * run well: without WebGL in a worker, or for people who asked for less motion, the picture stays.
  */
 export function WarehouseHero({ text, alt, picture }: { text: DashboardText; alt: string; picture: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [scene, setScene] = useState<"off" | "loading" | "on">("off");
-  const [visible, setVisible] = useState(false);
-  const [lite, setLite] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  // the same words in a new object are no reason to build everything again
+  const words = JSON.stringify(text);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let over = false;
+    let visible = false;
+    let scene: { run: (on: boolean) => void; stop: () => void } | null = null;
     let timer = 0;
     let idle = 0;
-    const start = () => {
-      if (still.matches || !canDraw()) return;
-      setLite(window.matchMedia("(max-width: 767px)").matches);
-      setScene((s) => (s === "off" ? "loading" : s));
+    const stop = () => {
+      over = true;
+      scene?.stop();
+      scene = null;
+      setOn(false);
     };
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry!.isIntersecting), { rootMargin: "80px" });
-    observer.observe(el);
+    const start = async () => {
+      if (still.matches || over) return;
+      const { startWarehouse } = await import("./start");
+      if (over) return;
+      const lite = window.matchMedia("(max-width: 767px)").matches;
+      const made = await startWarehouse(box.current!, { text: JSON.parse(words) as DashboardText, lite, running: true, onReady: () => !over && setOn(true), onLost: stop });
+      if (over) return made?.stop();
+      scene = made;
+      scene?.run(visible);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry!.isIntersecting;
+      scene?.run(visible);
+    }, { rootMargin: "80px" });
+    observer.observe(ref.current!);
+    const begin = () => void start().catch(stop);
     // Safari has no requestIdleCallback
-    if ("requestIdleCallback" in window) idle = window.requestIdleCallback(start, { timeout: 2500 });
-    else timer = globalThis.setTimeout(start, 600) as unknown as number;
-    const onStill = () => {
-      if (still.matches) setScene("off");
-    };
+    if ("requestIdleCallback" in window) idle = window.requestIdleCallback(begin, { timeout: 2500 });
+    else timer = globalThis.setTimeout(begin, 600) as unknown as number;
+    const onStill = () => still.matches && stop();
     still.addEventListener("change", onStill);
     return () => {
       observer.disconnect();
       still.removeEventListener("change", onStill);
       if (idle) window.cancelIdleCallback(idle);
       clearTimeout(timer);
+      stop();
     };
-  }, []);
+  }, [words]);
 
-  const onReady = useCallback(() => setScene((s) => (s === "loading" ? "on" : s)), []);
-  const onLost = useCallback(() => setScene("off"), []);
   return (
-    <div ref={ref} role="img" aria-label={alt} className="warehouse" data-scene={scene}>
+    <div ref={ref} role="img" aria-label={alt} className="warehouse" data-scene={on ? "on" : "off"}>
       <Image src={picture} alt="" fill sizes="(min-width: 1280px) 760px, (min-width: 1024px) 60vw, 100vw" preload className="warehouse__picture" />
-      {scene !== "off" && (
-        <div className="warehouse__scene">
-          <KeepPicture onFail={onLost}>
-            <SmartWarehouseScene text={text} running={visible} lite={lite} onReady={onReady} onLost={onLost} />
-          </KeepPicture>
-        </div>
-      )}
+      <div ref={box} className="warehouse__scene" />
     </div>
   );
 }

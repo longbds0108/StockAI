@@ -9,6 +9,7 @@ import { PRODUCT_CSV_COLUMNS, SALES_CSV_COLUMNS } from "@stockai/shared";
 import { useToast } from "@/components/ui/Toast";
 import { apiWrite, useIdempotencyKey } from "@/lib/client/api";
 import type { ImportPreview } from "@/lib/server/services/imports";
+import { Glide } from "@/components/ui/Glide";
 
 type Kind = "PRODUCTS" | "SALES";
 const KIND_INFO: Record<Kind, { label: string; columns: readonly string[]; required: string[]; notes: string[] }> = {
@@ -148,7 +149,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <h2 className="card-title">{t("inventory.1ChooseTheDataType")}</h2>
-            <nav className="segmented mt-3" aria-label={t("inventory.dataType")}>
+            <Glide className="segmented mt-3" aria-label={t("inventory.dataType")}>
               {(["PRODUCTS", "SALES"] as const).map((k) => (
                 <button
                   key={k}
@@ -163,7 +164,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                   {t(KIND_INFO[k].label)}
                 </button>
               ))}
-            </nav>
+            </Glide>
             <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-muted">
               {info.notes.map((n) => (
                 <li key={n}>{t(n)}</li>
@@ -265,7 +266,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
           </div>
 
           <div className="flex items-center gap-2 px-5 pt-3">
-            <nav className="segmented" aria-label={t("inventory.filterLines")}>
+            <Glide className="segmented" aria-label={t("inventory.filterLines")}>
               {(
                 [
                   ["all", t("common.all")],
@@ -277,7 +278,7 @@ export function ImportWizard({ storeId, maxBytes, maxRows, canProducts, initialK
                   {l}
                 </button>
               ))}
-            </nav>
+            </Glide>
           </div>
           {rows.length === 0 ? (
             <p className="px-5 py-8 text-center text-[13px] text-muted">

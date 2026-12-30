@@ -2,15 +2,18 @@
 
 import { useI18n } from "@/lib/i18n/client";
 import { Portal } from "@/components/ui/Portal";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/ui/Link";
 import { usePathname } from "next/navigation";
 import { BookOpen, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { LINKS } from "@/lib/links";
 import { Logo, LogoMark } from "@/components/marketing/Logo";
 import { CompanionProvider } from "@/components/app/companion/Companion";
-import { RouterProgress } from "@/lib/client/router";
+import { RouterProgress, useHeading } from "@/lib/client/router";
+import { Glide } from "@/components/ui/Glide";
 import { ToastProvider } from "@/components/ui/Toast";
+import { Opening, Waiting } from "@/components/app/truck/PageTruck";
+import { TruckProvider } from "@/components/app/truck/TruckTrip";
 import { useModalBehaviour } from "@/components/ui/Drawer";
 import { BOTTOM_NAV, locate, NAV_SECTIONS, type NavSection } from "./nav";
 import { Header, type ShellStore, type ShellUser } from "./Header";
@@ -28,6 +31,10 @@ type Props = {
   children: React.ReactNode;
 };
 
+const HOME = "/app/dashboard";
+/** the opening on the overview is over by then (workspace.css) */
+const ENTER_MS = 1300;
+
 export function AppShell({ initialCollapsed, stores, store, user, canAudit, canFinance, assistant, signOut, children }: Props) {
   const { t } = useI18n();
   const path = usePathname();
@@ -35,6 +42,16 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
   const [drawer, setDrawer] = useState(false);
   const sections = NAV_SECTIONS.map((x) => ({ ...x, tabs: x.tabs.filter((i) => (!i.needsAudit || canAudit) && (!i.needsFinance || canFinance)) }));
   const here = locate(path, sections);
+  // the shell stays while pages change, so this is the first page only; the opening is not played again
+  const [enter, setEnter] = useState(path === HOME);
+  const [opening, setOpening] = useState(true);
+  useEffect(() => {
+    const over = setTimeout(() => {
+      setEnter(false);
+      setOpening(false);
+    }, ENTER_MS);
+    return () => clearTimeout(over);
+  }, []);
 
   function toggle() {
     const next = !collapsed;
@@ -45,26 +62,20 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
   return (
     <RouterProgress>
     <ToastProvider>
-      <div className="app-ui min-h-dvh bg-canvas" style={{ "--sb": collapsed ? "72px" : "240px" } as React.CSSProperties}>
+    <TruckProvider>
+      <div className="app-ui ws ws-ground min-h-dvh" data-enter={enter || undefined} style={{ "--sb": collapsed ? "76px" : "236px" } as React.CSSProperties}>
+        {opening && <Opening />}
+        <Waiting />
         <WithCompanion store={store} assistant={assistant}>
         {/* Desktop sidebar */}
-        <aside
-          className="fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line-soft bg-white transition-[width] duration-200 ease-out lg:flex"
-          style={{ width: "var(--sb)" }}
-        >
-          <div className={`flex h-16 shrink-0 items-center ${collapsed ? "justify-center" : "px-5"}`}>
-            <Link href="/app/dashboard" aria-label={t("nav.stockaiBackToOverview")}>
+        <aside className="dock fixed bottom-3 left-3 top-3 z-40 hidden flex-col transition-[width] duration-300 ease-[var(--ease)] lg:flex" style={{ width: "var(--sb)" }}>
+          <div className={`flex h-[4.5rem] shrink-0 items-center ${collapsed ? "justify-center" : "px-6"}`}>
+            <Link href={HOME} aria-label={t("nav.stockaiBackToOverview")}>
               {collapsed ? <LogoMark /> : <Logo size="sm" />}
             </Link>
           </div>
-          <nav aria-label={t("nav.mainNavigation")} className="flex-1 overflow-y-auto px-3 pb-4">
-            <ul className="space-y-1 pt-1">
-              {sections.map((x) => (
-                <li key={x.label}>
-                  <SectionLink section={x} active={here?.section === x} collapsed={collapsed} />
-                </li>
-              ))}
-            </ul>
+          <nav aria-label={t("nav.mainNavigation")} className={`flex-1 px-3 pb-4 ${collapsed ? "" : "overflow-y-auto"}`}>
+            <Sections sections={sections} here={here?.section ?? null} collapsed={collapsed} />
           </nav>
           <div className="space-y-1 border-t border-line-soft p-3">
             <GuideLink collapsed={collapsed} />
@@ -80,7 +91,7 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
           </div>
         </aside>
 
-        <div className="transition-[padding] duration-200 ease-out lg:pl-[var(--sb)]">
+        <div className="transition-[padding] duration-300 ease-[var(--ease)] lg:pl-[calc(var(--sb)+0.75rem)]">
           <Header
             here={here}
             stores={stores}
@@ -89,9 +100,10 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
             signOut={signOut}
             onOpenMenu={() => setDrawer(true)}
           />
-          <main id="main" className="page-in mx-auto w-full max-w-[1360px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12 lg:pt-8" key={path}>
-            {here && here.tab.href === path && here.section.tabs.length > 1 && <SectionTabs section={here.section} path={path} />}
-            {children}
+          <main id="main" className="mx-auto w-full max-w-[1360px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
+            {/* outside the changing part, so that the mark slides from tab to tab */}
+            {here && here.tab.href === path && here.section.tabs.length > 1 && <SectionTabs key={here.section.label} section={here.section} path={path} />}
+            <Stage key={path}>{children}</Stage>
           </main>
         </div>
 
@@ -99,8 +111,30 @@ export function AppShell({ initialCollapsed, stores, store, user, canAudit, canF
         <BottomNav sections={sections} here={here?.section ?? null} onMenu={() => setDrawer(true)} />
         </WithCompanion>
       </div>
+    </TruckProvider>
     </ToastProvider>
     </RouterProgress>
+  );
+}
+
+/** The changing part of the shell. A page that is being left steps back until the next one is there. */
+function Stage({ children }: { children: React.ReactNode }) {
+  return <div className="stage" data-leaving={useHeading() !== null || undefined}>{children}</div>;
+}
+
+/** The menu. Its mark goes to a section as soon as a page of it is asked for. */
+function Sections({ sections, here, collapsed }: { sections: NavSection[]; here: NavSection | null; collapsed: boolean }) {
+  const heading = useHeading();
+  const at = sections.indexOf((heading && locate(heading.split(/[?#]/)[0]!, sections)?.section) || here!);
+  return (
+    <ul className="relative space-y-1 pt-1">
+      <li aria-hidden className="dock-mark !mt-0" style={{ "--at": Math.max(0, at), opacity: at < 0 ? 0 : undefined } as React.CSSProperties} />
+      {sections.map((x) => (
+        <li key={x.label}>
+          <SectionLink section={x} active={here === x} collapsed={collapsed} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -147,13 +181,13 @@ function GuideLink({ collapsed = false, className = "" }: { collapsed?: boolean;
 function SectionTabs({ section, path }: { section: NavSection; path: string }) {
   const { t } = useI18n();
   return (
-    <nav aria-label={t(section.label)} className="tabs mb-5">
+    <Glide aria-label={t(section.label)} className="tabs mb-5">
       {section.tabs.map((x) => (
         <Link key={x.href} href={x.href} aria-current={x.href === path ? "page" : undefined} className="tab">
           {t(x.label)}
         </Link>
       ))}
-    </nav>
+    </Glide>
   );
 }
 
@@ -207,15 +241,15 @@ function BottomNav({ sections, here, onMenu }: { sections: NavSection[]; here: N
   const items = BOTTOM_NAV.map((label) => sections.find((x) => x.label === label)!);
   const cell = "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-[560] transition-colors";
   return (
-    <nav aria-label={t("nav.quickNavigation")} className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label={t("nav.quickNavigation")} className="fixed inset-x-0 bottom-0 z-40 rounded-t-[20px] border-t border-line-soft bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_28px_-20px_rgb(16_24_40/0.35)] lg:hidden">
       <ul className="grid grid-cols-5">
         {items.map((x) => {
           const { label, icon: Icon } = x;
           const active = here === x;
           return (
             <li key={label}>
-              <Link href={x.tabs[0]!.href} aria-current={active ? "page" : undefined} className={`${cell} ${active ? "text-primary" : "text-subtle"}`}>
-                <Icon size={21} strokeWidth={active ? 2 : 1.7} />
+              <Link href={x.tabs[0]!.href} aria-current={active ? "page" : undefined} className={`${cell} ${active ? "text-primary-deep" : "text-subtle"}`}>
+                <span className={`inline-flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 ${active ? "bg-primary-light text-primary" : ""}`}><Icon size={20} strokeWidth={active ? 2 : 1.7} /></span>
                 {t(label)}
               </Link>
             </li>
@@ -223,7 +257,7 @@ function BottomNav({ sections, here, onMenu }: { sections: NavSection[]; here: N
         })}
         <li>
           <button onClick={onMenu} className={`${cell} w-full text-subtle`} aria-label={t("common.openMenu")}>
-            <MenuIcon size={21} strokeWidth={1.7} />
+            <span className="inline-flex h-7 w-12 items-center justify-center"><MenuIcon size={20} strokeWidth={1.7} /></span>
             {t("nav.menu")}
           </button>
         </li>

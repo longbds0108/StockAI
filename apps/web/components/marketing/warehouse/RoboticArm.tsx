@@ -6,7 +6,8 @@ import type { Group } from "three";
 import { useSceneClock } from "./clock";
 import { box, join, round, tube } from "./geometry";
 import { CARRIED, type GripperPose, gripperAt, phaseOf, type RobotId, ROBOTS } from "./layout";
-import { C, matte } from "./palette";
+import { C } from "./colors";
+import { matte } from "./palette";
 
 const SHOULDER = 1.62;
 const LOWER = 2.05;

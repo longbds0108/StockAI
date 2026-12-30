@@ -1,3 +1,4 @@
+import { Meter } from "@/components/ui/Meter";
 import { getI18n } from "@/lib/i18n/server";
 
 /** Plain SVG charts (no new dependency). Every chart has a text summary next to it for screen readers. */
@@ -58,11 +59,11 @@ export async function DemandChart({
 
   return (
     <figure className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t("forecast.chartOfDailySalesAndThe", { count: fc.length, unit })}>
+      <div className="overflow-x-auto"><svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[600px]" role="img" aria-label={t("forecast.chartOfDailySalesAndThe", { count: fc.length, unit })}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--color-line-soft, #e5e7eb)" strokeWidth="1" />
-            <text x={PAD.l - 6} y={y(t) + 4} textAnchor="end" className="fill-current text-[10px] text-subtle">{t}</text>
+            <text x={PAD.l - 6} y={y(t) + 4} textAnchor="end" className="fill-current text-[11.5px] text-subtle">{t}</text>
           </g>
         ))}
         {hist.map((h, i) =>
@@ -74,17 +75,18 @@ export async function DemandChart({
               width={bw}
               height={Math.max(0, PAD.t + ih - y(h.qty ?? 0))}
               rx="1.5"
-              className={h.status === "STOCKOUT" ? "fill-current text-subtle opacity-40" : "fill-current text-primary"}
+              style={{ "--zero": `${y(0)}px`, "--wait": `${(i / n) * 320}ms` } as React.CSSProperties}
+              className={h.status === "STOCKOUT" ? "grow fill-current text-subtle opacity-40" : "grow fill-current text-primary"}
             >
               <title>{`${fmt.day(h.date)}: ${h.status === "STOCKOUT" ? t("forecast.outOfStockRecorded", { value: h.qty ?? 0 }) : `${h.qty ?? 0} ${unit}`}`}</title>
             </rect>
           ),
         )}
-        {band && <polygon points={band} className="fill-current text-primary opacity-10" />}
-        {line && <path d={line} fill="none" strokeWidth="2" strokeDasharray="5 4" className="stroke-current text-primary" />}
-        {first && <text x={PAD.l} y={H - 8} className="fill-current text-[10px] text-subtle">{fmt.day(first)}</text>}
-        {last && <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">{fmt.day(last)}</text>}
-      </svg>
+        {band && <polygon points={band} className="fade-in fill-current text-primary opacity-10" />}
+        {line && <path d={line} fill="none" strokeWidth="2" strokeDasharray="5 4" style={{ "--wait": "260ms" } as React.CSSProperties} className="draw stroke-current text-primary" />}
+        {first && <text x={PAD.l} y={H - 8} className="fill-current text-[11.5px] text-subtle">{fmt.day(first)}</text>}
+        {last && <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[11.5px] text-subtle">{fmt.day(last)}</text>}
+      </svg></div>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
         <span>{t("forecast.solidBarsRecordedSales")}</span>
         <span>{t("forecast.lightBarsOutOfStockDays")}</span>
@@ -99,6 +101,9 @@ export async function DemandChart({
 /** Projected stock if sales continue at the forecast rate and no order arrives (goods on order are not drawn). */
 export async function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: { onHand: number; dailyMean: number; reorderPoint: number | null; unit: string }) {
   const { t, fmt } = await getI18n();
+  // it stands in a narrow card: a smaller drawing keeps its words readable
+  const [W, H] = [380, 240];
+  const PAD = { l: 8, r: 8, t: 22, b: 28 };
   const days = 30;
   const pts = Array.from({ length: days + 1 }, (_, t) => Math.max(0, onHand - dailyMean * t));
   const yMax = Math.max(1, Math.ceil(Math.max(onHand, reorderPoint ?? 0) * 1.1));
@@ -114,43 +119,31 @@ export async function StockPathChart({ onHand, dailyMean, reorderPoint, unit }: 
         {reorderPoint !== null && reorderPoint > 0 && (
           <>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(reorderPoint)} y2={y(reorderPoint)} strokeDasharray="4 4" className="stroke-current text-warning" />
-            <text x={W - PAD.r} y={y(reorderPoint) - 4} textAnchor="end" className="fill-current text-[10px] text-warning">{t("forecast.reorderPoint3", { reorderPoint })}</text>
+            <text x={W - PAD.r} y={y(reorderPoint) - 4} textAnchor="end" className="fill-current text-[12px] text-warning">{t("forecast.reorderPoint3", { reorderPoint })}</text>
           </>
         )}
-        <path d={path} fill="none" strokeWidth="2.5" className="stroke-current text-primary" />
-        <text x={PAD.l} y={y(pts[0]!) - 6} className="fill-current text-[10px] text-muted">{fmt.num(onHand, 0)} {unit}</text>
-        <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[10px] text-subtle">{t("forecast.days3", { days })}</text>
+        <path d={path} fill="none" strokeWidth="2.5" className="draw stroke-current text-primary" />
+        <text x={PAD.l} y={y(pts[0]!) - 6} className="fill-current text-[12px] text-muted">{fmt.num(onHand, 0)} {unit}</text>
+        <text x={W - PAD.r} y={H - 8} textAnchor="end" className="fill-current text-[12px] text-subtle">{t("forecast.days3", { days })}</text>
       </svg>
       <figcaption className="mt-2 text-[12px] text-muted">{t("forecast.projectedStockIfSalesFollowThe")}</figcaption>
     </figure>
   );
 }
 
-/** Days of supply per product, longest first, capped at 60 days for readability. */
+/** Days of supply per product, capped at 60 days for readability. */
 export async function DaysBars({ rows }: { rows: { name: string; days: number; risk: string }[] }) {
   const { t, fmt } = await getI18n();
   const cap = 60;
-  const rowH = 26;
-  const h = rows.length * rowH + 8;
-  const labelW = 190;
-  const iw = W - labelW - 60;
   return (
-    <svg viewBox={`0 0 ${W} ${h}`} className="h-auto w-full" role="img" aria-label={t("forecast.daysOfStockLeftByProduct")}>
-      {rows.map((r, i) => {
-        const v = Math.min(cap, Math.max(0, r.days));
-        const barW = (v / cap) * iw;
-        const danger = r.risk === "HIGH" || r.risk === "STOCKOUT";
-        return (
-          <g key={`${r.name}-${i}`} transform={`translate(0, ${i * rowH + 4})`}>
-            <text x={0} y={16} className="fill-current text-[12px] text-ink">{r.name.length > 26 ? `${r.name.slice(0, 25)}…` : r.name}</text>
-            <rect x={labelW} y={5} width={iw} height={12} rx="6" className="fill-current text-canvas" />
-            <rect x={labelW} y={5} width={barW} height={12} rx="6" className={danger ? "fill-current text-danger" : "fill-current text-primary"}>
-              <title>{t("forecast.aboutDaysLeft", { name: r.name, days: fmt.num(r.days, 1) })}</title>
-            </rect>
-            <text x={W} y={16} textAnchor="end" className="fill-current text-[11px] text-muted">{t("forecast.days4", { days: fmt.num(r.days, 1) })}</text>
-          </g>
-        );
-      })}
-    </svg>
+    <ul aria-label={t("forecast.daysOfStockLeftByProduct")} className="space-y-3 text-[13.5px]">
+      {rows.map((r, i) => (
+        <li key={`${r.name}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.5rem]">
+          <span className="truncate">{r.name}</span>
+          <span className="max-sm:order-last max-sm:col-span-2"><Meter part={r.days / cap} tone={r.risk === "HIGH" || r.risk === "STOCKOUT" ? "danger" : undefined} order={i} /></span>
+          <span className="num text-right text-muted">{t("forecast.days4", { days: fmt.num(r.days, 1) })}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -28,7 +28,7 @@ export async function NextActions({ orders, store, access, quiet }: { /** anothe
   ];
   const shown = rows.slice(0, 6);
   return (
-    <section className="app-card mb-5" aria-label={t("todo.title")} data-testid="next-actions">
+    <section className="app-card" aria-label={t("todo.title")} data-testid="next-actions">
       <div className="card-head">
         <h2 className="card-title">{t("todo.title")}</h2>
         {rows.length > shown.length && <Link href="/app/orders" className="text-[12.5px] font-[560] text-primary-deep hover:underline">{t("todo.more")}</Link>}
@@ -43,7 +43,7 @@ export async function NextActions({ orders, store, access, quiet }: { /** anothe
           {shown.map(({ icon: Icon, ...r }, i) => (
             <li key={r.key} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
               <span className="flex min-w-0 flex-1 gap-3">
-                <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${r.urgent ? "bg-danger-bg text-danger" : "bg-primary-light text-primary"}`}><Icon size={17} strokeWidth={1.9} /></span>
+                <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${r.urgent ? "bg-danger-bg text-danger" : "bg-primary-light text-primary"}`}><Icon size={17} strokeWidth={1.9} /></span>
                 <span className="min-w-0">
                   <span className="block text-[14px] font-[600] leading-snug">{r.title}{r.urgent && <span className="badge badge-danger ml-2 align-middle">{t("todo.urgent")}</span>}</span>
                   {r.note && <span className="block truncate text-[12.5px] text-muted">{r.note}</span>}

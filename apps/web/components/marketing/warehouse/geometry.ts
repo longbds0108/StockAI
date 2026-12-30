@@ -2,7 +2,7 @@ import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeome
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { V3 } from "./layout";
-import { C } from "./palette";
+import { C } from "./colors";
 
 export type Part = { shape: BufferGeometry; color: string; at?: V3; turn?: V3; scale?: V3 };
 

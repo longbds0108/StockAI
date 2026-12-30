@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { Boxes } from "./Boxes";
 import { join, type Part, round, vary } from "./geometry";
 import type { Stack } from "./layout";
-import { C, matte } from "./palette";
+import { C } from "./colors";
+import { matte } from "./palette";
 
 const X = -7.05;
 const DEPTH = 1.2;
