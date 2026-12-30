@@ -49,14 +49,18 @@ export async function assistantFigures(access: StoreAccess, text: string, i18n?:
   const db = getDb();
   const reader = i18n ?? (await readerI18n(access.storeId));
   const { t, fmt } = reader;
-  const [overview, urgent, products, orders] = await Promise.all([
+  const [overview, urgent, uncounted, unsold, products, orders] = await Promise.all([
     getForecastOverview(access),
     listForecastItems(access, { sort: "risk", risk: ["STOCKOUT", "HIGH", "MEDIUM", "DEAD_STOCK", "OVERSTOCK"], pageSize: URGENT }),
+    listForecastItems(access, { sort: "name", risk: ["NO_DATA"], pageSize: URGENT }),
+    listForecastItems(access, { sort: "name", outcome: ["NEEDS_INPUT"], pageSize: URGENT }),
     db.product.findMany({ where: { storeId: access.storeId, active: true }, select: { id: true, name: true, sku: true }, take: 10_000 }),
     hasPermission(access, "order.read") ? listOrders(access, { limit: 50 }) : Promise.resolve([]),
   ]);
   const asked = await Promise.all(mentionedProducts(text, products).map((p) => getProductForecast(access, p.id)));
   const a = overview.aggregates;
+  // the same products the overview counts as missing figures, each with what a person has to enter
+  const missing = [...new Map([...uncounted.items, ...unsold.items].map((i) => [i.productId, i])).values()].slice(0, URGENT);
   return {
     products: asked.map((p) => p.product.name),
     asOf: overview.run?.asOf ?? null,
@@ -73,6 +77,10 @@ export async function assistantFigures(access: StoreAccess, text: string, i18n?:
         nen_dat_hang: a.orderRecommended,
       },
       san_pham_can_chu_y: { tong_so: urgent.page.total, danh_sach: urgent.items.map((i) => itemFigures(reader, i)) },
+      san_pham_thieu_so_lieu: missing.map((i) => ({
+        ten: i.name.slice(0, 80),
+        can_nhap: [...(i.onHand === null ? ["số tồn kho: kiểm kê ở trang inventory"] : []), ...(i.dailyMean === null ? ["số bán hằng ngày: ghi ở trang sales"] : [])],
+      })),
       san_pham_duoc_hoi: asked.map((p) => {
         const sold = (days: number) => p.history.slice(-days).reduce((n, d) => n + (d.qty ?? 0), 0);
         return {

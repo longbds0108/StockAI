@@ -34,3 +34,13 @@ Spec: section 2 (`AssistantProvider`, no write tool in the LLM) and 5.3 ("LLM ex
 - Removing contact details follows patterns; a name or an address typed into a question is sent.
 - Consent is a tick kept in each person's browser and a required field of the request, not a store setting. A store owner cannot yet turn the assistant off for staff. Decide this before the pilot (M7).
 - It does not see revenue, profit, suppliers or documents.
+
+## Câu hỏi nối tiếp (30/12/2026)
+
+**Lỗi trên stockai.fun.** Câu hỏi đầu được trả lời, mọi câu nối tiếp báo "Trợ lý AI chưa trả lời được" (nhật ký: `UNREADABLE_REPLY`, 5/5 lần).
+
+**Nguyên nhân.** Câu trả lời trước được gửi lại dưới dạng chữ thường, trong khi mô hình phải trả lời bằng JSON. Khi đó mô hình trả về trang trắng. Kiểm thử dùng mô hình giả nên không thấy.
+
+**Sửa.** Câu trả lời trước được gửi lại đúng dạng JSON. Số liệu gửi đi có thêm danh sách sản phẩm thiếu số liệu và thứ cần nhập (tối đa 12 sản phẩm): chỉ tên sản phẩm, không thêm loại thông tin nào khác.
+
+**Kiểm tra.** Với mô hình thật và số liệu bịa để thử, câu "thiếu số liệu nào ?": trước khi sửa đọc được 0/6, sau khi sửa 6/6. Lint, typecheck đạt; unit 702 đạt, 0 hỏng, 2 bỏ qua. Bộ kiểm thử trình duyệt không chạy lại trên máy cho thay đổi này.

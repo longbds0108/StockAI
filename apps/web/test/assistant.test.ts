@@ -71,6 +71,18 @@ describe("DeepSeek provider", () => {
     expect(body.max_tokens).toBeLessThanOrEqual(1000);
   });
 
+  it("sends its own earlier answers back as JSON: after plain text the model answers a follow-up with a blank page", async () => {
+    let sent: { role: string; content: string }[] = [];
+    const p = new DeepSeekProvider("k", undefined, async (_url, init) => {
+      sent = JSON.parse(String(init!.body)).messages;
+      return reply('{"answer":"ok"}');
+    });
+    await p.complete({ system: "s", turns: [{ role: "user", content: "xin chào" }, { role: "assistant", content: 'Có 5 "sản phẩm"' }, { role: "user", content: "thiếu số liệu nào ?" }] });
+    expect(sent.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(JSON.parse(sent[2]!.content)).toEqual({ answer: 'Có 5 "sản phẩm"', pages: [] });
+    expect(sent[3]!.content).toBe("thiếu số liệu nào ?");
+  });
+
   it("asks once more after a blank answer, then gives up", async () => {
     let n = 0;
     const second = new DeepSeekProvider("k", undefined, async () => reply(++n === 1 ? "   " : '{"answer":"được"}'));
@@ -142,6 +154,23 @@ describe("askAssistant", () => {
     expect(item!.reorderQty).toBeGreaterThan(0);
     expect(r.unverifiedNumbers).toEqual([]);
     for (const secret of ["hàng xóm", "Cửa hàng khác", "Tạp hóa Tên Riêng", owner.email, store.id, "0912345678"]) expect(sent).not.toContain(secret);
+  });
+
+  it("knows which products lack figures and what to enter for each", async () => {
+    const { owner, store, access } = await shop("Thiếu số");
+    await makeProduct(owner, store.id, { name: "Bánh Oreo" });
+    const counted = await makeProduct(owner, store.id, { name: "Trà xanh" });
+    await inv.recordMovement(access, { productId: counted.id, type: "OPENING", qty: 5 });
+    await fc.requestForecastRun(await requireStoreAccess(owner, store.id, "forecast.run"));
+    await drainForecastJobs({ db: getDb() }, 200);
+    const rec = new Recorder();
+    await askAssistant(access, input("thiếu số liệu nào ?"), undefined, rec);
+    const figures = JSON.parse(rec.prompts[0]!.system.split("SỐ LIỆU:\n")[1]!);
+    expect(figures.tong_quan.thieu_so_lieu).toBe(2);
+    expect(figures.san_pham_thieu_so_lieu).toEqual([
+      { ten: "Bánh Oreo", can_nhap: [expect.stringContaining("số tồn kho"), expect.stringContaining("số bán")] },
+      { ten: "Trà xanh", can_nhap: [expect.stringContaining("số bán")] },
+    ]);
   });
 
   it("flags a quantity the engine did not compute", async () => {

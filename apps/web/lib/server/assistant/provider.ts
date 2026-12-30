@@ -64,7 +64,8 @@ export class DeepSeekProvider implements AssistantProvider {
         headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
         body: JSON.stringify({
           model: this.model,
-          messages: [{ role: "system", content: input.system }, ...input.turns],
+          // earlier answers go back in the shape the model must answer in: after plain text it returns a blank page in JSON mode
+          messages: [{ role: "system", content: input.system }, ...input.turns.map((x) => (x.role === "assistant" ? { ...x, content: JSON.stringify({ answer: x.content, pages: [] }) } : x))],
           thinking: { type: "disabled" },
           response_format: { type: "json_object" },
           max_tokens: MAX_OUTPUT_TOKENS,
