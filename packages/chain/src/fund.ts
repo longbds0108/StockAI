@@ -77,7 +77,8 @@ export async function fundStep(d: FundDeps, termId: string): Promise<Step> {
         payloadHash: createHash("sha256").update(JSON.stringify(calls)).digest("hex"), state: "SIGNING", attempt: (latest?.attempt ?? 0) + 1, createdBy: term.createdBy,
       },
     });
-    await tx.auditEvent.create({ data: { storeId: term.storeId, actorType: "SYSTEM", action: "chain.fund_requested", resource: "chain_operation", resourceId: row.id, afterHash: row.payloadHash } });
+    // createMany, not create: this role may not read the audit log, and create asks for the row back
+    await tx.auditEvent.createMany({ data: { storeId: term.storeId, actorType: "SYSTEM", action: "chain.fund_requested", resource: "chain_operation", resourceId: row.id, afterHash: row.payloadHash } });
     return row;
   });
   return submit(d, op, action, vault, factory);
@@ -127,10 +128,13 @@ async function follow(d: FundDeps, op: Op, vaultId: string): Promise<Step> {
   return settled.state === "FAILED" ? wait(30_000, settled.lastError ?? "FAILED") : failed(settled.lastError ?? settled.state);
 }
 
-/** Takes one funding job from the outbox. Returns false when nothing is due. */
+/**
+ * Takes one funding job from the outbox. Returns false when nothing is due.
+ * The count of tries stops at its maximum: money is never given up on, and one job must not block the others.
+ */
 export async function drainFundJob(d: FundDeps): Promise<boolean> {
   const rows = await d.db.$queryRaw<{ id: string; aggregate_id: string; attempts: number; max_attempts: number }[]>`
-    UPDATE outbox_jobs SET status = 'RUNNING', attempts = attempts + 1, locked_at = now(), updated_at = now()
+    UPDATE outbox_jobs SET status = 'RUNNING', attempts = LEAST(attempts + 1, max_attempts), locked_at = now(), updated_at = now()
      WHERE id = (
        SELECT id FROM outbox_jobs
         WHERE type = ${FUND_JOB} AND ((status = 'PENDING' AND due_at <= now()) OR (status = 'RUNNING' AND locked_at < now() - (${STALE_MS} * interval '1 millisecond')))

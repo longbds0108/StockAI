@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { erc20Abi, type Address, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildCalls, CEILINGS, sameCalls, USDC, vaultAbi, type VaultAction } from "@stockai/chain";
-import { reconcileVault, syncVault } from "@stockai/chain/db";
+import { reconcileVault, settleOperation, syncVault } from "@stockai/chain/db";
 import { drainFundJob, ExecutorRefused, fundStep, type Executor } from "@stockai/chain/fund";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
+import { createPrismaClient, type Db } from "@stockai/db";
 import type { Actor } from "@/lib/server/auth/actor";
 import { resetEnvCacheForTests } from "@/lib/server/env";
 import { getDb } from "@/lib/server/db";
@@ -31,13 +34,24 @@ const saved = { ...process.env };
 const DAY = 86_400_000;
 type Wallet = Awaited<ReturnType<LocalChain["wallet"]>>;
 
+/** A connection with exactly the rights the payment worker has in production, read from the file that gives them. */
+async function paymentWorkerDb(): Promise<Db> {
+  const grants = readFileSync(path.resolve(import.meta.dirname, "../../../packages/db/prisma/roles-payments.sql"), "utf8").match(/^(?:GRANT|REVOKE) .*;$/gm)!;
+  await getDb().$executeRawUnsafe("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stockai_payments') THEN CREATE ROLE stockai_payments LOGIN NOINHERIT; END IF; END $$");
+  for (const g of grants) await getDb().$executeRawUnsafe(g);
+  const url = new URL(process.env.TEST_DATABASE_URL!);
+  url.searchParams.set("options", "-c role=stockai_payments");
+  return createPrismaClient(url.href, { applicationName: "stockai-payments-test", poolMax: 2 });
+}
+
 describe.skipIf(!localChainReady())("payments through the vault, on a local chain", () => {
   let chain: LocalChain;
   let executorWallet: Wallet, resolver: Wallet, supplierWallet: Wallet;
   let executor: Executor & { calls: number };
   let owner: Actor, access: StoreAccess, storeId: string, supplierId: string, walletAddress: Address;
+  let workerDb: Db;
   const log = () => undefined;
-  const deps = () => ({ db: getDb(), client: chain.client, factory: chain.factory, executor, log });
+  const deps = () => ({ db: workerDb, client: chain.client, factory: chain.factory, executor, log });
 
   let sim: CircleSimulation, circle: Awaited<ReturnType<typeof serveCircle>>;
   let auth: { userToken: string; encryptionKey: string };
@@ -108,6 +122,7 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
       },
       lookup: async (id) => ({ state: "COMPLETE", txHash: id as Hex, ended: true, error: null }),
     };
+    workerDb = await paymentWorkerDb();
     const s = await makeStore("Arc store");
     owner = s.owner;
     storeId = s.store.id;
@@ -118,6 +133,7 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
   afterAll(async () => {
     chain?.stop();
     circle?.stop();
+    await workerDb?.$disconnect();
     for (const k of ["ENABLE_ARC_TESTNET", "CIRCLE_APP_ID", "CIRCLE_API_KEY", "CIRCLE_API_URL", "ARC_RPC_URL", "ARC_FACTORY_ADDRESS", "ARC_EXECUTOR_ADDRESS", "ARC_RESOLVER_ADDRESS"]) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
     resetEnvCacheForTests();
   });
@@ -446,6 +462,29 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     const elsewhere = await makeStore("Elsewhere");
     expect(await listEscrows(await requireStoreAccess(elsewhere.owner, elsewhere.store.id, "treasury.manage"))).toEqual([]);
     expect(await reconcileTreasury(access)).toMatchObject({ differences: [] });
+  });
+
+  it("the payment worker's own database rights are enough, and an order it gave up on is held after all", async () => {
+    expect(await workerDb.$queryRaw`SELECT current_user::text AS "user"`).toEqual([{ user: "stockai_payments" }]);
+    await expect(workerDb.auditEvent.findFirst()).rejects.toThrow(/permission denied/);
+    const o = await orderReady(10_000);
+    const { operation } = await prepareOperation(access, { kind: "AUTHORIZE_ORDER", orderId: o.id });
+    expect(await sim.confirm(await askOwner(operation.id), auth)).toBe(true);
+    // the browser was closed: the worker finds the owner's transaction by itself
+    expect((await settleOperation(workerDb, chain.client, operation.id, chain.factory)).state).toBe("CONFIRMED");
+    // tried as often as allowed, and the worker stopped in the middle of the last try
+    const { id: termId } = await getDb().escrowTerm.findFirstOrThrow({ where: { orderId: o.id } });
+    const mine = { type: "chain.fund_order", aggregateId: termId };
+    const { maxAttempts } = await getDb().outboxJob.findFirstOrThrow({ where: mine });
+    await getDb().outboxJob.updateMany({ where: mine, data: { status: "RUNNING", attempts: maxAttempts, lockedAt: new Date(Date.now() - 10 * 60_000) } });
+    const before = executor.calls;
+    for (let i = 0; i < 5 && (await getOrder(access, o.id)).escrow?.state?.name !== "Funded"; i++) {
+      await getDb().outboxJob.updateMany({ where: mine, data: { dueAt: new Date(-1) } }); // before the orders other tests left waiting
+      expect(await drainFundJob(deps())).toBe(true);
+    }
+    expect((await getOrder(access, o.id)).escrow!.state?.name).toBe("Funded");
+    expect(executor.calls - before).toBe(1);
+    expect(await getDb().auditEvent.count({ where: { storeId, action: "chain.fund_requested" } })).toBeGreaterThan(0);
   });
 
   it("frozen: nothing new is authorized, and the free balance can still leave to the owner's wallet", async () => {

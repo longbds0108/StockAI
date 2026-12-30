@@ -27,8 +27,9 @@ type OperationRow = Prisma.ChainOperationGetPayload<object>;
 
 const jsonArgs = (args: unknown) =>
   JSON.parse(JSON.stringify(args ?? {}, (_k, v) => (typeof v === "bigint" ? v.toString() : typeof v === "string" && v.startsWith("0x") ? v.toLowerCase() : v))) as Prisma.InputJsonObject;
+/** createMany, not create: the payment worker may add to the audit log but not read it, and create asks for the row back. */
 const audit = (tx: Tx, storeId: string, action: string, resource: string, resourceId: string, after: Record<string, unknown>) =>
-  tx.auditEvent.create({ data: { storeId, actorType: "SYSTEM", action, resource, resourceId, afterHash: createHash("sha256").update(JSON.stringify(after, Object.keys(after).sort())).digest("hex") } });
+  tx.auditEvent.createMany({ data: { storeId, actorType: "SYSTEM", action, resource, resourceId, afterHash: createHash("sha256").update(JSON.stringify(after, Object.keys(after).sort())).digest("hex") } });
 
 /** Reads new events up to the head, then the vault and its open orders at that same block. */
 export async function syncVault(db: Db, client: ChainClient, vaultId: string, opts: { maxChunks?: number; chunk?: bigint } = {}) {
