@@ -57,7 +57,7 @@ describe("from counts to a forecast", () => {
     expect(before.onHand).toBe(77);
 
     await requestForecastRun(s.access);
-    await drainForecastJobs({ db }, 50);
+    await drainForecastJobs({ db }, 500); // other test files may have left jobs in the queue
     const f = await getProductForecast(s.access, s.product.id);
     expect(f.result).toMatchObject({ outcome: "FORECAST", method: "INFERRED_MEAN", confidence: "LOW", dailyMean: 5 });
     expect(f.result!.quality.inferred).toEqual([expect.objectContaining({ opening: 100, received: 50, shrinkage: 3, closing: 77, inferredQty: 70, inferredDays: 14, issue: null })]);
