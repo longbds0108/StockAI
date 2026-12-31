@@ -1,4 +1,4 @@
-import { CHAIN_ID, explorerTx, readOrder, readProposal } from "@stockai/chain";
+import { CHAIN_ID, DEFAULT_RPC, explorerTx, readOrder, readProposal } from "@stockai/chain";
 import { syncVault } from "@stockai/chain/db";
 import { AppError } from "@stockai/shared";
 import type { Address, Hex } from "viem";
@@ -29,7 +29,8 @@ export async function supplierEscrow(storeId: string, orderId: string, live = fa
   return {
     chainId: CHAIN_ID,
     local: config.local,
-    rpcUrl: config.rpcUrl,
+    // for the reader's own wallet. The server's address may hold a key, so only the public one leaves the server
+    rpcUrl: config.local ? config.rpcUrl : DEFAULT_RPC,
     vault: vault.address,
     factory: vault.factory,
     id: term.chainOrderId,

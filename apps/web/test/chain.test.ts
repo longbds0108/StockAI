@@ -487,6 +487,50 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     expect(await getDb().auditEvent.count({ where: { storeId, action: "chain.fund_requested" } })).toBeGreaterThan(0);
   });
 
+  it("a private RPC address, which may hold a key, never reaches the supplier or the resolver; the server still reads through it", async () => {
+    const o = await funded(10_000);
+    const d = await openDispute(access, o.id, { reason: "LATE", description: "Not here yet (SYNTHETIC)" });
+    const resolverToken = (await createResolverLink(access, d.id)).url.split("#")[1]!;
+    const routes = { supplier: await import("@/app/api/v1/supplier-links/route"), chain: await import("@/app/api/v1/supplier-links/chain/route"), resolver: await import("@/app/api/v1/resolver/route") };
+    const call = async (handler: (req: Request, ctx: { params: Promise<object> }) => Promise<Response>, method: string, token: string) => {
+      const res = await handler(new Request("http://localhost:3000/x", { method, headers: { authorization: `Bearer ${token}`, origin: "http://localhost:3000", "content-type": "application/json", "idempotency-key": randomUUID() }, ...(method === "GET" ? {} : { body: "{}" }) }), { params: Promise.resolve({}) });
+      const text = await res.text();
+      expect([method, res.status, text]).toEqual([method, 200, text]);
+      const { data } = JSON.parse(text);
+      return { text, escrow: data.escrow ?? data };
+    };
+    const everything = async () => [
+      await call(routes.supplier.GET as never, "GET", o.token), await call(routes.chain.POST as never, "POST", o.token),
+      await call(routes.resolver.GET as never, "GET", resolverToken), await call(routes.resolver.PUT as never, "PUT", resolverToken),
+    ];
+    // on a chain on this computer the wallet has to be sent there, and there is nothing to hide
+    for (const r of await everything()) expect(r.escrow).toMatchObject({ local: true, rpcUrl: chain.rpcUrl });
+
+    const key = "FAKE-RPC-KEY-0123456789";
+    const real = globalThis.fetch;
+    let asked = 0;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.includes(key)) return real(input, init);
+      asked++;
+      return real(chain.rpcUrl, init);
+    });
+    process.env.ARC_RPC_URL = `https://rpc.example.com/v2/${key}?apikey=${key}`;
+    resetEnvCacheForTests();
+    try {
+      for (const r of await everything()) {
+        expect(r.text).not.toContain(key);
+        expect(r.text).not.toContain("rpc.example.com");
+        expect(r.escrow).toMatchObject({ local: false, rpcUrl: "https://rpc.testnet.arc.io", state: "Funded" });
+      }
+      expect(asked).toBeGreaterThan(0);
+    } finally {
+      process.env.ARC_RPC_URL = chain.rpcUrl;
+      resetEnvCacheForTests();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("frozen: nothing new is authorized, and the free balance can still leave to the owner's wallet", async () => {
     const o = await orderReady();
     expect((await sign({ kind: "FREEZE" })).state).toBe("CONFIRMED");
