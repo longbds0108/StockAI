@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@stockai/db": "workspace:*",
+    "@stockai/shared": "workspace:*",
     "viem": "2.55.11"
   },
   "devDependencies": {

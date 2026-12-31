@@ -1,4 +1,5 @@
 import type { Db, Prisma } from "@stockai/db";
+import { safeErrorMessage } from "@stockai/shared";
 import { createHash } from "node:crypto";
 import type { Address, Hex } from "viem";
 import { buildCalls, type Call, type VaultAction } from "./calls";
@@ -147,7 +148,7 @@ export async function drainFundJob(d: FundDeps): Promise<boolean> {
     step = await fundStep(d, job.aggregate_id);
   } catch (e) {
     // no answer from the RPC, the provider or the database: never give up on money because of that
-    d.log("fund.retry", { job: job.id, detail: (e as Error).message.slice(0, 200) });
+    d.log("fund.retry", { job: job.id, detail: safeErrorMessage(e, 200) });
     step = wait(Math.min(5_000 * 2 ** Math.min(job.attempts - 1, 6), 300_000), "NO_ANSWER");
   }
   const again = step.result === "wait" ? step : null;

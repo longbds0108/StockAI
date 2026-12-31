@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { logEvent, redact, safeErrorMessage } from "./log";
 
 const TOKEN = randomBytes(32).toString("base64url"); // the shape of a supplier link token
@@ -35,5 +35,45 @@ describe("log redaction", () => {
     expect(JSON.parse(line)).toMatchObject({ level: "error", msg: "api.unhandled" });
     expect(line).not.toContain(TOKEN);
     expect(line).not.toContain("\n");
+  });
+});
+
+describe("the RPC address", () => {
+  // made-up keys, split so that secret scanners stay quiet
+  const KEY = "FAKE" + "key0123456789abcdefXYZ";
+  const QUERY = "FAKE" + "query987654321";
+  const RPC = `https://user-name:FAKEpass99@rpc.example.com/v2/${KEY}/?apikey=${QUERY}&x=1`;
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["viem's error", `HttpRequestError: HTTP request failed. Status: 401 URL: https://rpc.example.com/v2/${KEY} Request body: {"method":"eth_chainId"} Details: Unauthorized`],
+    ["viem's error with line ends, inside JSON", JSON.stringify({ detail: `HTTP request failed.\n\nURL: https://rpc.example.com/v2/${KEY}\nRequest body: {"method":"eth_chainId"}` })],
+    ["a web socket", `WebSocketRequestError: failed. URL: wss://rpc.example.com/${KEY}`],
+  ])("is cut after the host, whatever is configured: %s", (_n, text) => {
+    const out = redact(text);
+    expect(out).not.toContain(KEY);
+    expect(out).toContain("rpc.example.com");
+  });
+
+  it.each([
+    ["the whole address in another sentence", `Failed to parse URL from ${RPC}`],
+    ["the address without its last slash or query", `fetch https://rpc.example.com/v2/${KEY} failed`],
+    ["the path alone", `GET /v2/${KEY} 429`],
+    ["the key alone, as a provider answers", `{"error":"unknown api key ${KEY}"}`],
+    ["the key of the query alone", `key ${QUERY} is over its limit`],
+    ["the password alone", "FAKEpass99 was refused"],
+  ])("never shows a key of ARC_RPC_URL: %s", (_n, text) => {
+    vi.stubEnv("ARC_RPC_URL", RPC);
+    const out = redact(text);
+    for (const secret of [KEY, QUERY, "FAKEpass99"]) expect(out).not.toContain(secret);
+    expect(redact(JSON.stringify({ text }))).not.toMatch(/FAKE/);
+  });
+
+  it("an address without a key, or one that cannot be read, changes nothing else", () => {
+    const text = "rpc.testnet.arc.io answered 503 to eth_getLogs, order PO-2026-0001";
+    for (const url of ["https://rpc.testnet.arc.io", "http://127.0.0.1:8545", "not a url", ""]) {
+      vi.stubEnv("ARC_RPC_URL", url);
+      expect(redact(text)).toBe(text);
+    }
   });
 });

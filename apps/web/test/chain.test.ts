@@ -8,6 +8,7 @@ import { reconcileVault, settleOperation, syncVault } from "@stockai/chain/db";
 import { drainFundJob, ExecutorRefused, fundStep, type Executor } from "@stockai/chain/fund";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
 import { createPrismaClient, type Db } from "@stockai/db";
+import { redact } from "@stockai/shared";
 import type { Actor } from "@/lib/server/auth/actor";
 import { resetEnvCacheForTests } from "@/lib/server/env";
 import { getDb } from "@/lib/server/db";
@@ -492,12 +493,12 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     const d = await openDispute(access, o.id, { reason: "LATE", description: "Not here yet (SYNTHETIC)" });
     const resolverToken = (await createResolverLink(access, d.id)).url.split("#")[1]!;
     const routes = { supplier: await import("@/app/api/v1/supplier-links/route"), chain: await import("@/app/api/v1/supplier-links/chain/route"), resolver: await import("@/app/api/v1/resolver/route") };
-    const call = async (handler: (req: Request, ctx: { params: Promise<object> }) => Promise<Response>, method: string, token: string) => {
+    const call = async (handler: (req: Request, ctx: { params: Promise<object> }) => Promise<Response>, method: string, token: string, status = 200) => {
       const res = await handler(new Request("http://localhost:3000/x", { method, headers: { authorization: `Bearer ${token}`, origin: "http://localhost:3000", "content-type": "application/json", "idempotency-key": randomUUID() }, ...(method === "GET" ? {} : { body: "{}" }) }), { params: Promise.resolve({}) });
       const text = await res.text();
-      expect([method, res.status, text]).toEqual([method, 200, text]);
+      expect([method, res.status, text]).toEqual([method, status, text]);
       const { data } = JSON.parse(text);
-      return { text, escrow: data.escrow ?? data };
+      return { text, escrow: data?.escrow ?? data };
     };
     const everything = async () => [
       await call(routes.supplier.GET as never, "GET", o.token), await call(routes.chain.POST as never, "POST", o.token),
@@ -524,11 +525,49 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
         expect(r.escrow).toMatchObject({ local: false, rpcUrl: "https://rpc.testnet.arc.io", state: "Funded" });
       }
       expect(asked).toBeGreaterThan(0);
+
+      // the provider refuses: the log says so and names the host, but neither the log nor the answer shows the key
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return url.includes(key) ? Promise.resolve(new Response(`unknown api key ${key}`, { status: 401 })) : real(input, init);
+      });
+      const printed: string[] = [];
+      const spies = (["log", "warn", "error"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a) => void printed.push(a.map(String).join(" "))));
+      try {
+        expect((await call(routes.resolver.PUT as never, "PUT", resolverToken, 502)).text).not.toContain(key);
+      } finally {
+        spies.forEach((x) => x.mockRestore());
+      }
+      const line = printed.find((l) => l.includes("chain.rpc_failed"));
+      expect(line).toContain("rpc.example.com");
+      expect(printed.join("\n")).not.toContain(key);
     } finally {
       process.env.ARC_RPC_URL = chain.rpcUrl;
       resetEnvCacheForTests();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("when a step of holding an order gets no answer, the log is cut after the key is hidden, not before", async () => {
+    const mine = { type: "chain.fund_order", aggregateId: randomUUID() };
+    await getDb().outboxJob.create({ data: { ...mine, storeId, dedupeKey: `test:${mine.aggregateId}` } });
+    const key = "FAKE-RPC-KEY-0123456789";
+    vi.stubEnv("ARC_RPC_URL", `https://rpc.example.com/v2/${key}`);
+    const lines: string[] = [];
+    try {
+      // whatever the length of the text before it, no part of the key is left at the end
+      for (const before of [100, 185, 190, 195]) {
+        await getDb().outboxJob.updateMany({ where: mine, data: { dueAt: new Date(-1) } });
+        const escrowTerm = { findUnique: () => Promise.reject(new Error(`${"x".repeat(before)} ${key}`)) };
+        const db = new Proxy(workerDb, { get: (t, k) => (k === "escrowTerm" ? escrowTerm : Reflect.get(t, k)) });
+        expect(await drainFundJob({ ...deps(), db, log: (msg, meta) => void lines.push(redact(JSON.stringify({ msg, ...meta }))) })).toBe(true);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      await getDb().outboxJob.deleteMany({ where: mine });
+    }
+    expect(lines.filter((l) => l.includes("fund.retry"))).toHaveLength(4);
+    expect(lines.join("\n")).not.toContain("FAKE");
   });
 
   it("frozen: nothing new is authorized, and the free balance can still leave to the owner's wallet", async () => {
