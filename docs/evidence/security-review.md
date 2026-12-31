@@ -1,6 +1,6 @@
 # Sửa lỗi bảo mật (31/12/2026)
 
-Nhánh `fix/security-review`, tách từ `2c07bd0`. Chưa merge, chưa deploy, chưa chạy migration lên database thật.
+Nhánh `fix/security-review`, tách từ `2c07bd0`. Đã chạy migration trên database thật và phát hành ngày 31/12/2026, xem phần cuối.
 
 | Lỗi | Commit | Test mới | Trên code cũ |
 |---|---|---|---|
@@ -55,3 +55,21 @@ Nhánh `fix/security-review`, tách từ `2c07bd0`. Chưa merge, chưa deploy, c
 Kịch bản diễn tập phải cập nhật trước (`092b2cd`): nó tạo cửa hàng và đơn VND qua ứng dụng, mà ứng dụng chỉ nhận USDC từ ADR-008. Dữ liệu VND cũ giờ được ghi thẳng vào database tạm; các phép so số liệu giữ nguyên. Khi thử web, tính năng Arc Testnet và email được tắt, tệp lưu trên máy.
 
 Chạy lại trên code tại `092b2cd`: `pnpm lint`, `pnpm typecheck`, `pnpm build` đạt; `pnpm test` 735 đạt, 0 hỏng, 2 bỏ qua; `pnpm test:e2e` 115 đạt, 0 hỏng; `pnpm test:e2e:arc` (chuỗi trên máy cá nhân) 2 đạt, 0 hỏng.
+
+## Phát hành (31/12/2026, giờ Việt Nam)
+
+| Việc | Kết quả |
+|---|---|
+| CI của PR 1 tại `90dd593` | 4 bài đạt; E2E 115 đạt, thanh toán trên chuỗi thử 2 đạt |
+| Nhánh sao lưu Neon `backup-20261231`, 22:04 | có, tạo trước migration |
+| Migration trên database thật, 22:06 | đã áp dụng; script báo "dữ liệu khác nhau" ở `chain_vaults` và `escrow_orders` |
+| Merge vào `main`, 22:11 | web, `worker`, `payment-worker` đều chạy `90dd593` |
+| Theo dõi tới 22:30 | 15 lần gọi `/api/health/ready` đều đạt; không có dòng lỗi ở worker; 86 yêu cầu web, không có mã 5xx, một mã 404 (`/robots.txt`) |
+| Đối soát két với Arc Testnet, phiên chỉ đọc | 3 két, 4 đơn, không chênh lệch |
+| Link nhà cung cấp do STAFF tạo còn hiệu lực | không có; database thật chưa có thành viên STAFF |
+
+**Báo động nhầm của `migrate-neon.sh`.** Worker thanh toán vẫn đọc chuỗi trong lúc migration và ghi lại đã đọc tới đâu. Số dòng của hai bảng, `audit_events` và `chain_events` giống hệt trước và sau; đổi trạng thái đơn thì luôn có thêm dòng ở `audit_events`. Kết luận này dựa trên code và bản ghi, không so từng cột trên database thật. Giờ trên production script bỏ ra đúng 5 cột: `chain_vaults.next_block`, `synced_block`, `synced_at`, `escrow_orders.block_number`, `updated_at`. Số tiền, trạng thái, hạn mức, địa chỉ vẫn được so. Trên nhánh Neon mọi cột vẫn được so.
+
+`neon-guard-test.sh` có thêm 11 bài. PostgreSQL 16.16: 41 đạt, 0 hỏng. PostgreSQL 18.7: 40 đạt, 1 hỏng, là bài xóa cửa hàng cần sao lưu, vì `pg_dump` trên máy là bản 16. Với script cũ, bài "chỉ có cột đồng bộ thay đổi" hỏng đúng như lần chạy thật. CI không chạy bộ test này.
+
+Hạn chế: trong lúc migration, nếu có thanh toán thật hoặc đúng lúc sang ngày mới (UTC), `chain_vaults.state` đổi thật và script vẫn báo khác nhau. Khi đó cần xem lại, không bỏ qua.
