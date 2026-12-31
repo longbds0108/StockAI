@@ -14,3 +14,10 @@ onlyBuiltDependencies:
 overrides:
   "undici@6": "^6.29.1"
   "@grpc/grpc-js@1": "^1.13.6"
+  # Prisma 7.10.1, the newest 7.x, pins effect 3.20.0 and mysql2 3.24.4 exactly; the fixes are only in Prisma 8. Both are
+  # parts of its command line (reading its config; MySQL, which is not used here). Remove with Prisma 8.
+  "effect@3": "^3.22.1"
+  "mysql2@3": "^3.25.0"
+  # viem pins ws exactly, and its newest version (2.58.18) still pins one with two of the three holes. StockAI talks to
+  # the chain over https and opens no WebSocket. Remove once viem brings ws 8.23.2 or later.
+  "ws@8": "^8.23.2"
