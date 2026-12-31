@@ -29,9 +29,29 @@ export async function move(s: Shop, productId: string, type: "OPENING" | "RECEIP
 export async function sell(s: Shop, date: string, lines: object[]) {
   return sales.recordDailySales(await access(s), { date, deductStock: true, lines } as never);
 }
+/**
+ * New amounts are USDC only (ADR-008), so no release makes an order in dong any more. Stores from before still hold such
+ * orders: this writes one as those releases left it, confirmed by the supplier. Receiving it goes through the services.
+ */
+async function dongOrder(s: { owner: Shop["owner"]; storeId: string }, supplierId: string, productId: string, qty: number, unit: string) {
+  const db = getDb(), at = { storeId: s.storeId, supplierId, createdBy: s.owner.userId }, total = BigInt(qty) * BigInt(unit);
+  const line = { productId, unitPriceMinor: BigInt(unit), moqUnits: 1, leadDays: 2 };
+  const q = await db.quote.create({ data: { ...at, currency: "VND", shippingFeeMinor: 0n, status: "CONFIRMED", expiresAt: new Date(Date.now() + 30 * 86_400_000), lines: { create: [line] } } as never, include: { lines: true } });
+  const o = await db.purchaseOrder.create({
+    data: {
+      ...at, quoteId: q.id, number: `PO-OLD-${randomUUID().slice(0, 6).toUpperCase()}`, status: "SUPPLIER_CONFIRMED", currency: "VND", subtotalMinor: total, totalMinor: total,
+      expectedDeliveryDate: new Date(`${day(-2)}T00:00:00Z`), deliveryDeadline: new Date(Date.now() + 5 * 86_400_000), approvedBy: s.owner.userId, approvedAt: new Date(), approvedHash: "0".repeat(64),
+      supplierConfirmedAt: new Date(), supplierConfirmSource: "SUPPLIER_LINK",
+      lines: { create: [{ ...line, quoteLineId: (q as unknown as { lines: { id: string }[] }).lines[0]!.id, qtyOrdered: qty, lineTotalMinor: total }] },
+    } as never,
+    include: { lines: true },
+  });
+  return { id: o.id, lineId: (o as unknown as { lines: { id: string }[] }).lines[0]!.id };
+}
 export async function order(s: { owner: Shop["owner"]; storeId: string }, productId: string, qty: number, unit: string, currency: "VND" | "USDC") {
   const a = await access(s as Shop);
   const sup = await createSupplier(a, { name: `S ${randomUUID().slice(0, 6)}`, phone: "0900000001" } as never);
+  if (currency === "VND") return dongOrder(s, sup.id as string, productId, qty, unit);
   const q = await createQuote(a, { supplierId: sup.id as string, currency, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), shippingFeeMinor: "0", lines: [{ productId, unitPriceMinor: unit, moqUnits: 1, leadDays: 2 }] } as never);
   await confirmQuote(a, q.id, (await getQuote(a, q.id)).version);
   let o = await createOrder(a, { supplierId: sup.id as string, quoteId: q.id, lines: [{ productId, qtyOrdered: qty }] } as never);
@@ -43,8 +63,14 @@ export async function order(s: { owner: Shop["owner"]; storeId: string }, produc
 }
 export async function shop(currency: "VND" | "USDC", price: string, unit: string): Promise<Shop> {
   const owner = await makeUser("compat");
-  const store = await createStore(owner, { name: `Compat ${currency} (SYNTHETIC)`, category: "GROCERY", mode: "WEB2_VND", timezone: "Asia/Ho_Chi_Minh", currency, country: currency === "VND" ? "VN" : "SG" } as never);
-  const p = async (sku: string) => (await makeProduct(owner, store.id, { sku, packSize: 1, safetyStock: 0, priceMinor: price, priceCurrency: currency } as never)).id as string;
+  const store = await createStore(owner, { name: `Compat ${currency} (SYNTHETIC)`, category: "GROCERY", mode: "WEB2_VND", timezone: "Asia/Ho_Chi_Minh", country: currency === "VND" ? "VN" : "SG" } as never);
+  // a store in dong is one from before USDC only: same product, the old currency on the store and its prices
+  if (currency === "VND") await getDb().store.update({ where: { id: store.id }, data: { currency } });
+  const p = async (sku: string) => {
+    const { id } = await makeProduct(owner, store.id, { sku, packSize: 1, safetyStock: 0, ...(currency === "USDC" ? { priceMinor: price, priceCurrency: currency } : {}) } as never);
+    if (currency === "VND") await getDb().product.update({ where: { id }, data: { priceMinor: BigInt(price), priceCurrency: currency } });
+    return id as string;
+  };
   const [a, b] = [await p("A"), await p("B")];
   return { owner, storeId: store.id, a, b, order: await order({ owner, storeId: store.id }, a, 40, unit, currency) };
 }

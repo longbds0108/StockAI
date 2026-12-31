@@ -10,7 +10,7 @@ test("application rolled back: the released code works on a database with prices
     const o = await order(x, x.a, 10, unit, cur);
     await receiveGoods(a, o.id, { deliveryRef: "R-1", lines: [{ orderLineId: o.lineId, qtyGood: 10 }] } as never);
     const p = await getProduct(a, x.a);
-    await updateProduct(a, x.a, p.version, { priceMinor: "99", priceCurrency: cur } as never);
+    await updateProduct(a, x.a, p.version, { priceMinor: "99", priceCurrency: "USDC" } as never); // a new price is USDC in every store
     await imports.applyImport(a, { kind: "SALES", fileName: "r.csv", content: `sku,date,qty\nB,${day(12)},1` } as never);
     await move(x, x.b, "SALE", 1);
     expect(await inv.reconcileStore(a)).toEqual([]);
