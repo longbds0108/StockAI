@@ -62,7 +62,7 @@ async function Vault({ access, email }: { access: StoreAccess; email: string }) 
   return (
     <>
       <ScrollToHash />
-      <p className="text-[13px] text-muted">{t(d.local ? "treasury.localChain" : "treasury.testMoney")}</p>
+      {d.local && <p className="text-[13px] text-muted">{t("treasury.localChain")}</p>}
       {!d.configured && <Notice icon={<Unplug size={17} />} title={t("treasury.notConfigured")}>{t("treasury.notConfiguredBody")}</Notice>}
 
       {missing && (

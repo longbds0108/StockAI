@@ -2430,7 +2430,6 @@
   "treasury.subtitleOff": "What the store can still spend on stock.",
   "treasury.suppliers": "Suppliers' wallets",
   "treasury.technical": "Technical details and emergency stop",
-  "treasury.testMoney": "Test money only. Arc Testnet USDC has no real value.",
   "treasury.transaction": "Transaction",
   "treasury.unfreeze": "End the freeze",
   "treasury.used": "{amount} used",

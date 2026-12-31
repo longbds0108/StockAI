@@ -2430,7 +2430,6 @@
   "treasury.subtitleOff": "Số tiền cửa hàng còn có thể chi để nhập hàng.",
   "treasury.suppliers": "Ví nhà cung cấp",
   "treasury.technical": "Chi tiết kỹ thuật và dừng khẩn cấp",
-  "treasury.testMoney": "Chỉ là tiền thử nghiệm. USDC trên Arc Testnet không có giá trị thật.",
   "treasury.transaction": "Giao dịch",
   "treasury.unfreeze": "Mở đóng băng",
   "treasury.used": "Đã dùng {amount}",

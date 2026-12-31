@@ -97,7 +97,7 @@ export function SupplierEscrow({ first, token, onState }: { first: SupplierEscro
       {acts && wallets.wallet && !e.local && <p className="hint">{t("bw.fee")} <a href={FAUCET} target="_blank" rel="noopener noreferrer" className="font-[560] text-primary-deep hover:underline">{t("bw.getFee")}</a></p>}
       <details className="border-t border-line-soft pt-4">
         <summary className="cursor-pointer text-[13px] font-[560] text-muted hover:text-ink">{t("order.transaction")}</summary>
-        <p className="mt-3 text-[13px] text-muted">{t(e.local ? "wallet.networkLocal" : "treasury.testMoney")}</p>
+        {e.local && <p className="mt-3 text-[13px] text-muted">{t("wallet.networkLocal")}</p>}
         <div className="mt-2 text-[13px]"><span className="text-muted">{t("se.yourWallet")}</span><ChainRef value={e.supplier} explorerUrl={null} /></div>
         <ol className="mt-3 space-y-1.5 text-[13px]">
           {e.evidence.map((v) => <li key={v.id} className="flex flex-wrap items-center gap-x-2"><span className="font-[560]">{t(EVENT_LABEL[v.name] ?? v.name)}</span><span className="text-[12px] text-subtle">{fmt.dateTime(v.at)}</span><ChainRef value={v.txHash} explorerUrl={v.explorerUrl} short /></li>)}
