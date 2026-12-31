@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "@/lib/client/router";
 import { COUNTRY_CODES, languageOf, PROFILED_COUNTRIES, UI_LANGUAGES } from "@stockai/shared";
 import { useI18n } from "@/lib/i18n/client";
@@ -72,16 +72,19 @@ export function LanguageOptions() {
 export function LanguageSwitch({ className = "input" }: { className?: string }) {
   const { t, language } = useI18n();
   const router = useRouter();
+  const field = useRef<HTMLSelectElement>(null);
+  const choose = (value: string) => {
+    document.cookie = languageCookie(languageOf(value));
+    router.refresh();
+  };
+  // The field can be used as soon as it is drawn, before React listens to it. React keeps what it shows but never hears
+  // of the choice, so it is taken up here. autoComplete: the browser must not put an earlier choice back on a reload.
+  useEffect(() => {
+    if (field.current && field.current.value !== language) choose(field.current.value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when React takes over
+  }, []);
   return (
-    <select
-      aria-label={t("region.language")}
-      className={className}
-      value={language}
-      onChange={(e) => {
-        document.cookie = languageCookie(languageOf(e.target.value));
-        router.refresh();
-      }}
-    >
+    <select ref={field} aria-label={t("region.language")} autoComplete="off" className={className} value={language} onChange={(e) => choose(e.target.value)}>
       <LanguageOptions />
     </select>
   );

@@ -112,3 +112,19 @@ test("language is the reader's choice; region settings belong to the store", asy
   await expect(page.getByText("Changes saved")).toBeVisible();
   expect((await (await page.request.get(`/api/v1/stores/${store.id}`)).json()).data).toMatchObject({ country: "US", currency: "USDC", timezone: "America/New_York", unitSystem: "US", locale: "en-US" });
 });
+
+test("a language chosen before the page's scripts have arrived is not lost", async ({ page }) => {
+  await newStore(page);
+  let arrive = () => {};
+  const scripts = new Promise<void>((done) => { arrive = done; });
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts;
+    await route.continue();
+  });
+  // the page is there and can be used, nothing listens yet: a slow phone, or a busy computer
+  await page.goto("/app/settings", { waitUntil: "commit" });
+  await page.locator("#main").getByLabel("Language", { exact: true }).selectOption("vi");
+  arrive();
+  await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
+  await expect(page.locator("#main").getByLabel("Ngôn ngữ", { exact: true })).toHaveValue("vi");
+});
