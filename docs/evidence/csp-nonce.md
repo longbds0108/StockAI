@@ -15,7 +15,9 @@ Bản cũ của `csp.test.ts` đòi `script-src` có `'unsafe-inline'`; giờ đ
 
 Bản build thật (`next start`) mở bằng Chrome: trang chủ, đăng nhập, hướng dẫn, nhà cung cấp, trọng tài, trang không tồn tại, 7 trang trong app và 5 lần bấm link trong app: không có vi phạm.
 
-Cả bộ, trên máy cá nhân: `pnpm lint`, `pnpm typecheck`, `pnpm build` đạt; `pnpm test` 739 đạt, 0 hỏng, 2 bỏ qua (đo tốc độ); `pnpm test:e2e` 119 đạt, 0 hỏng. `pnpm test:e2e:arc` chưa chạy trên máy cho nhánh này; CI của PR sẽ chạy.
+Cả bộ, trên máy cá nhân: `pnpm lint`, `pnpm typecheck`, `pnpm build` đạt; `pnpm test` 739 đạt, 0 hỏng, 2 bỏ qua (đo tốc độ); `pnpm test:e2e` 119 đạt, 0 hỏng. `pnpm test:e2e:arc` 2 đạt, 0 hỏng (chuỗi khối giả lập trên máy).
+
+CI trên `main` ở `6aa663f` (lượt chạy 53008791011) đỏ ở `pnpm test:e2e:arc`, bước tạo két. Nhánh này không sửa việc đó, nên CI của PR cũng có thể gặp. Tái hiện được trên máy: khi trang web và worker thanh toán cùng ghi một két mới, bên ghi sau bị lỗi trùng `chain_vaults_store_id_key`, trang báo lỗi dù két đã tạo xong. Rất có thể đó là nguyên nhân của lượt đỏ, nhưng chưa xem được trace của CI để khẳng định.
 
 ## Thời gian phản hồi
 
