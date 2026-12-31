@@ -1,6 +1,7 @@
 import path from "node:path";
 import { config } from "dotenv";
 import type { NextConfig } from "next";
+import { contentSecurityPolicy } from "./lib/csp";
 
 // Single env file at the repo root, shared with Prisma and tests.
 config({ path: path.resolve(process.cwd(), "../../.env"), quiet: true });
@@ -19,12 +20,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // every path except the private document file route, which sets its own framing rules
+        // every path except the private document file route, which sets its own framing rules and content policy
         source: "/:path((?!api/v1/stores/[^/]+/documents/[^/]+/file$).*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy(process.env.NODE_ENV === "development") },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
         ],
       },
