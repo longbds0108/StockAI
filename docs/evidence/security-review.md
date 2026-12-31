@@ -70,6 +70,6 @@ Chạy lại trên code tại `092b2cd`: `pnpm lint`, `pnpm typecheck`, `pnpm bu
 
 **Báo động nhầm của `migrate-neon.sh`.** Worker thanh toán vẫn đọc chuỗi trong lúc migration và ghi lại đã đọc tới đâu. Số dòng của hai bảng, `audit_events` và `chain_events` giống hệt trước và sau; đổi trạng thái đơn thì luôn có thêm dòng ở `audit_events`. Kết luận này dựa trên code và bản ghi, không so từng cột trên database thật. Giờ trên production script bỏ ra đúng 5 cột: `chain_vaults.next_block`, `synced_block`, `synced_at`, `escrow_orders.block_number`, `updated_at`. Số tiền, trạng thái, hạn mức, địa chỉ vẫn được so. Trên nhánh Neon mọi cột vẫn được so.
 
-`neon-guard-test.sh` có thêm 11 bài. PostgreSQL 16.16: 41 đạt, 0 hỏng. PostgreSQL 18.7: 40 đạt, 1 hỏng, là bài xóa cửa hàng cần sao lưu, vì `pg_dump` trên máy là bản 16. Với script cũ, bài "chỉ có cột đồng bộ thay đổi" hỏng đúng như lần chạy thật. CI không chạy bộ test này.
+`neon-guard-test.sh` có thêm 11 bài. PostgreSQL 16.16: 41 đạt, 0 hỏng. PostgreSQL 18.7: 40 đạt, 1 hỏng, là bài xóa cửa hàng cần sao lưu, vì `pg_dump` trên máy là bản 16. Với script cũ, bài "chỉ có cột đồng bộ thay đổi" hỏng đúng như lần chạy thật. Từ nay CI chạy bộ test này trên PostgreSQL 18 với `pg_dump` cùng bản (job "Database script safeguards").
 
 Hạn chế: trong lúc migration, nếu có thanh toán thật hoặc đúng lúc sang ngày mới (UTC), `chain_vaults.state` đổi thật và script vẫn báo khác nhau. Khi đó cần xem lại, không bỏ qua.

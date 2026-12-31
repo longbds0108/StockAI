@@ -93,6 +93,41 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  database-scripts:
+    name: Database script safeguards (PostgreSQL 18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the test starts from the schema of the commit this branch left main at
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Production is PostgreSQL 18, this machine brings 16. A pg_dump older than the server refuses to work, so both come
+      # from one release of PostgreSQL's own package archive.
+      - name: Temporary PostgreSQL 18, reachable from this machine only
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-18
+          bin=/usr/lib/postgresql/18/bin
+          $bin/initdb -D "$RUNNER_TEMP/pg18" -U tester --auth=trust -E UTF8 --locale=C
+          $bin/pg_ctl -D "$RUNNER_TEMP/pg18" -l "$RUNNER_TEMP/pg18.log" -o "-p 55418 -k /tmp -c listen_addresses=127.0.0.1" -w start
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: pg_dump and the server are the same version
+        run: |
+          server="$(psql postgresql://tester@127.0.0.1:55418/postgres -Atc 'SHOW server_version')"
+          echo "server $server, $(pg_dump --version)"
+          test "$(pg_dump --version)" = "pg_dump (PostgreSQL) $server"
+      - name: Safeguards of migrate-neon.sh, setup-payments.sh and delete-store.sh
+        env:
+          GUARD_TEST_SERVER: postgresql://tester@127.0.0.1:55418 # no password: a new server with made-up data
+        run: FROM_COMMIT="$(git merge-base HEAD origin/main)" bash packages/db/scripts/neon-guard-test.sh
+
   contracts:
     name: Contracts (format, unit, fuzz, invariant, static analysis)
     runs-on: ubuntu-24.04
