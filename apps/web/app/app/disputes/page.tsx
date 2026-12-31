@@ -37,7 +37,7 @@ export default async function DisputesPage() {
   /** The resolver can decide only what is on the chain, so the link for them comes after that step. */
   const chainStep = (d: (typeof disputes)[number]) => {
     const state = escrow.get(d.order.id)?.state;
-    if (state === "Disputed") return <ResolverLink storeId={store.id} disputeId={d.id} />;
+    if (state === "Disputed") return <ResolverLink storeId={store.id} disputeId={d.id} live={d.resolverLink} />;
     if (state === "Confirmed" || state === "Shipped") {
       return (
         <div className="space-y-3">

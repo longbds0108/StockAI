@@ -145,6 +145,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "supplier.catalog_price": "audit.supplierPrice",
   "supplier_link.create": "audit.linkCreate",
   "supplier_link.revoke": "audit.linkRevoke",
+  "resolver_link.create": "audit.resolverLinkCreate",
+  "resolver_link.revoke": "audit.resolverLinkRevoke",
   "supplier_wallet.request": "audit.supplierWalletRequest",
   "supplier_wallet.proved": "audit.supplierWalletProved",
   "quote.create": "audit.quoteCreate",

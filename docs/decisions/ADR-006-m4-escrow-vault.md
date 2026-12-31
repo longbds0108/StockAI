@@ -245,6 +245,8 @@ If 1 or 2 cannot be answered, the operation stays `SUBMITTED`. If 3 fails, it is
 
 A signature proves control of the address, not who the person is. Step 4 is there for that.
 
+**Resolver's link** (added 2026-12-31). The link that shows a dispute to the resolver used to be computed from the dispute: it had no end and could not be taken back. Now it follows the supplier's link: 256 random bits, only the hash stored (`resolver_links`), 7 days, one live link per dispute (a new one replaces the old), revocable by whoever has `treasury.manage`, and dead once the dispute is closed in StockAI. Links of the earlier kind open nothing. The link still lets nobody decide: the contract accepts a decision from the resolver's wallet only.
+
 ## 8. Database
 
 One migration that only adds, following the existing rehearsal on a Neon branch.
@@ -256,6 +258,7 @@ One migration that only adds, following the existing rehearsal on a Neon branch.
 | `chain_events` | Verified vault events; unique by chain, transaction and log index; append-only |
 | `escrow_orders` | Copy of the on-chain order: state, amount, released, refunded, block read |
 | `supplier_wallet_requests` | One-time links: hashed token, random number, expiry, used at |
+| `resolver_links` (own migration, 2026-12-31) | Links for the resolver: hashed token, expiry, revoked at. `stockai_web` cannot delete them |
 | `order_escrow_terms`: vault, on-chain order id, salt, terms hash, authorization expiry, strict deadline order | Completes the M3 table. The migration stops if the table holds rows |
 
 - Chain and token are fixed by `CHECK`. Amounts are whole micro-USDC. Every row carries `store_id`.

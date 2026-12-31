@@ -3,6 +3,7 @@ import { AppError, zonedTime } from "@stockai/shared";
 import type { Prisma } from "@stockai/db";
 import { getDb } from "../db";
 import { hasPermission, isUuid, type StoreAccess } from "../permissions/access";
+import { LIVE_RESOLVER_LINK, liveResolverLink } from "../procurement/links";
 import { recordAudit } from "./audit";
 import { assertWithinBudget } from "./budget";
 import { assertNoLiveEscrow, escrowOf } from "./escrow";
@@ -534,7 +535,7 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       changeRequests: { orderBy: { at: "asc" } },
       links: { orderBy: { createdAt: "desc" }, take: 10 },
       receipts: { orderBy: { receivedAt: "asc" }, include: { lines: { include: { orderLine: { select: { productId: true } } } } } },
-      disputes: { orderBy: { openedAt: "desc" } },
+      disputes: { orderBy: { openedAt: "desc" }, include: { links: LIVE_RESOLVER_LINK } },
       proofs: { orderBy: { at: "asc" } },
       payments: { orderBy: { seq: "asc" } },
       escrowOrders: { select: { id: true } },
@@ -624,6 +625,7 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       evidenceHash: d.evidenceHash,
       evidenceCount: d.evidenceCount,
       evidenceSnapshotAt: d.evidenceSnapshotAt?.toISOString() ?? null,
+      resolverLink: liveResolverLink(access, d),
     })),
     proofs: o.proofs.map((p) => ({
       id: p.id,

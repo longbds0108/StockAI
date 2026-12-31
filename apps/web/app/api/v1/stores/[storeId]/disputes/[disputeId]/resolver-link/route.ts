@@ -1,8 +1,20 @@
 import { apiRoute } from "@/lib/server/http/route";
 import { requireStoreAccess } from "@/lib/server/permissions/access";
-import { resolverLink } from "@/lib/server/services/resolver";
+import { createResolverLink, revokeResolverLink } from "@/lib/server/services/resolver";
 
 export const runtime = "nodejs";
+type P = { storeId: string; disputeId: string };
 
-/** A link to the case for the independent resolver. Never stored: it holds a secret. */
-export const POST = apiRoute<{ storeId: string; disputeId: string }>(async ({ actor, params }) => ({ data: await resolverLink(await requireStoreAccess(actor, params.storeId, "treasury.manage"), params.disputeId) }), { storeResponse: false });
+/**
+ * The one live link to the case for the independent resolver. The URL (token) is returned once and only its hash is
+ * stored, so the response is not kept for idempotent replay. Repeating the request is safe: it replaces the link.
+ */
+export const POST = apiRoute<P>(async ({ actor, params, requestId }) => {
+  const access = await requireStoreAccess(actor, params.storeId, "treasury.manage");
+  return { status: 201, data: await createResolverLink(access, params.disputeId, requestId) };
+}, { storeResponse: false });
+
+export const DELETE = apiRoute<P>(async ({ actor, params, requestId }) => {
+  const access = await requireStoreAccess(actor, params.storeId, "treasury.manage");
+  return { data: await revokeResolverLink(access, params.disputeId, requestId) };
+});

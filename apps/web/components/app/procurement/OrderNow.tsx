@@ -82,7 +82,7 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
       );
       case "ESCALATE": return chain && <EscrowStep {...chain} kind="ESCALATE_OVERDUE" />;
       case "ASK_DECISION": return chain && <EscrowStep {...chain} kind="OPEN_DISPUTE" />;
-      case "WAIT_DECISION": return e?.canManage && dispute ? <div className="w-full"><ResolverLink storeId={access.storeId} disputeId={dispute.id} /></div> : null;
+      case "WAIT_DECISION": return e?.canManage && dispute ? <div className="w-full"><ResolverLink storeId={access.storeId} disputeId={dispute.id} live={dispute.resolverLink} /></div> : null;
       case "CLOSE_DISPUTE": return dispute && <div className="w-full max-w-md"><ResolveDisputeButton tone="primary" storeId={access.storeId} disputeId={dispute.id} /></div>;
       case "RECORD_PAYMENT": return <a href="#payment" className="btn btn-primary">{t("guide.do.RECORD_PAYMENT")}</a>;
       case "REVIEW": return <>{step("resume", "primary")}{step("close")}</>;

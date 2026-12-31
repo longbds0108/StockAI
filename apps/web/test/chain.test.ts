@@ -19,7 +19,7 @@ import { approveOrder, cancelOrder, closeOrder, createOrder, getOrder, submitOrd
 import { connectOwnerWallet, sendWalletCode } from "@/lib/server/services/owner-wallet";
 import { confirmQuote, createQuote, getQuote } from "@/lib/server/services/quotes";
 import { receiveGoods } from "@/lib/server/services/receipts";
-import { recordDecision, resolverLink, viewCase } from "@/lib/server/services/resolver";
+import { createResolverLink, recordDecision, viewCase } from "@/lib/server/services/resolver";
 import { declareShipment, refreshSupplierEscrow, supplierEscrow } from "@/lib/server/services/supplier-escrow";
 import { createSupplierLink, respondSupplierLink } from "@/lib/server/services/supplier-links";
 import { createWalletRequest, proveWallet, viewWalletRequest } from "@/lib/server/services/supplier-wallet";
@@ -449,7 +449,7 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     const { address } = await getDb().ownerWallet.findUniqueOrThrow({ where: { storeId } });
     await expect(chain.client.simulateContract({ address: await vault(), abi: vaultAbi, functionName: "acceptReceipt", args: [id as Hex], account: address as Address })).rejects.toThrow("InvalidState");
     await expectCode(resolveDispute(access, d.id, { resolutionNote: "We agreed by phone" }), "ESCROW_OPEN");
-    const token = (await resolverLink(access, d.id)).url.split("#")[1]!;
+    const token = (await createResolverLink(access, d.id)).url.split("#")[1]!;
     expect(await viewCase(token)).toMatchObject({ number: expect.any(String), reason: "DAMAGED", escrow: { state: "Disputed" }, resolver: resolver.account.address.toLowerCase() });
     await expectCode(viewCase(token.slice(0, -2) + "AA"), "LINK_INVALID");
     await expectCode(recordDecision(token, { supplierAmountMinor: "1000001", reason: "More than there is" }), "VALIDATION_FAILED");

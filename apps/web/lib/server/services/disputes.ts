@@ -11,6 +11,7 @@ import { getStorage, storeVerified } from "./uploads";
 import { commitUpload, inspectFile } from "@stockai/documents/web";
 import { isUniqueViolation } from "@stockai/db";
 import { hitRateLimit } from "../rate-limit";
+import { LIVE_RESOLVER_LINK, liveResolverLink } from "../procurement/links";
 import type { OrderStatus } from "../procurement/state";
 import { FILE_PROOF_KINDS, PROOF_KINDS, evidenceManifest, proofHashOf, type ProofKind } from "../procurement/evidence";
 
@@ -198,7 +199,7 @@ export async function listDisputes(access: StoreAccess, opts: { status?: "OPEN" 
     where: { storeId: access.storeId, ...(opts.status ? { status: opts.status } : {}) },
     orderBy: { openedAt: "desc" },
     take: 100,
-    include: { order: { select: { id: true, number: true, supplier: { select: { name: true } } } }, events: { orderBy: { at: "asc" } } },
+    include: { order: { select: { id: true, number: true, supplier: { select: { name: true } } } }, events: { orderBy: { at: "asc" } }, links: LIVE_RESOLVER_LINK },
   });
   return rows.map((d) => ({
     id: d.id,
@@ -209,6 +210,7 @@ export async function listDisputes(access: StoreAccess, opts: { status?: "OPEN" 
     resolvedAt: d.resolvedAt?.toISOString() ?? null,
     resolutionNote: d.resolutionNote,
     order: { id: d.order.id, number: d.order.number, supplierName: d.order.supplier.name },
+    resolverLink: liveResolverLink(access, d),
     timeline: d.events.map((e) => ({ action: e.action, actorId: e.actorId, note: e.note, at: e.at.toISOString() })),
   }));
 }
