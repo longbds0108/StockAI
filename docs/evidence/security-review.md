@@ -54,4 +54,4 @@ Nhánh `fix/security-review`, tách từ `2c07bd0`. Chưa merge, chưa deploy, c
 
 Kịch bản diễn tập phải cập nhật trước (`092b2cd`): nó tạo cửa hàng và đơn VND qua ứng dụng, mà ứng dụng chỉ nhận USDC từ ADR-008. Dữ liệu VND cũ giờ được ghi thẳng vào database tạm; các phép so số liệu giữ nguyên. Khi thử web, tính năng Arc Testnet và email được tắt, tệp lưu trên máy.
 
-`pnpm lint`, `pnpm typecheck` đạt; `pnpm test`: 735 đạt, 0 hỏng, 2 bỏ qua.
+Chạy lại trên code tại `092b2cd`: `pnpm lint`, `pnpm typecheck`, `pnpm build` đạt; `pnpm test` 735 đạt, 0 hỏng, 2 bỏ qua; `pnpm test:e2e` 115 đạt, 0 hỏng; `pnpm test:e2e:arc` (chuỗi trên máy cá nhân) 2 đạt, 0 hỏng.
