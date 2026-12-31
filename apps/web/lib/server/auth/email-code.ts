@@ -4,10 +4,12 @@ import { getDb } from "../db";
 import { getEnv } from "../env";
 import { clearRateLimit, hitIpRateLimit, hitRateLimit } from "../rate-limit";
 import { CODE_LIFE_S, handlers } from "./auth";
+import { countedAs } from "./device";
 
 /**
  * Sign-in with a six-digit code (ADR-009). A code is short, so guessing has to be hopeless: it lives ten minutes, only
- * the newest one of an address counts, and every try is counted per address and per client before it is looked at.
+ * the newest one of an address counts, and every try is counted before it is looked at: per client, and per address or,
+ * on a device that signed in to the address before, per device (device.ts), so that a stranger cannot lock its owner out.
  */
 const TRIES_PER_CODE = 5;
 const TRIES_PER_DAY = 50;
@@ -23,9 +25,11 @@ export type CodeResult = "ok" | "wrong" | "too_many";
 export async function signInWithCode(email: string, code: string): Promise<CodeResult> {
   const h = await headers();
   if (await hitIpRateLimit(h, "code", 30, 10 * 60 * 1000)) return "too_many";
-  if ((await hitRateLimit(`code:${email}`, TRIES_PER_CODE, CODE_LIFE_S * 1000)) || (await hitRateLimit(`code-day:${email}`, TRIES_PER_DAY, 24 * 60 * 60 * 1000))) {
-    // the code has been tried too often: it is void now, even for the right answer
-    await getDb().verificationToken.deleteMany({ where: { identifier: email } });
+  const by = await countedAs(email);
+  if ((await hitRateLimit(`code:${by.key}`, TRIES_PER_CODE, CODE_LIFE_S * 1000)) || (await hitRateLimit(`code-day:${by.key}`, TRIES_PER_DAY, 24 * 60 * 60 * 1000))) {
+    // a known device tried its own code too often: void now, even for the right answer. A stranger is only refused:
+    // the code may be the one the owner is about to type on a known device
+    if (by.known) await getDb().verificationToken.deleteMany({ where: { identifier: email } });
     return "too_many";
   }
   if (!/^\d{6}$/.test(code)) return "wrong";
@@ -38,7 +42,8 @@ export async function signInWithCode(email: string, code: string): Promise<CodeR
   (await cookies()).set(session.name, session.value, {
     httpOnly: true, sameSite: "lax", path: "/", secure: session.name.startsWith("__Secure-"), ...(session.expires ? { expires: session.expires } : {}),
   });
-  await clearRateLimit(`code:${email}`);
+  // only this browser's own count: the owner's success must not give a stranger new tries
+  await clearRateLimit(`code:${by.key}`);
   return "ok";
 }
 

@@ -18,11 +18,29 @@ Being signed in is not enough to move money: whoever finds an open browser still
 ## 2. Sign-in
 
 - Six digits, valid for 10 minutes, usable once. A new code replaces the earlier one.
-- Five wrong tries void the code, also for the right answer; at most 50 tries a day for one address, and 30 in 10 minutes from one client. Tries are counted in the database before the code is looked at.
+- After five tries in 10 minutes no more are taken, also not the right answer; at most 50 tries a day for one address, and 30 in 10 minutes from one client. Tries are counted in the database before the code is looked at. At most 5 codes are sent in 10 minutes for one address, and 20 to one client.
+- **Known devices are counted by themselves** (section 2.1), so that a stranger who only knows the address cannot lock its owner out.
 - Auth.js still compares the code and makes the session. Its own address for that, `/api/auth/callback/email`, answers 404 from outside, because a guess there would not be counted.
 - The email holds a code and no link, so a mail scanner cannot use it up.
 - Sending through Gmail was added at the owner's wish: it needs no domain. The server is fixed (`smtp.gmail.com`, encrypted), and the app password can send as that account and read its mail, so it is a secret of the web app only.
 - Passkey sign-in is removed. The table `Authenticator` stays, unused, because migrations only add.
+
+### 2.1 Device cookie (added 2026-12-31)
+
+Counters per address alone let anybody who knows an address use up its 50 tries, or its 5 codes, and keep the owner out for up to a day.
+
+- After every successful sign-in, by code or with Google, the browser gets the cookie `stockai_device`: a random device id, an end date (90 days, renewed at each sign-in) and an HMAC over both and the address. The key is derived from `AUTH_SECRET` (HKDF) and used for nothing else. `httpOnly`, `SameSite=Lax`, `Secure` on https. The address is not in it.
+- It signs nobody in. It only decides which counters are used. A genuine cookie in date, made for the address being signed in to: the device's own counters, with the same limits (5 in 10 minutes, 50 a day, 5 codes in 10 minutes). Anything else (none, forged, expired, of another address): the counters of the address, shared by all strangers, as before. The limits per client apply to both.
+- A known device keeps its id when it signs in again, so signing in does not restart its count of the day, and its success does not reset the strangers' count. Strangers get no more guesses than before.
+- When the shared counters are used up, a stranger is refused and the code stays: it may be the one the owner is about to type. When a known device uses up its own tries, the code is void.
+- Requests for codes are counted **before** Auth.js stores a new code (its `signIn` callback). Counting them while sending was too late: a refused request had already replaced the code of the owner.
+
+What remains:
+
+- **A new device can still be shut out for a while.** A browser that never signed in to the address, whose cookie was deleted or is older than 90 days, or a private window, shares the strangers' counters: up to 10 minutes, or up to 24 hours once the 50 tries of the day are gone. The way in is then a known device, or Google for an account that already signs in with it.
+- An address has one valid code at a time. Until the shared limit is reached, a stranger can ask for up to 5 codes in 10 minutes, and each replaces the one before. The newest one in the mailbox always works.
+- One browser is known for one address: the last one that signed in there.
+- Changing `AUTH_SECRET` makes every device a stranger again.
 
 ## 3. The owner's wallet
 

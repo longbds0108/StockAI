@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { headers } from "next/headers";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import type { Adapter } from "next-auth/adapters";
@@ -8,6 +9,7 @@ import { getDb } from "../db";
 import { devEmailTransport, emailEnabled, getEnv, googleEnabled } from "../env";
 import { hitIpRateLimit, hitRateLimit } from "../rate-limit";
 import { putDevCode } from "./dev-mailbox";
+import { countedAs, rememberDevice } from "./device";
 import { sendSignInEmail } from "./email";
 
 /** A sign-in code is short, so it lives briefly; how often it may be tried is limited in email-code.ts. */
@@ -23,14 +25,7 @@ function emailProvider(): EmailConfig {
     maxAge: CODE_LIFE_S,
     generateVerificationToken: newCode,
     normalizeIdentifier: (identifier) => identifier.trim().toLowerCase(),
-    async sendVerificationRequest({ identifier, token, expires, request }) {
-      // per address first: one address cannot be used to flood many mailboxes
-      if (await hitIpRateLimit(request.headers, "magic", 20, 10 * 60 * 1000)) {
-        throw new Error("Too many sign-in emails. Try again later.");
-      }
-      if (await hitRateLimit(`magic:${identifier}`, 5, 10 * 60 * 1000)) {
-        throw new Error("Too many sign-in emails. Try again later.");
-      }
+    async sendVerificationRequest({ identifier, token, expires }) {
       // the login page already shows email sign-in as off; a direct call fails the same way
       if (!emailEnabled()) throw new Error("Email sign-in is not configured for this environment.");
       if (!devEmailTransport()) return sendSignInEmail(identifier, token);
@@ -38,6 +33,16 @@ function emailProvider(): EmailConfig {
       console.info(`[auth] Sign-in code for ${identifier} (local only): ${token}`);
     },
   };
+}
+
+/**
+ * True when no more codes may be sent now. Auth.js stores the new code while it sends it, and a stored code replaces the
+ * earlier one, so this is asked before either: a refused request must not void the code somebody else is about to type.
+ */
+async function tooManyCodes(email: string): Promise<boolean> {
+  // per client first: one client cannot be used to flood many mailboxes
+  if (await hitIpRateLimit(await headers(), "magic", 20, 10 * 60 * 1000)) return true;
+  return hitRateLimit(`magic:${(await countedAs(email)).key}`, 5, 10 * 60 * 1000);
 }
 
 /** A new code replaces the earlier ones of the same address: with several valid at once, a guess would be easier. */
@@ -67,7 +72,17 @@ const config = (): NextAuthConfig => {
       emailProvider(),
       ...(googleEnabled() ? [Google({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })] : []),
     ],
+    events: {
+      // runs once per successful sign-in, with a code and with Google alike
+      async signIn({ user }) {
+        if (user.email) await rememberDevice(user.email);
+      },
+    },
     callbacks: {
+      async signIn({ user, email }) {
+        if (!email?.verificationRequest) return true;
+        return !user.email || (await tooManyCodes(user.email)) ? "/login?error=EmailSignin" : true;
+      },
       // this object is also what /api/auth/session answers: name the fields, so the session token never gets into it
       session({ session, user }) {
         const createdAt = (session as unknown as { createdAt?: Date }).createdAt;
