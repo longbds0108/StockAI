@@ -26,9 +26,13 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy(process.env.NODE_ENV === "development") },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
         ],
+      },
+      {
+        // what is no page and has no inline script: the API and files. Pages get theirs, with a nonce, from proxy.ts
+        source: "/:path((?!api/v1/stores/[^/]+/documents/[^/]+/file$)(?:api/|_next/|images/|icon.svg$).*)",
+        headers: [{ key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy({ development: process.env.NODE_ENV === "development" }) }],
       },
     ];
   },

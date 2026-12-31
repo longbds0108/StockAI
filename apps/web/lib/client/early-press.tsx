@@ -16,8 +16,8 @@ declare global {
  */
 const REMEMBER = `(function(){var w=window.__early={press:null,stop:function(){document.removeEventListener("click",on,true)}};function on(e){var b=e.target.closest&&e.target.closest("button");w.press=b&&!b.form?{button:b,event:e}:null}document.addEventListener("click",on,true)})()`;
 
-export function RememberEarlyPress() {
-  return <script dangerouslySetInnerHTML={{ __html: REMEMBER }} />;
+export function RememberEarlyPress({ nonce }: { nonce?: string }) {
+  return <script nonce={nonce} dangerouslySetInnerHTML={{ __html: REMEMBER }} />;
 }
 
 /** Called where React has taken over the page: carries out the remembered press, once. */

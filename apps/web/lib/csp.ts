@@ -2,11 +2,11 @@
  * Content security policy of the pages (ADR-011). Only reported for now: browsers write what would be blocked in their
  * console and block nothing. ADR-011 lists what has to happen before it is enforced.
  */
-export function contentSecurityPolicy(development: boolean): string {
+export function contentSecurityPolicy({ development, nonce }: { development: boolean; nonce?: string }): string {
   const policy: Record<string, string[]> = {
     "default-src": ["'self'"],
-    // inline: Next's own data scripts and lib/client/early-press.tsx. eval: React's development build only
-    "script-src": ["'self'", "'unsafe-inline'", ...(development ? ["'unsafe-eval'"] : [])],
+    // nonce: the inline scripts of this one page, Next's own and lib/client/early-press.tsx. eval: React's development build only
+    "script-src": ["'self'", ...(nonce ? [`'nonce-${nonce}'`] : []), ...(development ? ["'unsafe-eval'"] : [])],
     // style attributes of React and of the moving parts
     "style-src": ["'self'", "'unsafe-inline'"],
     // blob: the preview of a chosen photo; data: a small icon in globals.css
@@ -26,3 +26,6 @@ export function contentSecurityPolicy(development: boolean): string {
   };
   return Object.entries(policy).map(([name, sources]) => `${name} ${sources.join(" ")}`).join("; ");
 }
+
+/** 128 random bits, for one page and never again. */
+export const newNonce = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
