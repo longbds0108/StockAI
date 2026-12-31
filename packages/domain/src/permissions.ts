@@ -68,7 +68,6 @@ const STAFF: Permission[] = [
   "quote.create",
   "order.create",
   "order.submit",
-  "order.supplierLink",
   "order.receive",
 ];
 
@@ -81,6 +80,8 @@ const MANAGER: Permission[] = [
   "forecast.run",
   "supplier.manage",
   "quote.confirm",
+  // whoever holds the link answers as the supplier: it goes together with recording that answer, never to staff
+  "order.supplierLink",
   "order.supplierConfirm",
   "finance.read",
   "finance.manage",

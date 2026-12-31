@@ -37,6 +37,10 @@ describe("permission matrix", () => {
     for (const p of ["finance.read", "finance.manage"] as const) expect([can("MANAGER", p), can("STAFF", p), can("VIEWER", p)]).toEqual([true, false, false]);
   });
 
+  it("whoever may not record the supplier's answer gets no link that gives it", () => {
+    for (const p of ["order.supplierLink", "order.supplierConfirm"] as const) expect([can("OWNER", p), can("MANAGER", p), can("STAFF", p), can("VIEWER", p)]).toEqual([true, true, false, false]);
+  });
+
   it("viewer is read-only", () => {
     const writes = PERMISSIONS.filter((p) => !p.endsWith(".read"));
     for (const p of writes) expect(can("VIEWER", p)).toBe(false);
