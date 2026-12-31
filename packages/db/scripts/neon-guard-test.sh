@@ -116,6 +116,38 @@ reset; mkdir "$copy/prisma/migrations/29990101000000_bad"
 echo "DO \$\$ BEGIN EXECUTE 'UPD' || 'ATE stores SET name = ''changed'''; END \$\$;" > "$copy/prisma/migrations/29990101000000_bad/migration.sql"
 MAY_APPLY=1 check "a hidden change of old data is found by the checksum" 1 "dữ liệu trước và sau khác nhau" up yes "$db"
 rm -r "$copy/prisma/migrations/29990101000000_bad"
+# production goes on reading the chain during a migration and rewrites the bookkeeping columns of two tables. Those columns
+# alone are no difference there; an amount, a state or a limit is one, and on a branch, which stands still, every column counts.
+seed_vault() {
+  psql "$server/guard_test" -v ON_ERROR_STOP=1 -q <<'SQL'
+SET session_replication_role = replica; -- SYNTHETIC rows without the order and the terms they point to
+INSERT INTO chain_vaults (id, store_id, chain_id, address, factory, owner, executor, resolver, deployment_tx, deploy_block, next_block, synced_block, synced_at, state)
+  SELECT gen_random_uuid(), id, 5042002, '0x' || repeat('1', 40), '0x' || repeat('2', 40), '0x' || repeat('3', 40), '0x' || repeat('4', 40), '0x' || repeat('5', 40), '0x' || repeat('0', 64), 1, 10, 9, now(), '{"free": "10", "locked": "5"}' FROM stores WHERE name = 'SYNTHETIC 1';
+INSERT INTO escrow_orders (id, store_id, order_id, term_id, state, amount_units, block_number, updated_at)
+  SELECT gen_random_uuid(), id, gen_random_uuid(), gen_random_uuid(), 'Funded', 5, 9, now() FROM stores WHERE name = 'SYNTHETIC 1';
+SQL
+}
+# what the payment worker writes on every reading; the change under test goes into the same UPDATE, as it does in the worker
+sync_vaults="chain_vaults SET next_block = next_block + 7, synced_block = synced_block + 7, synced_at = clock_timestamp()"
+sync_orders="escrow_orders SET block_number = block_number + 7, updated_at = clock_timestamp()"
+# name, expected exit, expected text, target, changes (table SET …, separated by ;)
+during() {
+  reset; seed_vault; mkdir "$copy/prisma/migrations/29990101000000_bad"
+  tr ';' '\n' <<<"$5" | while IFS= read -r change; do echo "DO \$\$ BEGIN EXECUTE 'UPD' || \$q\$ATE $change\$q\$; END \$\$;"; done > "$copy/prisma/migrations/29990101000000_bad/migration.sql"
+  if [ "$4" = production ]; then
+    touch "$evidence/branch-check-$(cd "$copy/prisma/migrations" && cat */migration.sql | shasum -a 256 | cut -c1-16).ok"
+    heart; MAY_APPLY=1 check "$1" "$2" "$3" up production "$db" --production; still
+  else MAY_APPLY=1 check "$1" "$2" "$3" up yes "$db"; fi
+  rm -r "$copy/prisma/migrations/29990101000000_bad"
+}
+during "production: the chain reader's own columns are no difference" 0 "Dữ liệu trước và sau giống nhau" production "$sync_vaults;$sync_orders"
+during "a branch: the same columns are a difference" 1 "Bảng có thay đổi: chain_vaults escrow_orders" branch "$sync_vaults;$sync_orders"
+for change in "amount_units = 6" "released_units = 1" "refunded_units = 1" "state = 'Disputed'" "disputed_at = now()"; do
+  during "production: escrow_orders $change is found" 1 "Bảng có thay đổi: escrow_orders$" production "$sync_vaults;$sync_orders, $change"
+done
+for change in "state = jsonb_set(state::jsonb, '{free}', '\"11\"')" "state = jsonb_set(state::jsonb, '{locked}', '\"6\"')" "owner = '0x' || repeat('9', 40)" "executor = '0x' || repeat('9', 40)"; do
+  during "production: chain_vaults $change is found" 1 "Bảng có thay đổi: chain_vaults$" production "$sync_vaults, $change;$sync_orders"
+done
 n=$((n + 1)); if grep -rqE "$secret|127\.0\.0\.1|postgres(ql)?://|SYNTHETIC" "$evidence"; then fail=$((fail + 1)); echo "FAIL  evidence files hold a secret or data"; else echo "ok    evidence files hold no secret, host or data ($(ls "$evidence" | wc -l | tr -d ' ') files)"; fi
 echo "$((n - fail)) passed, $fail failed"
 [ "$fail" = 0 ]
