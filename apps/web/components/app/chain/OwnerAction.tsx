@@ -94,6 +94,7 @@ export function OwnerAction({
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [second, setSecond] = useState(false);
+  const [behind, setBehind] = useState(false);
   const busy = phase === "preparing" || phase === "code" || phase === "confirm" || phase === "check";
 
   const say = (e: unknown) => {
@@ -105,6 +106,7 @@ export function OwnerAction({
   async function prepare() {
     setPhase("preparing");
     setError(null);
+    setBehind(false);
     try {
       setPrepared(await prepareAction(signer.storeId, request()));
       setPhase("review");
@@ -118,9 +120,15 @@ export function OwnerAction({
     if (!prepared) return;
     setError(null);
     setSlow(false);
+    setBehind(false);
     try {
       const op = await signAndSend(signer, prepared, setPhase);
-      if (op.state === "CONFIRMED" && prepared.more) {
+      if (op.state === "CONFIRMED") setBehind(op.vaultBehind);
+      if (op.state === "CONFIRMED" && prepared.more && op.vaultBehind) {
+        // the first step is done; the second cannot be prepared from old figures
+        setPrepared(null);
+        setPhase("form");
+      } else if (op.state === "CONFIRMED" && prepared.more) {
         setPrepared(null);
         setSecond(true);
         await prepare();
@@ -153,6 +161,7 @@ export function OwnerAction({
     setError(null);
     setSlow(false);
     setSecond(false);
+    setBehind(false);
   }
 
   const action = prepared?.operation.action;
@@ -172,6 +181,7 @@ export function OwnerAction({
       <Drawer open={open} onClose={busy && !slow ? () => {} : close} title={title ?? label} description={order ? t("common.order", { number: order }) : undefined}>
         <div className="space-y-5 pb-6">
           {error && <p ref={bringIntoView} role="alert" className="alert-error">{error}</p>}
+          {behind && phase === "form" && <p role="status" className="rounded-xl bg-primary-light/60 px-4 py-3 text-[13.5px]">{t("wallet.stepDoneCopying")}</p>}
           {phase === "form" && (
             <>
               {children}
@@ -209,7 +219,7 @@ export function OwnerAction({
           {phase === "done" && (
             <div className="space-y-5">
               <p role="status" className="flex items-center gap-2 text-[14px] font-[580]"><CheckCircle2 size={18} className="shrink-0 text-success" />{t("wallet.done")}</p>
-              <p className="text-[13.5px] text-muted">{t("wallet.doneNext")}</p>
+              <p className="text-[13.5px] text-muted">{t(behind ? "wallet.doneCopying" : "wallet.doneNext")}</p>
               <div className="flex justify-end"><button type="button" className="btn btn-primary" onClick={close}>{t("wallet.seeNext")}</button></div>
             </div>
           )}

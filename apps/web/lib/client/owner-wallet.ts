@@ -2,6 +2,7 @@
 
 import type { W3SSdk } from "@circle-fin/w3s-pw-web-sdk";
 import type { OperationDto } from "@/lib/server/services/escrow";
+import type { CheckedOperation } from "@/lib/server/services/treasury";
 import type { ConnectResult } from "@/lib/server/services/owner-wallet";
 import { apiWrite, type ApiError } from "./api";
 
@@ -37,7 +38,7 @@ const tokenFor = () => session?.userToken;
 export const prepareAction = (storeId: string, request: unknown) => call<Prepared>("POST", `/api/v1/stores/${storeId}/treasury/prepare`, request);
 export const stepOperation = (storeId: string, id: string, body: { step: "sign" | "send" | "refused" | "cancel" | "dismiss" }) =>
   call<OperationDto & { challengeId?: string }>("PATCH", `/api/v1/stores/${storeId}/chain/operations/${id}`, body, tokenFor());
-export const checkOperation = (storeId: string, id: string) => call<OperationDto>("POST", `/api/v1/stores/${storeId}/chain/operations/${id}`, {}, tokenFor());
+export const checkOperation = (storeId: string, id: string) => call<CheckedOperation>("POST", `/api/v1/stores/${storeId}/chain/operations/${id}`, {}, tokenFor());
 
 /* ---------------- Circle's window ---------------- */
 
@@ -144,7 +145,7 @@ export async function openWallet(a: WalletAccess, onStep: (step: "code" | "creat
 
 /* ---------------- one action ---------------- */
 
-export async function signAndSend(s: OwnerSigner, p: Prepared, onStep: (step: SignStep) => void): Promise<OperationDto> {
+export async function signAndSend(s: OwnerSigner, p: Prepared, onStep: (step: SignStep) => void): Promise<CheckedOperation> {
   const { buildCalls, sameCalls, OWNER_KINDS } = await import("@stockai/chain");
   const calls = buildCalls(p.target, p.operation.action);
   if (!OWNER_KINDS.includes(p.operation.action.kind) || !sameCalls(calls, p.operation.calls)) throw new WalletError("wallet.callsDiffer");
@@ -166,14 +167,15 @@ export async function signAndSend(s: OwnerSigner, p: Prepared, onStep: (step: Si
     const op = await stepOperation(s.storeId, p.operation.id, { step: "refused" });
     if (op.state !== "SUBMITTED") throw noAnswer;
   }
-  return waitForResult(s.storeId, p.operation.id, 40);
+  // the second call is prepared from the vault's new figures, so it waits for them too
+  return waitForResult(s.storeId, p.operation.id, 40, p.more);
 }
 
-/** Asks the server, which asks the chain. Ends early when there is a result. */
-export async function waitForResult(storeId: string, id: string, tries: number): Promise<OperationDto> {
+/** Asks the server, which asks the chain. Ends early when there is a result; `withFigures` waits for the vault's new figures as well. */
+export async function waitForResult(storeId: string, id: string, tries: number, withFigures = false): Promise<CheckedOperation> {
   for (let i = 0; ; i++) {
     const op = await checkOperation(storeId, id);
-    if (op.state !== "SUBMITTED" || i >= tries) return op;
+    if ((op.state !== "SUBMITTED" && !(withFigures && op.vaultBehind)) || i >= tries) return op;
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
