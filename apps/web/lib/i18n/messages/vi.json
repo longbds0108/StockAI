@@ -1608,6 +1608,7 @@
   "link.lost": "Tin nhắn đã được tạo trước đó. Nếu chưa gửi hoặc bị thất lạc, hãy tạo liên kết mới. Liên kết cũ sẽ hết hiệu lực.",
   "link.only": "Chỉ liên kết",
   "link.reuse": "Nhắn nhà cung cấp mở lại liên kết bạn đã gửi: nó vẫn dùng được. Chỉ tạo liên kết mới khi họ làm mất.",
+  "link.revokeFollowed": "Nhà cung cấp sẽ không mở được đơn này bằng liên kết đã gửi nữa.",
   "link.sendNow": "Bước tiếp theo: gửi tin nhắn này cho nhà cung cấp",
   "loading.loading": "Đang tải",
   "money.inVault": "Trong két",

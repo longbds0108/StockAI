@@ -51,6 +51,12 @@ from the OCR invoice, once from the goods receipt); (5) cancel was allowed after
    answer with `replayed: true`. Stale, expired and revoked links return distinct codes
    (`LINK_STALE`, `LINK_EXPIRED`, `LINK_REVOKED`). `GET` never changes state; `viewCount` was removed.
    Rate limit: 60 requests per hour per token hash (in memory in M3; in PostgreSQL and also per address since ADR-004).
+   **The end of an answered link** (added 2027-01-01). The supplier follows the order with the same link after the
+   answer, so it outlives its own time. It used to do so for ever, could not be revoked, and showed the order as it was
+   at that moment, also a later draft. Now an answered link opens the order until 30 days after the delivery deadline,
+   and longer only while the vault holds money for that revision. Revoking, or making a new link, closes answered links
+   too. Once the order has another revision the link shows nothing of it (`LINK_STALE`); a repeat of the answer still
+   returns that answer.
 7. **Daily sales** run inside `withStoreLock`; a second entry for the same product and day returns
    `DAILY_SALE_EXISTS`.
 

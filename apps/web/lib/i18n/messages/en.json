@@ -1608,6 +1608,7 @@
   "link.lost": "The message was made already. If you did not send it, or it was lost, make a new link. The old one stops working.",
   "link.only": "Only the link",
   "link.reuse": "Tell the supplier to open the link you sent before: it still works. Make a new one only if they lost it.",
+  "link.revokeFollowed": "The supplier can then no longer open this order with the link you sent.",
   "link.sendNow": "Next: send this message to the supplier",
   "loading.loading": "Loading",
   "money.inVault": "In the vault",

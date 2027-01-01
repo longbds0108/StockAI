@@ -47,8 +47,11 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
   const step = (act: OrderAct, tone?: "primary" | "ghost") => <OrderStep key={act} order={ref} act={act} tone={tone} />;
   const receive = (tone: "primary" | "ghost") => <Link key="receive" href={`/app/orders/${o.id}/receive`} className={`btn btn-${tone}`}><PackageCheck size={16} aria-hidden />{t("common.receiveGoods")}</Link>;
   const report = (tone: "primary" | "ghost") => <ReportProblem key="report" storeId={access.storeId} orderId={o.id} heldText={held ? amount : null} canAsk={canAsk} tone={tone} />;
-  const link = <SupplierLinkPanel storeId={access.storeId} orderId={o.id} hasLiveLink={o.links.some((l) => l.active)} sent={o.status !== "APPROVED" && o.links.some((l) => l.usedAt !== null && l.revokedAt === null && l.revision === o.revision)} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${storeName} · ${o.number}`} flags={{ create: true, revoke: true }} />;
+  const followed = o.links.some((l) => l.usedAt !== null && l.revocable);
+  const linkPanel = (create: boolean) => <SupplierLinkPanel storeId={access.storeId} orderId={o.id} hasLiveLink={o.links.some((l) => l.active)} followed={followed} sent={o.status !== "APPROVED" && followed} contact={{ email: o.supplier.email, phone: o.supplier.phone }} subject={`${storeName} · ${o.number}`} flags={{ create, revoke: true }} />;
+  const link = linkPanel(true);
   const canLink = a.createSupplierLink || o.canLinkForEscrow;
+  const panelShown = (canLink && ["SEND_LINK", "WAIT_SUPPLIER", "WAIT_ACCEPT", "REVISE"].includes(task)) || (o.canLinkForEscrow && task === "WAIT_SHIP");
 
   function main(): React.ReactNode {
     if (!mine && task !== "WAIT_SUPPLIER" && task !== "WAIT_ACCEPT" && task !== "WAIT_DECISION") return null;
@@ -100,6 +103,8 @@ export async function OrderNow({ access, order: o, guide: g, task, storeName, em
     a.receive && g.open && task !== "RECEIVE" && task !== "RECEIVE_REST" && receive("ghost"),
     a.review && step("review"),
     o.canLinkForEscrow && task === "WAIT_SHIP" && <div key="link" className="w-full">{link}</div>,
+    // an answered link still opens the order, so it can be taken back wherever no panel for it stands already
+    o.canRevokeLink && !panelShown && <div key="revoke-link" className="w-full">{linkPanel(false)}</div>,
     a.openDispute && !g.disputeOpen && !["RELEASE", "ESCALATE", "TAKE_BACK"].includes(task) && report("ghost"),
     chain && state === "Authorized" && <EscrowStep key="revoke" {...chain} kind="REVOKE_ORDER" />,
     chain && !e?.cancelWanted && ["Funded", "Confirmed", "Shipped"].includes(state ?? "") && <EscrowStep key="propose" {...chain} kind="PROPOSE_CANCEL" />,

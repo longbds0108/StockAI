@@ -604,6 +604,8 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
       usedAt: l.usedAt?.toISOString() ?? null,
       createdAt: l.createdAt.toISOString(),
       active: !l.revokedAt && !l.usedAt && l.expiresAt.getTime() > now && l.revision === o.revision,
+      /** it may still open the order: waiting for an answer, or answered and used to follow it */
+      revocable: !l.revokedAt && l.revision === o.revision && (l.usedAt !== null || l.expiresAt.getTime() > now),
     })),
     receipts: o.receipts.map((r) => ({
       id: r.id,
@@ -646,6 +648,7 @@ export async function getOrder(access: StoreAccess, orderId: string, tx?: Tx) {
     actions: availableActions(status, access, o.receipts.length > 0),
     /** in an Arc Testnet store the supplier also confirms and ships on the chain, through a link that only shows the order */
     canLinkForEscrow: o.escrowOrders.length > 0 && hasPermission(access, "order.supplierLink"),
+    canRevokeLink: hasPermission(access, "order.supplierLink") && o.links.some((l) => l.usedAt !== null && !l.revokedAt && l.revision === o.revision),
     isOpen: isOpen(status),
     // the owner approves exactly this content: the server sends the hash, the approve call must echo it
     contentHash: contentHash(contentOf(o)),

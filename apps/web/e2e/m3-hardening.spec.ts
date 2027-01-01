@@ -76,7 +76,7 @@ async function approvedAndConfirmed(page: Page, qty: number, sku: string) {
   const token = (link.data.url as string).split("#").pop()!;
   const answered = await call(req, origin, "POST", "/api/v1/supplier-links", { decision: "CONFIRMED" }, undefined, token);
   expect(answered.status).toBe(200);
-  return { storeId, origin, orderId, productId: product.data.id as string };
+  return { storeId, origin, orderId, token, productId: product.data.id as string };
 }
 
 test("evidence (M3, SYNTHETIC): a photo is uploaded from the order page, recorded with its hash, and can be opened", async ({ page }) => {
@@ -94,6 +94,24 @@ test("evidence (M3, SYNTHETIC): a photo is uploaded from the order page, recorde
   await expect(page.getByRole("link", { name: "Tải về" }).first()).toBeVisible();
   await expect(page.getByText(/sha256 [0-9a-f]{16}/).first()).toBeVisible();
   await expect(page.getByText(/hash bản ghi [0-9a-f]{16}/).first()).toBeVisible();
+});
+
+test("supplier link (SYNTHETIC): the answered link still opens the order, until the store takes it back", async ({ page }) => {
+  const { orderId, token } = await approvedAndConfirmed(page, 5, "LK-1");
+  const supplierPage = await page.context().browser()!.newContext({ locale: "vi-VN" }).then((c) => c.newPage());
+  await supplierPage.goto(`/supplier#${token}`);
+  await expect(supplierPage.getByText("Bạn có thể mở lại liên kết này để xem đơn.")).toBeVisible();
+
+  await page.goto(`/app/orders/${orderId}`);
+  await page.getByTestId("order-more").locator("summary").first().click();
+  await page.getByRole("button", { name: "Thu hồi liên kết đang dùng" }).click();
+  await expect(page.getByText("Đã thu hồi liên kết")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thu hồi liên kết đang dùng" })).toHaveCount(0);
+
+  await supplierPage.reload();
+  await expect(supplierPage.getByText("Bạn có thể mở lại liên kết này để xem đơn.")).toHaveCount(0);
+  await expect(supplierPage.getByText("LK-1")).toHaveCount(0);
+  await supplierPage.context().close();
 });
 
 test("review (M3, SYNTHETIC): a partly received order goes under review, blocks receiving, and resumes", async ({ page }) => {

@@ -1,3 +1,4 @@
+import { HOLDS_ESCROW } from "@stockai/chain/states";
 import { AppError, isUiLanguage, languageOf } from "@stockai/shared";
 import { isUniqueViolation } from "@stockai/db";
 import { getDb } from "../db";
@@ -15,7 +16,8 @@ import { storeI18n } from "../text";
 
 /**
  * Supplier confirmation without an account (spec 6.1, B4). A link is a bearer token: it proves possession of the
- * link, not identity. It is scoped to one order and one revision, expires, can be revoked, and can be used once.
+ * link, not identity. It is scoped to one order and one revision, expires, can be revoked, and can be answered once.
+ * An answered link still shows that order, with an end of its own (stillFollowed), and can be revoked as well.
  * The supplier's answer is stored with its source. The owner's phone or Zalo answer is stored separately.
  */
 
@@ -93,8 +95,8 @@ export async function createSupplierLink(access: StoreAccess, orderId: string, i
     // later links only follow an escrow: the supplier confirms and ships on the chain from the same page
     const escrow = o.status === "APPROVED" ? 0 : await tx.escrowOrder.count({ where: { storeId: access.storeId, orderId: o.id, term: { orderRevision: o.revision } } });
     if (o.status !== "APPROVED" && escrow === 0) throw new AppError("INVALID_TRANSITION", "A confirmation link can be created only for an approved order", { status: o.status });
-    // one live link per order: creating a new one revokes the old ones
-    await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
+    // one live link per order: creating a new one revokes the old ones, answered or not
+    await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null }, data: { revokedAt: new Date() } });
     const token = newLinkToken();
     const expiresAt = new Date(Date.now() + hours * 3_600_000);
     const link = await tx.supplierLink.create({
@@ -120,7 +122,7 @@ export async function revokeSupplierLinks(access: StoreAccess, orderId: string, 
   if (!isUuid(orderId)) throw new AppError("NOT_FOUND", "Order not found");
   return getDb().$transaction(async (tx) => {
     const o = await loadOrder(tx, access.storeId, orderId);
-    const res = await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null, usedAt: null }, data: { revokedAt: new Date() } });
+    const res = await tx.supplierLink.updateMany({ where: { orderId: o.id, storeId: access.storeId, revokedAt: null }, data: { revokedAt: new Date() } });
     await recordAudit(tx, { storeId: access.storeId, actorId: access.userId, action: "supplier_link.revoke", resource: "purchase_order", resourceId: o.id, after: { revoked: res.count }, requestId });
     return { revoked: res.count };
   });
@@ -128,12 +130,32 @@ export async function revokeSupplierLinks(access: StoreAccess, orderId: string, 
 
 /* ---------------- public side (no session) ---------------- */
 
+/** how long after the delivery deadline an answered link still shows the order */
+const FOLLOW_AFTER_MS = 30 * 86_400_000;
+
+/**
+ * An answered link stays open past its own time, because the supplier follows the order with it: until 30 days after the
+ * delivery deadline, and as long as the money of this very revision is held in the vault.
+ */
+async function stillFollowed(link: { storeId: string; orderId: string; revision: number; order: { revision: number; deliveryDeadline: Date } }): Promise<boolean> {
+  if (link.order.revision !== link.revision) return false;
+  if (Date.now() < link.order.deliveryDeadline.getTime() + FOLLOW_AFTER_MS) return true;
+  return (await getDb().escrowOrder.count({ where: { storeId: link.storeId, orderId: link.orderId, state: { in: [...HOLDS_ESCROW] }, term: { orderRevision: link.revision } } })) > 0;
+}
+
 export async function findLink(token: string) {
   if (!/^[A-Za-z0-9_-]{30,80}$/.test(token)) throw new AppError("LINK_INVALID", "This link is not valid");
-  const link = await getDb().supplierLink.findUnique({ where: { tokenHash: hashLinkToken(token) } });
+  const link = await getDb().supplierLink.findUnique({ where: { tokenHash: hashLinkToken(token) }, include: { order: { select: { revision: true, deliveryDeadline: true } } } });
   if (!link) throw new AppError("LINK_INVALID", "This link is not valid");
   if (link.revokedAt) throw new AppError("LINK_REVOKED", "This link was cancelled by the store");
-  if (link.expiresAt.getTime() <= Date.now() && !link.usedAt) throw new AppError("LINK_EXPIRED", "This link has expired");
+  if (link.expiresAt.getTime() <= Date.now() && !(link.usedAt && (await stillFollowed(link)))) throw new AppError("LINK_EXPIRED", "This link has expired");
+  return link;
+}
+
+/** For everything but the answer itself: the link stands for the order as it was sent, never for a later version. */
+export async function findCurrentLink(token: string) {
+  const link = await findLink(token);
+  if (link.order.revision !== link.revision) throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
   return link;
 }
 
@@ -146,7 +168,7 @@ async function previousAnswer(linkId: string) {
 
 /** What the supplier sees. Only this order; the store is named only as the sender of the order. */
 export async function viewSupplierLink(token: string) {
-  const link = await findLink(token);
+  const link = await findCurrentLink(token);
   const db = getDb();
   const order = await db.purchaseOrder.findUniqueOrThrow({
     where: { id: link.orderId },
@@ -156,7 +178,6 @@ export async function viewSupplierLink(token: string) {
   const region = supplierRegion(store, order.supplier);
   // read-only: a GET never changes state (link previews and crawlers fetch this page too)
   const answer = link.usedAt ? await previousAnswer(link.id) : null;
-  const stale = order.revision !== link.revision;
   const view = {
     number: order.number,
     storeName: store.name,
@@ -178,7 +199,7 @@ export async function viewSupplierLink(token: string) {
     ...amountOut("shippingFee", order.shippingFeeMinor),
     ...amountOut("total", order.totalMinor),
   };
-  const escrow = stale ? null : await supplierEscrow(link.storeId, order.id);
+  const escrow = await supplierEscrow(link.storeId, order.id);
   /** this store holds the money first, so the supplier waits for that before sending goods */
   const holdsFirst = store.mode === "ARC_TESTNET";
   /** did the supplier prove where the money goes? Only that: this link never shows or changes an address (ADR-006 section 7). Null: not paid through a vault */
@@ -186,7 +207,7 @@ export async function viewSupplierLink(token: string) {
     : escrow || (await db.supplierWallet.count({ where: { storeId: link.storeId, supplierId: order.supplierId, status: "VERIFIED" } })) > 0 ? ("PROVED" as const) : ("NEEDED" as const);
   if (answer) return { state: "ANSWERED" as const, answer, region, holdsFirst, wallet, order: view, escrow };
   if (escrow) return { state: "FOLLOW" as const, answer: null, region, holdsFirst, wallet, order: view, escrow };
-  if (stale || order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
+  if (order.status !== "APPROVED") throw new AppError("LINK_STALE", "This order changed after the link was made. Ask the store for a new link.");
   return { state: "OPEN" as const, answer: null, region, holdsFirst, wallet, order: view, escrow: null };
 }
 

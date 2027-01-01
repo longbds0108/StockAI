@@ -12,7 +12,7 @@ import { ErrorBox, Labeled } from "./shared";
 type LinkInfo = { url: string; zaloText: string; expiresAt: string } | null;
 
 /** One press makes the confirmation link and the message around it; the person sends it from their own phone or mail. */
-export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subject, sent, flags }: { /** the supplier already answered through a link, which still opens this order */ sent?: boolean; storeId: string; orderId: string; hasLiveLink: boolean; contact: { email: string | null; phone: string | null }; subject: string; flags: { create: boolean; revoke: boolean } }) {
+export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subject, sent, followed, flags }: { /** an answered link of this revision still opens the order */ followed?: boolean; /** the supplier already answered through a link, which still opens this order */ sent?: boolean; storeId: string; orderId: string; hasLiveLink: boolean; contact: { email: string | null; phone: string | null }; subject: string; flags: { create: boolean; revoke: boolean } }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -85,10 +85,13 @@ export function SupplierLinkPanel({ storeId, orderId, hasLiveLink, contact, subj
         </div>
       )}
       {flags.create && (info ? null : again ? <><p className="text-[13px] leading-relaxed text-muted">{t(sent ? "link.reuse" : "link.lost")}</p>{make}</> : make)}
-      {flags.revoke && hasLiveLink ? (
-        <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={revoke}>
-          {t("orders.revokeTheCurrentLink")}
-        </button>
+      {flags.revoke && (hasLiveLink || followed) ? (
+        <div className="space-y-1.5">
+          <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={revoke}>
+            {t("orders.revokeTheCurrentLink")}
+          </button>
+          {followed && <p className="hint">{t("link.revokeFollowed")}</p>}
+        </div>
       ) : null}
     </div>
   );

@@ -559,6 +559,31 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
     expect(lines.join("\n")).not.toContain("FAKE");
   });
 
+  it("the supplier's answered link stays open while the money is held, then ends; the store can take it back before", async () => {
+    const o = await funded(10_000);
+    const { viewSupplierLink, revokeSupplierLinks } = await import("@/lib/server/services/supplier-links");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 200 * DAY });
+    try {
+      expect(await viewSupplierLink(o.token)).toMatchObject({ state: "ANSWERED", escrow: { state: "Funded" } });
+      await act(supplierWallet, { kind: "REJECT_ORDER", id: o.chainId });
+      expect(await refreshSupplierEscrow(o.token)).toMatchObject({ state: "Refunded" });
+      await expectCode(viewSupplierLink(o.token), "LINK_EXPIRED");
+    } finally {
+      vi.useRealTimers();
+    }
+    const other = await funded(10_000);
+    expect(await revokeSupplierLinks(access, other.id)).toEqual({ revoked: 1 });
+    await expectCode(declareShipment(other.token, { trackingNumber: "VN-77" }), "LINK_REVOKED");
+    await expectCode(refreshSupplierEscrow(other.token), "LINK_REVOKED");
+    // the store can give the supplier another one
+    const fresh = (await createSupplierLink(access, other.id, {})).url.split("#")[1]!;
+    expect(await viewSupplierLink(fresh)).toMatchObject({ state: "FOLLOW", escrow: { state: "Funded" } });
+    await act(supplierWallet, { kind: "REJECT_ORDER", id: other.chainId });
+    await refreshSupplierEscrow(fresh);
+    // nothing of these two stays in the budget of the tests below
+    for (const { id } of [o, other]) await cancelOrder(access, id, "declined on the chain", (await getOrder(access, id)).version);
+  });
+
   it("frozen: nothing new is authorized, and the free balance can still leave to the owner's wallet", async () => {
     const o = await orderReady();
     expect((await sign({ kind: "FREEZE" })).state).toBe("CONFIRMED");

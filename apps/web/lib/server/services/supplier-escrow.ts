@@ -7,7 +7,7 @@ import { getDb } from "../db";
 import { proofHashOf } from "../procurement/evidence";
 import { recordAudit } from "./audit";
 import { latestTerm } from "./escrow";
-import { findLink } from "./supplier-links";
+import { findCurrentLink } from "./supplier-links";
 
 /**
  * The supplier's side of an escrow, on the page of the order link. The supplier signs with an ordinary wallet of
@@ -51,14 +51,14 @@ export async function supplierEscrow(storeId: string, orderId: string, live = fa
 export type SupplierEscrowDto = NonNullable<Awaited<ReturnType<typeof supplierEscrow>>>;
 
 export async function refreshSupplierEscrow(token: string) {
-  const link = await findLink(token);
+  const link = await findCurrentLink(token);
   const vault = await getDb().chainVault.findUnique({ where: { storeId: link.storeId }, select: { id: true } });
   if (vault) await onChain((c) => syncVault(getDb(), c, vault.id, { maxChunks: 3 }));
   return supplierEscrow(link.storeId, link.orderId, true);
 }
 
 export async function declareShipment(token: string, input: { trackingNumber?: unknown; note?: unknown }, requestId?: string) {
-  const link = await findLink(token);
+  const link = await findCurrentLink(token);
   const trackingNumber = typeof input.trackingNumber === "string" ? input.trackingNumber.trim().slice(0, 80) : "";
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) || null : null;
   if (trackingNumber.length < 3) throw new AppError("VALIDATION_FAILED", "Enter the tracking number or the delivery note number", [{ path: "trackingNumber", message: "Required" }]);
