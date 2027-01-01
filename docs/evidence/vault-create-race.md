@@ -20,9 +20,16 @@ Trên trình duyệt (`dispute.spec.ts`): giữ khóa dòng két để không ai
 
 ## Kết quả
 
-`pnpm lint`, `pnpm typecheck`, `pnpm build` đạt. `pnpm test`: 753 đạt, 0 hỏng, 2 bỏ qua (đo tốc độ).
+Trên `8e3f6ae`, ngày 01/01/2027, máy cá nhân:
 
-Chạy `pnpm test:e2e:arc` 20 lần liên tiếp và `pnpm test:e2e`: đang chạy khi commit này được đưa lên, kết quả ghi ở commit sau.
+- `pnpm test:e2e:arc` 20 lần liên tiếp: **20 đạt, 0 hỏng** (mỗi lần 2 bài, 257 đến 292 giây). Không thêm retry hay timeout.
+- `pnpm test:e2e`: 115 đạt, 0 hỏng.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build` đạt.
+- `pnpm test` lần đầu: 753 đạt, 0 hỏng, 2 bỏ qua (đo tốc độ). Chạy lại sau 20 lần trên: **4 hỏng** trong `chain.test.ts`.
+
+Nguyên nhân 4 bài hỏng: lỗi của bài test mới, không phải của code thanh toán. `vault-copy.test.ts` để lại một việc trả tiền chưa xong trong database test, trỏ tới chuỗi khối đã tắt. Vitest đổi thứ tự tệp theo thời gian chạy lần trước; khi tệp này chạy trước, worker giả lập trong `chain.test.ts` lấy phải việc đó và hết lượt thử. Ép thứ tự này thì hỏng đúng 4 bài ấy. Giờ `vault-copy.test.ts` tự xóa việc của nó; `chain.test.ts` giữ nguyên. Ba thứ tự khác nhau của ba tệp về két: mỗi lần 36 đạt.
+
+Sau bản sửa test đó, chạy lại: lint, typecheck, build đạt; `pnpm test` 753 đạt, 0 hỏng, 2 bỏ qua. Không chạy lại hai bộ trình duyệt vì chỉ một tệp test Vitest thay đổi.
 
 ## Giới hạn đã biết
 

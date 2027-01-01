@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Address, Hex } from "viem";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { settleOperation, syncVault } from "@stockai/chain/db";
+import { FUND_JOB, settleOperation, syncVault } from "@stockai/chain/db";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
 import type { Db } from "@stockai/db";
 import type { Actor } from "@/lib/server/auth/actor";
@@ -122,6 +122,8 @@ describe.skipIf(!localChainReady())("the worker confirmed first, and has not cop
   afterAll(async () => {
     chain?.stop();
     await worker?.$disconnect();
+    // the order authorized here is never paid, and its chain is gone: a later file's worker must not find the job
+    if (storeId) await getDb().outboxJob.deleteMany({ where: { storeId, type: FUND_JOB } });
     for (const k of ENV) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
     resetEnvCacheForTests();
   });
