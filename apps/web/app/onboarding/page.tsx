@@ -4,8 +4,10 @@ import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/marketing/Logo";
 import { CreateStoreForm } from "@/components/app/CreateStoreForm";
+import { InvitationsNotice } from "@/components/app/InvitationsNotice";
 import { getActor } from "@/lib/server/auth/actor";
 import { getEnv } from "@/lib/server/env";
+import { listMyInvitations } from "@/lib/server/services/invitations";
 import { listMyStores } from "@/lib/server/services/stores";
 
 export const generateMetadata = pageTitle("onboarding.createAStorePageTitle");
@@ -24,6 +26,7 @@ export default async function OnboardingPage() {
           <Logo />
           <LanguageToggle language={language} label={t("region.language")} />
         </div>
+        <InvitationsNotice invitations={await listMyInvitations(actor)} className="mt-8" goTo="/app/dashboard" />
         <div className="app-card mt-8 p-7 sm:p-8">
           <p className="text-[13px] font-[600] text-primary">{t("onboarding.step12")}</p>
           <h1 className="heading mt-1 text-[1.75rem]">{t("onboarding.createYourStore")}</h1>

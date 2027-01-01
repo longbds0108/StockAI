@@ -11,6 +11,7 @@ import { hitIpRateLimit, hitRateLimit } from "../rate-limit";
 import { putDevCode } from "./dev-mailbox";
 import { countedAs, rememberDevice } from "./device";
 import { sendSignInEmail } from "./email";
+import { googleMayEnter } from "./google";
 
 /** A sign-in code is short, so it lives briefly; how often it may be tried is limited in email-code.ts. */
 export const CODE_LIFE_S = 10 * 60;
@@ -70,7 +71,10 @@ const config = (): NextAuthConfig => {
     // two ways in and no others: a code by email, and Google (ADR-009)
     providers: [
       emailProvider(),
-      ...(googleEnabled() ? [Google({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })] : []),
+      ...(googleEnabled() ? [
+        // linking by address is "dangerous" without a check of its own: the signIn callback below makes it (google.ts)
+        Google({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, allowDangerousEmailAccountLinking: true }),
+      ] : []),
     ],
     events: {
       // runs once per successful sign-in, with a code and with Google alike
@@ -79,7 +83,11 @@ const config = (): NextAuthConfig => {
       },
     },
     callbacks: {
-      async signIn({ user, email }) {
+      async signIn({ user, email, account, profile }) {
+        if (account?.provider === "google") {
+          const may = await googleMayEnter(account, profile);
+          return may === "use-code" ? "/login?error=GoogleUseCode" : may === "yes";
+        }
         if (!email?.verificationRequest) return true;
         return !user.email || (await tooManyCodes(user.email)) ? "/login?error=EmailSignin" : true;
       },

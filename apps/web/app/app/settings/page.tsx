@@ -9,6 +9,7 @@ import { signOut } from "@/lib/server/auth/auth";
 import { hasPermission, requireStoreAccess } from "@/lib/server/permissions/access";
 import { LanguageSwitch } from "@/components/app/RegionFields";
 import { StoreRegionForm } from "@/components/app/StoreRegionForm";
+import { listInvitations } from "@/lib/server/services/invitations";
 import { listMembers } from "@/lib/server/services/members";
 import { MODE_LABEL, ROLE_LABEL } from "@/lib/i18n/labels";
 import { Glide } from "@/components/ui/Glide";
@@ -42,6 +43,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tab = TABS.find((x) => x.key === raw) ?? TABS[0]!;
   const canSeeMembers = hasPermission(access, "members.read");
   const members = tab.key === "team" && canSeeMembers ? await listMembers(access) : [];
+  const invitations = tab.key === "team" && canSeeMembers ? await listInvitations(access) : [];
   const accounts = tab.key === "security" ? await getDb().account.findMany({ where: { userId: actor.userId }, select: { provider: true } }) : [];
   const methods = [
     t("settings.emailCode"),
@@ -91,7 +93,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
             <div className="px-5 pb-5 sm:px-6">
               {canSeeMembers ? (
-                <MembersPanel storeId={store.id} members={members} canManage={hasPermission(access, "members.manage")} />
+                <MembersPanel storeId={store.id} members={members} invitations={invitations} canManage={hasPermission(access, "members.manage")} />
               ) : (
                 <p className="py-5 text-[13.5px] text-muted">{t("settings.onlyTheStoreOwnerAndManagers")}</p>
               )}

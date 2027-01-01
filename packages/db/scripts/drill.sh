@@ -24,7 +24,18 @@ cmp -s "$tmp/a" "$tmp/b" || { diff "$tmp/a" "$tmp/b" | head; fail "restored cont
 echo "PASS restore: $(wc -l < "$tmp/a" | tr -d ' ') tables identical, $(awk -F'|' '{s+=$2} END {print s}' "$tmp/a") rows"
 if RESTORE_URL="$target" "$here/restore.sh" "$file" 2>/dev/null; then fail "restored over existing tables"; else echo "PASS restore refuses a database that is not empty"; fi
 
-# Links for the resolver. The newest migration, so it is undone first: only its own table goes.
+# Invitations to a store. The newest migration: only its own table goes, and who accepted stays a member.
+invites=20270101090000_store_invitations
+besides_invites() { fingerprint "$target" | grep -vE '^(store_invitations|_prisma_migrations)\|'; }
+besides_invites > "$tmp/before"
+psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q -f "$here/../prisma/rollback/$invites.down.sql"
+[ "$(psql "$target" -Atc "SELECT to_regclass('public.store_invitations') IS NULL")" = "t" ] || fail "rollback left the table behind"
+(cd "$here/.." && DATABASE_URL="$target" DIRECT_URL="$target" pnpm exec prisma migrate deploy >/dev/null)
+besides_invites > "$tmp/after"
+cmp -s "$tmp/before" "$tmp/after" || { diff "$tmp/before" "$tmp/after" | head; fail "other data changed by rollback and re-apply"; }
+echo "PASS rollback of $invites and re-apply: everything else unchanged"
+
+# Links for the resolver: only its own table goes.
 links=20261231090000_resolver_links
 undo_links() { psql "$target" -v ON_ERROR_STOP=1 --single-transaction -q -f "$here/../prisma/rollback/$links.down.sql"; }
 besides_links() { fingerprint "$target" | grep -vE '^(resolver_links|_prisma_migrations)\|'; }

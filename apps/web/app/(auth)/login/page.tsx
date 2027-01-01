@@ -11,6 +11,8 @@ const ERRORS: Record<string, string> = {
   Verification: "auth.codeWrong",
   EmailSignin: "auth.codeNotSent",
   AccessDenied: "auth.thisAccountIsNotAllowedTo",
+  GoogleUseCode: "auth.googleUseCode",
+  OAuthAccountNotLinked: "auth.googleUseCode",
 };
 
 async function emailSignIn(formData: FormData) {
