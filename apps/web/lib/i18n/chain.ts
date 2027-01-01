@@ -33,6 +33,7 @@ export const REFUSAL_TEXT = keys("chain.no", [
 export const OUTCOME_TEXT: Record<string, string> = {
   NOT_SEEN: "chain.err.NOT_SEEN", NO_RECEIPT: "chain.err.NOT_SEEN", REVERTED: "chain.err.REVERTED",
   AMOUNT_MISMATCH: "chain.err.MISMATCH", STATE_MISMATCH: "chain.err.MISMATCH", SUPPLIER_MISMATCH: "chain.err.MISMATCH", TERMS_MISMATCH: "chain.err.MISMATCH", WRONG_CALL: "chain.err.MISMATCH", WRONG_SIGNER: "chain.err.MISMATCH",
+  STORE_HAS_ANOTHER_VAULT: "chain.err.MISMATCH", VAULT_OF_ANOTHER_STORE: "chain.err.MISMATCH",
   PROVIDER_STUCK: "chain.err.PROVIDER_STUCK", NOT_APPROVED: "chain.err.NOT_APPROVED", REFUSED_BY_PROVIDER: "chain.err.REFUSED_BY_PROVIDER", WAITING_FOR_RECEIPT: "chain.err.WAITING", NO_ANSWER: "chain.err.WAITING", NOT_AUTHORIZED_YET: "chain.err.WAITING", TOO_MANY_ATTEMPTS: "chain.err.TOO_MANY_ATTEMPTS", REPLACED: "chain.err.REPLACED",
 };
 /** The worker stores "CODE" or "REFUSED:ErrorName"; both have a readable text. */

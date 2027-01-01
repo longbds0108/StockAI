@@ -357,9 +357,9 @@ export async function advanceOperation(access: StoreAccess, id: string, input: {
 }
 
 /** Looks the operation up on the chain, then copies the vault. The browser's word is never enough. */
-export async function checkOperation(access: StoreAccess, id: string, userToken: string | null = null) {
+export async function checkOperation(access: StoreAccess, id: string, userToken: string | null = null): Promise<CheckedOperation> {
   requireManage(access);
-  const op = await loadOperation(access, id);
+  let op = await loadOperation(access, id);
   const config = requireChainConfig();
   if (await hitRateLimit(`chain-check:${access.storeId}`, 240, 10 * 60 * 1000)) throw new AppError("RATE_LIMITED", "Too many requests");
   if (OPERATION_OPEN.has(op.state) || op.state === "NEEDS_REVIEW") {
@@ -367,13 +367,50 @@ export async function checkOperation(access: StoreAccess, id: string, userToken:
     // Circle gave up before anything reached the network: there is no transaction to wait for
     if (seen?.state && !seen.txHash && CIRCLE_ENDED_BADLY.includes(seen.state)) {
       await getDb().chainOperation.updateMany({ where: { id: op.id, txHash: null, state: { in: ["SUBMITTED", "NEEDS_REVIEW"] } }, data: { state: "FAILED", lastError: "REFUSED_BY_PROVIDER", settledAt: new Date() } });
-      return operationOut(await loadOperation(access, id), config.rpcUrl);
+      return { ...operationOut(await loadOperation(access, id), config.rpcUrl), vaultBehind: false };
     }
-    await onChain((c) => settleOperation(getDb(), c, op.id, config.factory));
-    const vault = await getDb().chainVault.findUnique({ where: { storeId: access.storeId }, select: { id: true } });
-    if (vault) await onChain((c) => syncVault(getDb(), c, vault.id, { maxChunks: 3 }));
+    const failed = await onChain((c) => settleOperation(getDb(), c, id, config.factory)).then(() => null, (e: unknown) => ({ e }));
+    op = await loadOperation(access, id);
+    // the payment worker may have found the result in the meantime: then our own failed look does not matter
+    if (failed && op.state !== "CONFIRMED") throw failed.e;
+    if (op.state !== "CONFIRMED") {
+      const vault = await getDb().chainVault.findUnique({ where: { storeId: access.storeId }, select: { id: true } });
+      if (vault) await onChain((c) => syncVault(getDb(), c, vault.id, { maxChunks: 3 }));
+    }
   }
-  return operationOut(await loadOperation(access, id), config.rpcUrl);
+  return { ...operationOut(op, config.rpcUrl), vaultBehind: op.state === "CONFIRMED" && !(await copyVaultUpTo(access.storeId, op.blockNumber!)) };
+}
+/** `vaultBehind`: the action is done, but the figures of the vault and its orders in the database are from before it. */
+export type CheckedOperation = OperationDto & { vaultBehind: boolean };
+
+/** the answer "done" does not wait longer than this for the new figures; the payment worker copies them as well */
+const COPY_WAIT_MS = 6_000;
+/**
+ * The result of an operation and the vault's new figures are stored one after the other, and the payment worker may be
+ * between the two. Reads the chain only if the copy is missing or older than this block. Never throws for the chain: a
+ * late copy takes nothing away from what is already confirmed.
+ */
+async function copyVaultUpTo(storeId: string, block: bigint): Promise<boolean> {
+  const read = () => getDb().chainVault.findUnique({ where: { storeId }, select: { id: true, syncedBlock: true } });
+  const upToDate = (v: Awaited<ReturnType<typeof read>>) => v === null || (v.syncedBlock !== null && v.syncedBlock >= block);
+  const vault = await read();
+  if (upToDate(vault)) return true;
+  let timer: NodeJS.Timeout | undefined;
+  const copy = onChain((c) => syncVault(getDb(), c, vault!.id, { maxChunks: 3 })).catch(() => undefined); // onChain has logged it
+  await Promise.race([copy, new Promise((r) => { timer = setTimeout(r, COPY_WAIT_MS); })]);
+  clearTimeout(timer);
+  return upToDate(await read());
+}
+
+/** The newest confirmed operation that the stored figures do not contain yet, for the one who may ask for them again. */
+export async function operationAheadOfVault(access: StoreAccess): Promise<string | null> {
+  if (!hasPermission(access, "treasury.manage")) return null;
+  const vault = await vaultRecord(access.storeId);
+  if (!vault) return null;
+  const op = await getDb().chainOperation.findFirst({
+    where: { storeId: access.storeId, state: "CONFIRMED", ...(vault.syncedBlock === null ? {} : { blockNumber: { gt: vault.syncedBlock } }) }, orderBy: { blockNumber: "desc" }, select: { id: true },
+  });
+  return op?.id ?? null;
 }
 
 /** Reads the chain now: open operations of this store, new events and balances. */

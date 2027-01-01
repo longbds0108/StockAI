@@ -234,6 +234,10 @@ The browser stores the operation's hash **before** sending it. If the tab closes
 
 If 1 or 2 cannot be answered, the operation stays `SUBMITTED`. If 3 fails, it is `FAILED`. If 4 to 7 fail, it is `NEEDS_REVIEW`, with no paid badge.
 
+**Two sides store the same result** (added 2027-01-01). The page and the payment worker may settle one operation at the same moment. A new vault is inserted with `ON CONFLICT DO NOTHING` and read back in the same transaction; only the side that changes the operation's state writes the audit entry. The operation is `CONFIRMED` only if the row read back has this store **and** this address. Otherwise it is `NEEDS_REVIEW`: `STORE_HAS_ANOTHER_VAULT`, or `VAULT_OF_ANOTHER_STORE`.
+
+**Done, and the figures are late** (added 2027-01-01). The result of an operation and the vault's new figures are stored one after the other. Whoever asks for the result of a `CONFIRMED` operation also gets `vaultBehind`: the server compares `chain_vaults.synced_block` with the operation's block and reads the chain only if the copy is missing or older, for at most 6 seconds. If that fails, the operation stays `CONFIRMED`, the page says that it is done and that the figures are being updated, and it asks again by itself (after 2 seconds, then at growing intervals up to 30). The limit on requests and the permission are the same as before.
+
 **What the owner signs.** The browser builds the call itself from the fields on the screen and compares it with the server's. If they differ, it stops. The passkey prompt cannot show the details, so the screen before it shows supplier, address, amount, network and deadlines.
 
 **Supplier's address**

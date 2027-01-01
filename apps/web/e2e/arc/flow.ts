@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -215,3 +216,25 @@ export const openLink = async (page: Page, url: string) => {
   await page.goto("about:blank");
   await page.goto(url);
 };
+
+/**
+ * Nobody can store new figures of this store's vault until the returned function is called: not the page, not the
+ * payment worker. Reading and new requests go on. This is how "the action is done, the figures are not here yet" is held still.
+ */
+export async function holdVaultFigures(storeId: string): Promise<() => Promise<void>> {
+  const url = process.env.E2E_DATABASE_URL!.split("?")[0]!;
+  if (!/e2e/.test(url)) throw new Error("not the E2E database");
+  const psql = spawn("psql", [url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"], { stdio: ["pipe", "pipe", "inherit"] });
+  const ended = new Promise<void>((r) => psql.once("exit", () => r()));
+  const locked = new Promise<void>((resolve, reject) => {
+    psql.stdout.on("data", (d: Buffer) => d.toString().includes("held") && resolve());
+    psql.once("error", reject);
+    void ended.then(() => reject(new Error("psql ended before the row was locked")));
+  });
+  psql.stdin.write(`BEGIN; SELECT 'held' FROM chain_vaults WHERE store_id = '${storeId}' FOR NO KEY UPDATE;\n`);
+  await locked;
+  return async () => {
+    psql.stdin.end("ROLLBACK;\n");
+    await ended;
+  };
+}

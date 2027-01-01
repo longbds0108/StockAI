@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addBrowserWallet, agreeOrder, draftOrder, fits, newArcStore, openLink, openTreasury, orderState, proveSupplierWallet, refusal, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
+import { addBrowserWallet, agreeOrder, draftOrder, fits, holdVaultFigures, newArcStore, openLink, openTreasury, orderState, proveSupplierWallet, refusal, setLimits, shot, sign, simulateCircle, usdcOf, waitForState } from "./flow";
 import { RESOLVER, SUPPLIER } from "./keys";
 
 /** What goes wrong, on a phone: a supplier who refuses, a short delivery, a decision, and a frozen vault. LOCAL CHAIN, SYNTHETIC. */
@@ -114,6 +114,30 @@ test("negative flows (LOCAL CHAIN, SYNTHETIC): refusal refunds, a short delivery
     await page.getByRole("button", { name: "Kiểm tra thanh toán" }).click();
     await expect(page.getByText(/Khớp hoàn toàn với/)).toBeVisible();
     await shot(page, "14-treasury-frozen-mobile");
+  });
+  await test.step("done on the chain, and the figures are late: the page says so and brings itself up to date", async () => {
+    // still the page of the step before: its wallet is open, so no other code is asked for
+    const late = page.getByText("Giao dịch đã xong. Số liệu trên trang đang được cập nhật");
+    const vault = page.getByRole("region", { name: "Két USDC được bảo vệ" });
+    await expect(vault).toContainText("Đang đóng băng");
+    await expect(late).toHaveCount(0);
+    await page.getByText("Chi tiết kỹ thuật và dừng khẩn cấp").click();
+    const release = await holdVaultFigures(storeId);
+    try {
+      await sign(page, "Mở đóng băng");
+      await expect(late).toBeVisible();
+      await expect(vault).toContainText("Đang đóng băng");
+      // it is not tied to the page where the action was
+      await page.goto("/app/dashboard");
+      await expect(late).toBeVisible();
+      await page.goto("/app/treasury");
+      await expect(late).toBeVisible();
+    } finally {
+      await release();
+    }
+    // nobody reloads the page; it asks again at least every 30 seconds
+    await expect(late).toHaveCount(0, { timeout: 60_000 });
+    await expect(vault).toContainText("Đang hoạt động");
   });
   await supplierContext.close();
   await resolverContext.close();

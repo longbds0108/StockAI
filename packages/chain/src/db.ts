@@ -117,11 +117,13 @@ export async function settleOperation(db: Db, client: ChainClient, operationId: 
     txHash = await findTransaction(client, { ...asked, fromBlock: await lookBack(client, op.submittedAt!), claimed: new Set(others.map((o) => o.txHash!.toLowerCase())) });
   }
   const result = await verifyAction(client, { ...asked, txHash });
-  const finish = async (state: "CONFIRMED" | "FAILED" | "NEEDS_REVIEW", more: Prisma.ChainOperationUpdateManyMutationInput & { vaultId?: string }, extra?: (tx: Tx) => Promise<string | void>) => {
+  type Ending = { state: "CONFIRMED" | "FAILED" | "NEEDS_REVIEW"; txHash?: string; blockNumber?: bigint; settledAt?: Date; lastError?: string | null; vaultId?: string };
+  /** `extra` writes what belongs to the result in the same transaction; what it finds there can still change the result */
+  const finish = async (state: Ending["state"], more: Omit<Ending, "state">, extra?: (tx: Tx) => Promise<Partial<Ending> | void>) => {
     await db.$transaction(async (tx) => {
-      const vaultId = await extra?.(tx);
-      const { count } = await tx.chainOperation.updateMany({ where: { id: op.id, state: op.state }, data: { state, ...more, ...(vaultId ? { vaultId } : {}) } });
-      if (count === 1) await audit(tx, op.storeId, `chain.${state.toLowerCase()}`, "chain_operation", op.id, { kind: op.kind, state, txHash: (more.txHash as string) ?? null, error: (more.lastError as string) ?? null });
+      const end: Ending = { state, ...more, ...(await extra?.(tx)) };
+      const { count } = await tx.chainOperation.updateMany({ where: { id: op.id, state: op.state }, data: end });
+      if (count === 1) await audit(tx, op.storeId, `chain.${end.state.toLowerCase()}`, "chain_operation", op.id, { kind: op.kind, state: end.state, txHash: end.txHash ?? null, error: end.lastError ?? null });
     });
     return db.chainOperation.findUniqueOrThrow({ where: { id: op.id } });
   };
@@ -138,15 +140,19 @@ export async function settleOperation(db: Db, client: ChainClient, operationId: 
     const wrong = await checkVault(client, factory, vault, action);
     if (wrong.length > 0) return finish("NEEDS_REVIEW", { ...seen, lastError: wrong.join(",") });
     return finish("CONFIRMED", { ...seen, lastError: null }, async (tx) => {
-      const existing = await tx.chainVault.findUnique({ where: { storeId: op.storeId } });
-      if (existing) return existing.address === vault.toLowerCase() ? existing.id : undefined;
-      const row = await tx.chainVault.create({
-        data: {
-          storeId: op.storeId, chainId: CHAIN_ID, address: vault.toLowerCase(), factory: factory.toLowerCase(), owner: action.owner.toLowerCase(), executor: action.executor.toLowerCase(), resolver: action.resolver.toLowerCase(),
+      const address = vault.toLowerCase();
+      // the page and the payment worker may both be here: the second insert waits for the first and then adds nothing. An
+      // error for the duplicate would end the whole transaction.
+      await tx.chainVault.createMany({
+        skipDuplicates: true,
+        data: [{
+          storeId: op.storeId, chainId: CHAIN_ID, address, factory: factory.toLowerCase(), owner: action.owner.toLowerCase(), executor: action.executor.toLowerCase(), resolver: action.resolver.toLowerCase(),
           deploymentTx: result.txHash.toLowerCase(), deployBlock: result.blockNumber, nextBlock: result.blockNumber,
-        },
+        }],
       });
-      return row.id;
+      const own = await tx.chainVault.findUnique({ where: { storeId: op.storeId } });
+      if (own?.chainId === CHAIN_ID && own.address === address) return { vaultId: own.id };
+      return { state: "NEEDS_REVIEW", lastError: own ? "STORE_HAS_ANOTHER_VAULT" : "VAULT_OF_ANOTHER_STORE" };
     });
   }
   return finish("CONFIRMED", { ...seen, lastError: null }, async (tx) => {

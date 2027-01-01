@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { erc20Abi, type Address, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildCalls, CEILINGS, sameCalls, USDC, vaultAbi, type VaultAction } from "@stockai/chain";
 import { reconcileVault, settleOperation, syncVault } from "@stockai/chain/db";
 import { drainFundJob, ExecutorRefused, fundStep, type Executor } from "@stockai/chain/fund";
 import { localChainReady, startLocalChain, type LocalChain } from "@stockai/chain/testing";
-import { createPrismaClient, type Db } from "@stockai/db";
+import type { Db } from "@stockai/db";
 import { redact } from "@stockai/shared";
 import type { Actor } from "@/lib/server/auth/actor";
 import { resetEnvCacheForTests } from "@/lib/server/env";
@@ -28,22 +26,13 @@ import { createSupplier } from "@/lib/server/services/suppliers";
 import { advanceOperation, checkOperation, getTreasury, listChainEvents, prepareOperation, reconcileTreasury, type PrepareInput } from "@/lib/server/services/treasury";
 import { circleSimulation, serveCircle, SIM_KEY, type CircleSimulation } from "./circle-sim";
 import { addMemberDirect, expectCode, makeProduct, makeStore } from "./factories";
+import { roleDb } from "./role-db";
 
 // The whole payment path on a chain on this computer: real contracts, a mock USDC, and a simulation of
 // Circle whose wallets really send. Nothing here is evidence of Arc Testnet.
 const saved = { ...process.env };
 const DAY = 86_400_000;
 type Wallet = Awaited<ReturnType<LocalChain["wallet"]>>;
-
-/** A connection with exactly the rights the payment worker has in production, read from the file that gives them. */
-async function paymentWorkerDb(): Promise<Db> {
-  const grants = readFileSync(path.resolve(import.meta.dirname, "../../../packages/db/prisma/roles-payments.sql"), "utf8").match(/^(?:GRANT|REVOKE) .*;$/gm)!;
-  await getDb().$executeRawUnsafe("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stockai_payments') THEN CREATE ROLE stockai_payments LOGIN NOINHERIT; END IF; END $$");
-  for (const g of grants) await getDb().$executeRawUnsafe(g);
-  const url = new URL(process.env.TEST_DATABASE_URL!);
-  url.searchParams.set("options", "-c role=stockai_payments");
-  return createPrismaClient(url.href, { applicationName: "stockai-payments-test", poolMax: 2 });
-}
 
 describe.skipIf(!localChainReady())("payments through the vault, on a local chain", () => {
   let chain: LocalChain;
@@ -123,7 +112,7 @@ describe.skipIf(!localChainReady())("payments through the vault, on a local chai
       },
       lookup: async (id) => ({ state: "COMPLETE", txHash: id as Hex, ended: true, error: null }),
     };
-    workerDb = await paymentWorkerDb();
+    workerDb = await roleDb("stockai_payments");
     const s = await makeStore("Arc store");
     owner = s.owner;
     storeId = s.store.id;
