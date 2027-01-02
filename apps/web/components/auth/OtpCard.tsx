@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { ArrowRight, Loader2, LockKeyhole, ShieldCheck } from "lucide-react";
-import { Form } from "@/components/ui/Form";
+import { Form, useReady } from "@/components/ui/Form";
 import { useI18n } from "@/lib/i18n/client";
 import styles from "./otp.module.css";
 
@@ -56,6 +56,7 @@ export function OtpCard({
   const [code, setCode] = useState("");
   const [at, setAt] = useState(0);
   const [focused, setFocused] = useState(false);
+  const ready = useReady();
   const [phase, setPhase] = useState<Phase>("typing");
   const [note, setNote] = useState<Note>(null);
   const [failed, setFailed] = useState(false);
@@ -82,12 +83,14 @@ export function OtpCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    // until then Form keeps the field disabled, and a disabled field takes no focus
+    if (!ready) return;
     // typed or filled in by the browser before this page was ready
     const early = digitsOf(input.current?.value ?? "").slice(0, LENGTH);
     if (early) change(early, early.length);
     else input.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready]);
 
   /** Puts the cursor on a box. A filled box is selected, so that the next digit replaces it. */
   function select(index: number, length = code.length) {

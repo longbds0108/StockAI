@@ -25,7 +25,20 @@ Nút thu hồi có ở trang đơn hàng cho mọi link đã trả lời, khi ng
 | `pnpm test:e2e` | 116 đạt, 1 hỏng |
 | `pnpm test:e2e:arc` | 2 đạt, 0 hỏng |
 
-- Bài hỏng là `otp.spec.ts:85`: khi trang nhập mã được tải lại từ đầu, ô nhập mã không được chọn sẵn. Lỗi này có sẵn trên `main`: tái hiện 6/6 lần tải lại. Nhánh này không đụng tới trang đó. Chưa sửa.
+- Bài hỏng là `otp.spec.ts:85`: khi trang nhập mã được tải lại từ đầu, ô nhập mã không được chọn sẵn. Lỗi này có sẵn trên `main`: tái hiện 6/6 lần tải lại. Đã sửa ở commit sau, xem dưới.
 - Lượt trước, trên `main` cũ (`6aa663f`): 740 bài unit đạt; trình duyệt 115 đạt, 2 hỏng (`csp.spec.ts:8`, `guided.spec.ts:22`, hết 90 giây khi máy chạy thêm việc khác; chạy riêng thì đạt). Lượt này cả hai đạt.
+
+**Ô nhập mã đăng nhập** (commit riêng, cùng ngày). GitHub đỏ ở PR 4 (run 53237640548: 116 đạt, 1 hỏng, `otp.spec.ts:65`, "a refusal and a lost connection"), cùng lỗi trên. Nguyên nhân: `OtpCard` đặt con trỏ vào ô khi `Form` còn khóa ô đó. Nay nó chờ ô mở khóa. Bài thử mới tải lại trang rồi gõ mã ngay; bài cũ giữ nguyên.
+
+| Việc | Kết quả |
+|---|---|
+| Bài thử mới trên mã cũ | 3 hỏng / 3 lần |
+| Bài thử mới trên mã mới | 10 đạt / 10 lần (máy tính và điện thoại) |
+| lint, typecheck, build | đạt |
+| `pnpm test` | 758 đạt, 0 hỏng, 2 bỏ qua |
+| `otp.spec.ts` | 12 đạt, 0 hỏng |
+| `pnpm test:e2e:arc` | 2 đạt, 0 hỏng |
+
+Toàn bộ `pnpm test:e2e` với commit này chưa chạy ở máy cá nhân; GitHub chạy ở PR 4.
 
 **Còn lại.** Ai giữ link vẫn đọc được đơn đó cho tới khi link hết hạn hoặc bị thu hồi.

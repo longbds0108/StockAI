@@ -62,6 +62,14 @@ test("the boxes turn while the answer is awaited, merge only on a yes, and nothi
   await expect(page).toHaveURL(/\/onboarding/);
 });
 
+test("after a full load of the page the code can be typed at once, without a press on the box first", async ({ page }) => {
+  const code = await open(page);
+  await page.reload();
+  await expect(page.locator("#code")).toBeFocused();
+  await page.keyboard.type(code);
+  await expect(page).toHaveURL(/\/onboarding/);
+});
+
 test("a refusal and a lost connection each say what happened, and the page takes digits again", async ({ page }) => {
   const code = await open(page);
   const place = await card(page).boundingBox();
