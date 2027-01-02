@@ -10,9 +10,10 @@ import { ROLE_LABEL } from "@/lib/i18n/labels";
 import { Form } from "@/components/ui/Form";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import type { InvitationDto } from "@/lib/server/services/invitations";
 import type { MemberDto } from "@/lib/server/services/members";
 
-export function MembersPanel({ storeId, members, canManage }: { storeId: string; members: MemberDto[]; canManage: boolean }) {
+export function MembersPanel({ storeId, members, invitations, canManage }: { storeId: string; members: MemberDto[]; invitations: InvitationDto[]; canManage: boolean }) {
   const { t, fmt } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -28,12 +29,23 @@ export function MembersPanel({ storeId, members, canManage }: { storeId: string;
     const body = { email: String(f.get("email") ?? "").trim(), role: String(f.get("role")) };
     setPending(true);
     setError(null);
-    const res = await apiWrite("POST", `/api/v1/stores/${storeId}/members`, body, { key: addKey.keyFor(JSON.stringify(body)) });
+    const res = await apiWrite<{ member?: MemberDto }>("POST", `/api/v1/stores/${storeId}/members`, body, { key: addKey.keyFor(JSON.stringify(body)) });
     setPending(false);
     if (!res.ok) return setError(res.error);
     addKey.reset();
     (e.target as HTMLFormElement).reset();
-    toast(t("common.added", { email: body.email }));
+    toast(t(res.data.member ? "common.added" : "invite.sent", { email: body.email }));
+    router.refresh();
+  }
+
+  async function cancel(invitationId: string) {
+    setError(null);
+    setPending(true);
+    const res = await apiWrite("DELETE", `/api/v1/stores/${storeId}/invitations/${invitationId}`, undefined, { key: editKey.keyFor(`cancel:${invitationId}`) });
+    setPending(false);
+    if (!res.ok) return setError(res.error);
+    editKey.reset();
+    toast(t("invite.canceled"));
     router.refresh();
   }
 
@@ -79,11 +91,22 @@ export function MembersPanel({ storeId, members, canManage }: { storeId: string;
             )}
           </li>
         ))}
+        {invitations.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center gap-3 py-3.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-canvas text-[13px] font-[600] text-subtle ring-1 ring-line">{i.email.charAt(0).toUpperCase()}</span>
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="break-all text-[13.5px] font-[580] text-muted">{i.email}</p>
+              <p className="text-[12px] text-subtle">{t("invite.waiting", { at: fmt.dateTime(i.expiresAt) })}</p>
+            </div>
+            <span className="badge badge-neutral">{t(ROLE_LABEL[i.role])}</span>
+            {canManage && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => cancel(i.id)}>{t("invite.cancel")}</button>}
+          </li>
+        ))}
       </ul>
       {canManage && (
         <Form onSubmit={add} className="mt-2 grid gap-3 rounded-xl bg-canvas p-4 ring-1 ring-line-soft sm:grid-cols-[1fr_160px_auto] sm:items-end" noValidate>
           <div>
-            <label htmlFor="m-email" className="label">{t("common.addAMemberByEmail")}</label>
+            <label htmlFor="m-email" className="label">{t("invite.byEmail")}</label>
             <input id="m-email" name="email" type="email" required className="input" placeholder={t("common.staffYourstoreCom")} />
           </div>
           <div>
@@ -93,8 +116,9 @@ export function MembersPanel({ storeId, members, canManage }: { storeId: string;
             </select>
           </div>
           <button type="submit" disabled={pending} className="btn btn-dark">
-            <UserPlus size={16} />{" "}{t("common.add")}
+            <UserPlus size={16} />{" "}{t("invite.send")}
           </button>
+          <p className="hint sm:col-span-3">{t("invite.tellThem")}</p>
         </Form>
       )}
       <ConfirmDialog

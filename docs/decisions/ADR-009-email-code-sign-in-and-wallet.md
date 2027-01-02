@@ -42,6 +42,27 @@ What remains:
 - One browser is known for one address: the last one that signed in there.
 - Changing `AUTH_SECRET` makes every device a stranger again.
 
+### 2.2 Google for an address that is already known (added 2027-01-01)
+
+One address is one account. Until now Google was refused whenever the address was known, so whoever had signed in with a code first, or had been typed into a store's member list by anybody, could not use Google.
+
+A Google account that is linked already comes in. Otherwise Google must say that it checked the address (`email_verified`), and then:
+
+| The address here | Google comes in |
+|---|---|
+| unknown | yes, a new account |
+| known, but nobody ever signed in with it | yes, that account |
+| used with a code before | only if Google runs the address: `@gmail.com`, or a Workspace domain (claim `hd`) |
+| linked to another Google account | no |
+
+Where the answer is no, the page says to use the code: whoever holds the mailbox has that way in. Google checked an address it does not run only once, so it is not believed about who holds it today. The check is `auth/google.ts`, asked by the `signIn` callback before Auth.js links anything.
+
+### 2.3 Joining a store (added 2027-01-01)
+
+Typing an email address used to make an account for it, put it into the store at once, and show the person's name. Now it makes an **invitation** (`store_invitations`): 14 days, one open per store and address, cancelled by the owner, accepted or declined by the person after signing in with exactly that address. The owner learns only what they typed. At most 20 invitations a day per person. Somebody who belonged to the store before and was turned off is turned on again without a new question. StockAI sends no message about it.
+
+Members of before this change stay members.
+
 ## 3. The owner's wallet
 
 - Circle **User-Controlled Wallet**, an ordinary account (EOA) on Arc Testnet. One store has one owner wallet; the address never changes, because the vault's owner never changes.

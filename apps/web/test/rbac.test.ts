@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { requireStoreAccess } from "@/lib/server/permissions/access";
+import { getDb } from "@/lib/server/db";
+import { requireStoreAccess, type StoreAccess } from "@/lib/server/permissions/access";
+import { answerInvitation, listMyInvitations } from "@/lib/server/services/invitations";
 import { addMember, listMembers, updateMember } from "@/lib/server/services/members";
 import { createProduct, updateProduct } from "@/lib/server/services/products";
 import { addMemberDirect, expectCode, makeProduct, makeStore, productInput } from "./factories";
+
+/** the owner invites, and the person signs in and accepts (test/invitations.test.ts) */
+async function join(access: StoreAccess, email: string, role: "STAFF") {
+  await addMember(access, { email, role });
+  const user = await getDb().user.upsert({ where: { email }, update: {}, create: { email } });
+  const person = { userId: user.id, email };
+  await answerInvitation(person, (await listMyInvitations(person))[0]!.id, "ACCEPT");
+  return (await listMembers(access)).find((m) => m.userId === user.id)!;
+}
 
 describe("role-based access", () => {
   it("staff can add products but cannot edit product metadata", async () => {
@@ -37,7 +48,7 @@ describe("role-based access", () => {
   it("only the owner adds members, and the owner membership cannot be changed", async () => {
     const { store, owner } = await makeStore();
     const access = await requireStoreAccess(owner, store.id, "members.manage");
-    const m = await addMember(access, { email: "new.staff@test.local", role: "STAFF" });
+    const m = await join(access, "new.staff@test.local", "STAFF");
     expect(m.role).toBe("STAFF");
     await expectCode(addMember(access, { email: "new.staff@test.local", role: "VIEWER" }), "ALREADY_MEMBER");
 
@@ -49,9 +60,9 @@ describe("role-based access", () => {
   it("a deactivated member can be re-added with a new role", async () => {
     const { store, owner } = await makeStore();
     const access = await requireStoreAccess(owner, store.id, "members.manage");
-    const m = await addMember(access, { email: "returning@test.local", role: "STAFF" });
+    const m = await join(access, "returning@test.local", "STAFF");
     await updateMember(access, m.id, { active: false });
     const again = await addMember(access, { email: "returning@test.local", role: "MANAGER" });
-    expect(again).toMatchObject({ id: m.id, role: "MANAGER", active: true });
+    expect((again as { member: object }).member).toMatchObject({ id: m.id, role: "MANAGER", active: true });
   });
 });

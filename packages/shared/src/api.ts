@@ -59,6 +59,7 @@ export const addMemberSchema = z.object({
   email: z.email().trim().toLowerCase().max(254),
   role: z.enum(ASSIGNABLE_ROLES),
 });
+export const answerInvitationSchema = z.object({ answer: z.enum(["ACCEPT", "DECLINE"]) });
 export const updateMemberSchema = z
   .object({ role: z.enum(ASSIGNABLE_ROLES), active: z.boolean() })
   .partial()
